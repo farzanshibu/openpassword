@@ -1,0 +1,33 @@
+{
+  "name": "@openpassword/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenPassword command-line tool (opw)",
+  "bin": {
+    "opw": "dist/opw.mjs"
+  },
+  "files": [
+    "dist/opw.mjs"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "build:bin": "node scripts/build-binaries.mjs",
+    "dev": "node --experimental-strip-types --no-warnings src/main.ts",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
+    "test:e2e": "node --experimental-strip-types --no-warnings test/e2e.ts"
+  },
+  "dependencies": {
+    "@openpassword/core": "*",
+    "@openpassword/sdk": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
+}
