@@ -1,0 +1,43 @@
+{{- if .Values.operator.enabled }}
+{{- $name := printf "%s-operator" (include "openpassword.fullname" .) }}
+{{- $namespaces := .Values.operator.watchNamespaces | default (list .Release.Namespace) }}
+{{- /* Secrets: no list or watch, so the operator can only open Secrets whose names it is told. */}}
+{{- if .Values.operator.clusterWide }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}-{{ .Release.Namespace }}
+  labels: {{- include "openpassword.labels" . | nindent 4 }}
+{{- include "openpassword.rules" . }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $name }}-{{ .Release.Namespace }}
+  labels: {{- include "openpassword.labels" . | nindent 4 }}
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: {{ $name }}-{{ .Release.Namespace }} }
+subjects:
+  - { kind: ServiceAccount, name: {{ $name }}, namespace: {{ .Release.Namespace }} }
+{{- else }}
+{{- range $namespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ . }}
+  labels: {{- include "openpassword.labels" $ | nindent 4 }}
+{{- include "openpassword.rules" $ }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ . }}
+  labels: {{- include "openpassword.labels" $ | nindent 4 }}
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $name }} }
+subjects:
+  - { kind: ServiceAccount, name: {{ $name }}, namespace: {{ $.Release.Namespace }} }
+{{- end }}
+{{- end }}
+{{- end }}

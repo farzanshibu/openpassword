@@ -1,0 +1,141 @@
+{{- if .Values.connect.enabled }}
+{{- $name := printf "%s-connect" (include "openpassword.fullname" .) }}
+{{- $sa := required "connect.serviceAccount.existingSecret is required: a Secret holding the service account token" .Values.connect.serviceAccount.existingSecret }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels: {{- include "openpassword.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+{{- if not .Values.connect.tokens.existingSecret }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}
+  labels: {{- include "openpassword.labels" . | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.connect.tokens.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.connect.tokens.persistence.size }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "openpassword.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels:
+      {{- include "openpassword.selector" . | nindent 6 }}
+      app.kubernetes.io/component: connect
+  template:
+    metadata:
+      labels:
+        {{- include "openpassword.selector" . | nindent 8 }}
+        app.kubernetes.io/component: connect
+    spec:
+      {{- include "openpassword.scheduling" . | nindent 6 }}
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: connect
+          image: "{{ .Values.connect.image.repository }}:{{ .Values.connect.image.tag }}"
+          imagePullPolicy: {{ .Values.connect.image.pullPolicy }}
+          # every address of the pod; the NetworkPolicy says who may reach it
+          args: ["connect", "serve", "--host", "0.0.0.0", "--allow-remote", "--port", {{ .Values.connect.port | quote }}, "--cache-ttl", {{ .Values.connect.cacheTTL | quote }}]
+          env:
+            - name: OPENPASSWORD_SERVICE_ACCOUNT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $sa }}
+                  key: {{ .Values.connect.serviceAccount.key }}
+            {{- with .Values.connect.openPasswordServer }}
+            - name: OPENPASSWORD_SERVER
+              value: {{ . | quote }}
+            {{- end }}
+            - name: OPENPASSWORD_SERVICE_ACCOUNT_CACHE
+              value: "0"
+            - name: OPENPASSWORD_CONFIG_DIR
+              value: /config
+            - name: HOME
+              value: /tmp
+          ports:
+            - { name: http, containerPort: {{ .Values.connect.port }} }
+          readinessProbe:
+            httpGet: { path: /v1/health, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /v1/health, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 30
+          securityContext: {{- include "openpassword.containerSecurity" . | nindent 12 }}
+          resources: {{- toYaml .Values.connect.resources | nindent 12 }}
+          volumeMounts:
+            - { name: config, mountPath: /config, readOnly: {{ if .Values.connect.tokens.existingSecret }}true{{ else }}false{{ end }} }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: config
+          {{- if .Values.connect.tokens.existingSecret }}
+          secret:
+            secretName: {{ .Values.connect.tokens.existingSecret }}
+            defaultMode: 0440
+          {{- else }}
+          persistentVolumeClaim:
+            claimName: {{ $name }}
+          {{- end }}
+        - name: tmp
+          emptyDir: { medium: Memory, sizeLimit: 16Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "openpassword.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "openpassword.selector" . | nindent 4 }}
+    app.kubernetes.io/component: connect
+  ports:
+    - { name: http, port: {{ .Values.connect.port }}, targetPort: http }
+{{- if .Values.connect.networkPolicy.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels: {{- include "openpassword.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "openpassword.selector" . | nindent 6 }}
+      app.kubernetes.io/component: connect
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "openpassword.selector" . | nindent 14 }}
+              app.kubernetes.io/component: operator
+        {{- with .Values.connect.networkPolicy.extraFrom }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      ports:
+        - { protocol: TCP, port: {{ .Values.connect.port }} }
+{{- end }}
+{{- end }}

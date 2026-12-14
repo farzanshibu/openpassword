@@ -1,0 +1,164 @@
+version: 2.1
+
+description: |
+  Run commands with secrets from a self-hosted OpenPassword server, using the opw command-line tool and a service
+  account token. There are no public opw release downloads: set download-base-url to where you host the binaries
+  (or use an image that already has opw). See docs/ci-cd.md in the OpenPassword repository.
+
+commands:
+  install:
+    description: Put opw on PATH (downloads it and checks its SHA-256, or uses the one already installed).
+    parameters:
+      download-base-url:
+        type: string
+        default: ""
+        description: Directory holding opw-<os>-<arch> and SHA256SUMS. Empty uses the opw already on PATH.
+      sha256:
+        type: string
+        default: ""
+        description: Expected checksum of the binary for this executor (recommended).
+    steps:
+      - run:
+          name: Install opw
+          environment:
+            OPW_DOWNLOAD_BASE_URL: << parameters.download-base-url >>
+            OPW_SHA256: << parameters.sha256 >>
+          command: |
+            export OPW_INSTALL_DIR="$HOME/.openpassword/bin"
+            (
+              # Puts the opw command-line tool in $OPW_INSTALL_DIR and checks its SHA-256.
+              #   OPW_DOWNLOAD_BASE_URL  directory holding opw-<os>-<arch> and SHA256SUMS (empty: use the opw already on PATH)
+              #   OPW_SHA256             expected checksum (recommended); otherwise it is read from SHA256SUMS
+              #   OPW_DOWNLOAD_HEADER    optional request header, e.g. "Authorization: Bearer …"
+              set -eu
+
+              fail() {
+                echo "opw install: $*" >&2
+                exit 1
+              }
+
+              if [ -z "${OPW_DOWNLOAD_BASE_URL:-}" ]; then
+                command -v opw >/dev/null 2>&1 || fail "opw isn't installed and OPW_DOWNLOAD_BASE_URL is empty (there are no public release downloads: host the binaries yourself)"
+                opw --version
+                exit 0
+              fi
+
+              case "$(uname -s)" in
+                Linux) os=linux ;;
+                Darwin) os=darwin ;;
+                *) fail "unsupported system $(uname -s)" ;;
+              esac
+              case "$(uname -m)" in
+                x86_64 | amd64) arch=x64 ;;
+                aarch64 | arm64) arch=arm64 ;;
+                *) fail "unsupported CPU $(uname -m)" ;;
+              esac
+              name="opw-$os-$arch"
+              base=${OPW_DOWNLOAD_BASE_URL%/}
+              dir=${OPW_INSTALL_DIR:?OPW_INSTALL_DIR is not set}
+              mkdir -p "$dir"
+              tmp=$(mktemp -d)
+              trap 'rm -rf "$tmp"' EXIT
+
+              # The header goes through stdin so it doesn't show up in the process list.
+              fetch() {
+                printf '%s\n' "${OPW_DOWNLOAD_HEADER:-}" | curl -fsSL --retry 3 -H @- -o "$2" "$1" || fail "couldn't download $1"
+              }
+
+              fetch "$base/$name" "$tmp/opw"
+              want=${OPW_SHA256:-}
+              if [ -z "$want" ]; then
+                fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS"
+                want=$(awk -v n="$name" '$2 == n || $2 == "*" n { print $1; exit }' "$tmp/SHA256SUMS")
+                [ -n "$want" ] || fail "SHA256SUMS has no line for $name"
+              fi
+              if command -v sha256sum >/dev/null 2>&1; then
+                got=$(sha256sum "$tmp/opw" | cut -d ' ' -f 1)
+              else
+                got=$(shasum -a 256 "$tmp/opw" | cut -d ' ' -f 1)
+              fi
+              [ "$got" = "$want" ] || fail "checksum mismatch for $name: expected $want, got $got"
+              chmod 0755 "$tmp/opw"
+              mv "$tmp/opw" "$dir/opw"
+              "$dir/opw" --version
+            )
+            if [ -n "$OPW_DOWNLOAD_BASE_URL" ]; then
+              echo 'export PATH="$HOME/.openpassword/bin:$PATH"' >> "$BASH_ENV"
+            fi
+
+  run:
+    description: Run a command under "opw run". Secrets are only in that command's environment and masked in its output.
+    parameters:
+      command:
+        type: string
+        description: Shell command to run with the secrets.
+      environments:
+        type: string
+        default: ""
+        description: Names or ids of environments to load, one per line. Later ones win.
+      vault:
+        type: string
+        default: ""
+        description: Vault to look for the environments in.
+      env-file:
+        type: string
+        default: ""
+        description: A .env file of the checkout; values may be opw:// references.
+      token-variable:
+        type: env_var_name
+        default: OPENPASSWORD_SERVICE_ACCOUNT_TOKEN
+        description: Project or context variable that holds the service account token.
+      step-name:
+        type: string
+        default: Run with OpenPassword secrets
+    steps:
+      - run:
+          name: << parameters.step-name >>
+          environment:
+            OPW_COMMAND: << parameters.command >>
+            OPW_ENVIRONMENTS: << parameters.environments >>
+            OPW_VAULT: << parameters.vault >>
+            OPW_ENV_FILE: << parameters.env-file >>
+            OPW_TOKEN_VARIABLE: << parameters.token-variable >>
+          command: |
+            token="${!OPW_TOKEN_VARIABLE:-}"
+            if [ -z "$token" ]; then
+              echo "$OPW_TOKEN_VARIABLE is empty: add the service account token to the project or a context." >&2
+              exit 1
+            fi
+            export OPENPASSWORD_SERVICE_ACCOUNT_TOKEN="$token"
+            export OPENPASSWORD_CONFIG_DIR="$HOME/.openpassword/config" OPENPASSWORD_KEYCHAIN=0
+            set -f
+            IFS=$'\n'
+            set --
+            for name in $OPW_ENVIRONMENTS; do set -- "$@" --environment "$name"; done
+            if [ -n "$OPW_VAULT" ]; then set -- "$@" --vault "$OPW_VAULT"; fi
+            if [ -n "$OPW_ENV_FILE" ]; then set -- "$@" --env-file "$OPW_ENV_FILE"; fi
+            unset IFS
+            set +f
+            opw run "$@" -- bash -eo pipefail -c "$OPW_COMMAND"
+
+examples:
+  deploy:
+    description: Deploy with the variables of the "api" environment in the CI vault.
+    usage:
+      version: 2.1
+      orbs:
+        openpassword: my-namespace/openpassword@1.0.0
+      jobs:
+        deploy:
+          docker:
+            - image: cimg/base:current
+          steps:
+            - checkout
+            - openpassword/install:
+                download-base-url: https://files.example.com/opw/0.1.0
+            - openpassword/run:
+                environments: api
+                vault: CI
+                command: ./deploy.sh
+      workflows:
+        deploy:
+          jobs:
+            - deploy:
+                context: openpassword

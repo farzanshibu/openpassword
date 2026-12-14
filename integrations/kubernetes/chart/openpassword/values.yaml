@@ -1,0 +1,64 @@
+# Nothing is published to a registry: build both images yourself and push them to your own
+# (docs/infrastructure.md#kubernetes).
+
+connect:
+  # false: you run `opw connect serve` elsewhere (then set operator.connectURL)
+  enabled: true
+  image:
+    repository: openpassword-cli
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  # Address of the OpenPassword server, if it differs from the one in the service account token
+  openPasswordServer: ""
+  # The Secret with the service account token (opw_sa_…). Create it yourself, so that the token
+  # isn't a chart value (Helm keeps values in the cluster).
+  serviceAccount:
+    existingSecret: ""
+    key: token
+  # Where the access tokens' hashes (connect.json) come from
+  tokens:
+    # A Secret with a key "connect.json" made by `opw connect token create` on your machine.
+    existingSecret: ""
+    # Otherwise a volume, and you create tokens with kubectl exec (NOTES after install)
+    persistence:
+      size: 16Mi
+      storageClass: ""
+  cacheTTL: 10s
+  port: 8484
+  resources:
+    requests: { cpu: 25m, memory: 96Mi }
+    limits: { memory: 256Mi }
+  # Only the operator (and what you add) can reach Connect. Needs a network plugin that enforces policies.
+  networkPolicy:
+    enabled: true
+    # more `from` entries, e.g. - podSelector: { matchLabels: { app: my-app } }
+    extraFrom: []
+
+operator:
+  enabled: true
+  image:
+    repository: openpassword-operator
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  # Default: the Connect service of this release
+  connectURL: ""
+  # Plain HTTP to a connectURL that isn't a Service of this cluster: the tokens and secrets would cross the
+  # network unencrypted
+  allowPlainHTTP: false
+  # Trust a private certificate authority (for a TLS proxy in front of Connect)
+  caSecret:
+    name: ""
+    key: ca.crt
+  # Namespaces whose OpenPasswordSecrets are synced; the operator gets a Role in each and no other
+  # rights on Secrets. Empty: the release namespace.
+  watchNamespaces: []
+  # true: every namespace, with a ClusterRole that can read and write every Secret in the cluster
+  clusterWide: false
+  resources:
+    requests: { cpu: 10m, memory: 48Mi }
+    limits: { memory: 192Mi }
+
+imagePullSecrets: []
+nodeSelector: {}
+tolerations: []
+affinity: {}

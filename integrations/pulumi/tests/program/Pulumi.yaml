@@ -1,0 +1,4 @@
+name: opw-connect-test
+runtime: nodejs
+main: index.js
+description: End-to-end test program for @openpassword/pulumi (see ../run.mjs)

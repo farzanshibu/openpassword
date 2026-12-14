@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [{ "command": "opw agent hook", "timeout": 30 }],
+    "beforeShellExecution": [{ "command": "opw agent hook", "timeout": 30, "failClosed": true }],
+    "beforeReadFile": [{ "command": "opw agent hook", "timeout": 30, "failClosed": true }],
+    "beforeTabFileRead": [{ "command": "opw agent hook", "timeout": 30, "failClosed": true }],
+    "preToolUse": [{ "command": "opw agent hook", "matcher": "Grep|Write|Delete", "timeout": 30, "failClosed": true }]
+  }
+}

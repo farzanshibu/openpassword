@@ -1,0 +1,8 @@
+{
+  "name": "openpassword",
+  "displayName": "OpenPassword",
+  "version": "0.1.0",
+  "description": "Work with secrets from your self-hosted OpenPassword vaults without their values entering the model's context.",
+  "author": { "name": "OpenPassword" },
+  "keywords": ["secrets", "password-manager", "mcp", "security"]
+}

@@ -1,0 +1,12 @@
+{{- if and .Values.connect.enabled (not .Values.connect.tokens.existingSecret) }}
+Create an access token for the operator (name the vaults it may read), and keep it in a Secret of each
+namespace that uses it:
+
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "openpassword.fullname" . }}-connect -- \
+    node /usr/local/lib/opw/opw.mjs connect token create --name my-namespace --vault Production
+
+  kubectl -n my-namespace create secret generic opw-connect-token --from-literal=token=opwc_…
+{{- end }}
+
+Anyone who can create an OpenPasswordSecret in a watched namespace can read whatever the access tokens kept
+in that namespace allow. Give each namespace its own token, limited to its vaults.

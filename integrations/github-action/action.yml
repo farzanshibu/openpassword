@@ -1,0 +1,36 @@
+name: Load secrets from OpenPassword
+description: Load environments and opw:// secret references from a self-hosted OpenPassword server, masked in the logs.
+author: OpenPassword
+branding:
+  icon: lock
+  color: blue
+
+inputs:
+  service-account-token:
+    description: Service account token (opw_sa_…). Pass it from a repository or environment secret. Required, unless OPENPASSWORD_SERVICE_ACCOUNT_TOKEN is set on the step.
+    required: false
+  environments:
+    description: Environments to load, one per line, as <environment> or <vault>/<environment>. When two set the same name, the later one wins.
+    required: false
+  environment:
+    description: The same as environments, for a single one.
+    required: false
+  vault:
+    description: Vault for environments named without one.
+    required: false
+  resolve-env:
+    description: Also replace opw://vault/item/field references (and {{ opw://… }} templates) in this step's environment variables.
+    required: false
+    default: "true"
+  export-env:
+    description: Export the secrets as environment variables for the following steps of the job (GITHUB_ENV).
+    required: false
+    default: "true"
+  export-outputs:
+    description: Set the secrets as outputs of this step (steps.<id>.outputs.<NAME>).
+    required: false
+    default: "true"
+
+runs:
+  using: node24
+  main: dist/index.mjs

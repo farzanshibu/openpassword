@@ -1,0 +1,13 @@
+# Not published to Ansible Galaxy: use it from a checkout (ANSIBLE_COLLECTIONS_PATH) or build it yourself.
+namespace: openpassword
+name: connect
+version: 0.1.0
+readme: README.md
+authors:
+  - OpenPassword
+description: Read secrets and environments, and manage items, through OpenPassword Connect (opw connect serve)
+license_file: ""
+license: []
+tags: [security, secrets]
+repository: ""
+build_ignore: ["*.tar.gz", "__pycache__"]

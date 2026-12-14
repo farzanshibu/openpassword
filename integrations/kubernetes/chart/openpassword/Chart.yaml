@@ -1,0 +1,7 @@
+apiVersion: v2
+name: openpassword
+description: OpenPassword Connect and the operator that syncs its secrets into Kubernetes Secrets
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.29.0-0"

@@ -1,0 +1,27 @@
+# Every variable of the environment "Production" (vault Eng) as keys of the Secret "app-env".
+apiVersion: openpassword.local/v1alpha1
+kind: OpenPasswordSecret
+metadata:
+  name: app-env
+spec:
+  tokenSecretRef:
+    name: opw-connect-token
+  environment:
+    name: Production
+    vault: Eng
+---
+# Chosen values under chosen names.
+apiVersion: openpassword.local/v1alpha1
+kind: OpenPasswordSecret
+metadata:
+  name: app-database
+spec:
+  tokenSecretRef:
+    name: opw-connect-token
+  refreshInterval: 5m
+  data:
+    - key: PGPASSWORD
+      ref: opw://Eng/Database/password
+  target:
+    name: database-credentials
+    deletionPolicy: Retain # keep the Secret when this resource is deleted

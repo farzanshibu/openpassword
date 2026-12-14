@@ -1,0 +1,73 @@
+{{- if .Values.operator.enabled }}
+{{- $name := printf "%s-operator" (include "openpassword.fullname" .) }}
+{{- $namespaces := .Values.operator.watchNamespaces | default (list .Release.Namespace) }}
+{{- $url := .Values.operator.connectURL }}
+{{- if not $url }}
+{{- if not .Values.connect.enabled }}{{ fail "operator.connectURL is required when connect.enabled is false" }}{{ end }}
+{{- $url = printf "http://%s-connect.%s.svc:%v" (include "openpassword.fullname" .) .Release.Namespace .Values.connect.port }}
+{{- end }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels: {{- include "openpassword.labels" . | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "openpassword.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels:
+      {{- include "openpassword.selector" . | nindent 6 }}
+      app.kubernetes.io/component: operator
+  template:
+    metadata:
+      labels:
+        {{- include "openpassword.selector" . | nindent 8 }}
+        app.kubernetes.io/component: operator
+    spec:
+      {{- include "openpassword.scheduling" . | nindent 6 }}
+      serviceAccountName: {{ $name }}
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: operator
+          image: "{{ .Values.operator.image.repository }}:{{ .Values.operator.image.tag }}"
+          imagePullPolicy: {{ .Values.operator.image.pullPolicy }}
+          args:
+            - {{ printf "--connect-url=%s" $url | quote }}
+            {{- if not .Values.operator.clusterWide }}
+            - {{ printf "--watch-namespaces=%s" (join "," $namespaces) | quote }}
+            {{- end }}
+            {{- if .Values.operator.allowPlainHTTP }}
+            - --connect-allow-http
+            {{- end }}
+            {{- if .Values.operator.caSecret.name }}
+            - --connect-ca-file=/ca/ca.crt
+            {{- end }}
+          readinessProbe:
+            httpGet: { path: /readyz, port: 8081 }
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8081 }
+            initialDelaySeconds: 15
+          securityContext: {{- include "openpassword.containerSecurity" . | nindent 12 }}
+          resources: {{- toYaml .Values.operator.resources | nindent 12 }}
+          {{- if .Values.operator.caSecret.name }}
+          volumeMounts:
+            - { name: ca, mountPath: /ca, readOnly: true }
+      volumes:
+        - name: ca
+          secret:
+            secretName: {{ .Values.operator.caSecret.name }}
+            items:
+              - { key: {{ .Values.operator.caSecret.key }}, path: ca.crt }
+          {{- end }}
+{{- end }}

@@ -1,0 +1,104 @@
+{
+  "name": "openpassword",
+  "displayName": "OpenPassword",
+  "description": "Work with opw:// secret references: look them up, insert them, save hardcoded secrets as items, and run tasks with environments. Uses your installed opw command.",
+  "version": "0.1.0",
+  "publisher": "openpassword",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In an untrusted workspace references and likely secrets are only highlighted: the extension doesn't run opw.",
+      "restrictedConfigurations": [
+        "openpassword.opwPath",
+        "openpassword.account",
+        "openpassword.clipboardClearSeconds",
+        "openpassword.codeLens",
+        "openpassword.secretWarnings"
+      ]
+    },
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "opw runs on the computer's own file system."
+    }
+  },
+  "contributes": {
+    "commands": [
+      { "command": "openpassword.peekReference", "category": "OpenPassword", "title": "Peek Secret Value", "icon": "$(eye)" },
+      { "command": "openpassword.copyReference", "category": "OpenPassword", "title": "Copy Secret Value", "icon": "$(copy)" },
+      { "command": "openpassword.insertReference", "category": "OpenPassword", "title": "Insert Secret Reference…" },
+      { "command": "openpassword.saveSelection", "category": "OpenPassword", "title": "Save Selection as New Item…" },
+      { "command": "openpassword.listEnvironments", "category": "OpenPassword", "title": "List Environments…" },
+      { "command": "openpassword.runWithEnvironment", "category": "OpenPassword", "title": "Open Terminal or Run Task with Environment…" },
+      { "command": "openpassword.signIn", "category": "OpenPassword", "title": "Sign In (in a Terminal)" }
+    ],
+    "menus": {
+      "editor/context": [
+        { "command": "openpassword.insertReference", "when": "!editorReadonly", "group": "9_openpassword@1" },
+        { "command": "openpassword.saveSelection", "when": "editorHasSelection && !editorReadonly", "group": "9_openpassword@2" }
+      ]
+    },
+    "taskDefinitions": [
+      {
+        "type": "opw",
+        "properties": {
+          "task": { "type": "string", "description": "The task that is run" },
+          "environment": { "type": "string", "description": "Environment id" }
+        }
+      }
+    ],
+    "configuration": {
+      "title": "OpenPassword",
+      "properties": {
+        "openpassword.opwPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Absolute path of the `opw` program (a binary or `opw.mjs`). Empty: found on your `PATH`. Can't be set by a workspace."
+        },
+        "openpassword.account": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Account to use (shorthand or email), passed as `opw --account`. Empty: opw's default."
+        },
+        "openpassword.clipboardClearSeconds": {
+          "type": "number",
+          "default": 90,
+          "minimum": 0,
+          "scope": "machine",
+          "description": "Clear a copied secret from the clipboard after this many seconds (0: never)."
+        },
+        "openpassword.codeLens": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Show Peek and Copy above lines with secret references."
+        },
+        "openpassword.secretWarnings": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Warn about likely hardcoded secrets. A line containing `opw:ignore` is skipped."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs && node --experimental-strip-types --no-warnings --test test/*.test.ts",
+    "test:e2e": "node --experimental-strip-types --no-warnings test/opw.e2e.ts",
+    "vscode:prepublish": "node build.mjs"
+  }
+}

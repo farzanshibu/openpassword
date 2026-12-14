@@ -1,0 +1,16 @@
+{
+  "description": "Keeps secret values out of the model's context: blocks reading secret files and printing secrets.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Monitor|Read|Edit|Write|NotebookEdit|Grep",
+        "hooks": [{ "type": "command", "command": "opw agent hook", "timeout": 30, "onFailure": "block" }]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [{ "type": "command", "command": "opw agent hook", "timeout": 30 }]
+      }
+    ]
+  }
+}

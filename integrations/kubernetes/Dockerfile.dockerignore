@@ -1,0 +1,10 @@
+# context: integrations/
+**
+!go/go.mod
+!go/*.go
+!kubernetes/go.mod
+!kubernetes/go.sum
+!kubernetes/main.go
+!kubernetes/api
+!kubernetes/internal
+**/*_test.go

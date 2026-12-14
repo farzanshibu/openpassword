@@ -1,0 +1,26 @@
+{
+  "name": "@openpassword/pulumi",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Read OpenPassword secrets as Pulumi secrets, through opw connect serve",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "node tests/run.mjs"
+  },
+  "peerDependencies": {
+    "@pulumi/pulumi": "^3.0.0"
+  },
+  "devDependencies": {
+    "@pulumi/pulumi": "^3.0.0",
+    "@types/node": "^22",
+    "typescript": "^5.9.3"
+  }
+}

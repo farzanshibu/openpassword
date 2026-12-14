@@ -1,0 +1,204 @@
+# End-to-end test of the collection against a real `opw connect serve`; run by tests/run.py.
+- name: openpassword.connect
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    seed: "{{ lookup('ansible.builtin.env', 'OPW_TEST_SEED') | from_json }}"
+    new_secret: "{{ lookup('ansible.builtin.env', 'OPW_TEST_NEW_SECRET') }}"
+    readonly_token: "{{ lookup('ansible.builtin.env', 'OPW_TEST_READONLY_TOKEN') }}"
+
+  tasks:
+    - name: Lookups return the values, as text
+      no_log: true
+      ansible.builtin.assert:
+        that:
+          - lookup('openpassword.connect.secret', 'opw://Automation/db/password') == seed.password
+          - both == [seed.password, seed.apiKey]
+          - lookup('openpassword.connect.secret', 'opw://Automation/db/one-time password?attribute=otp') is match('[0-9]{6}$')
+          - env.API_KEY == seed.apiKey
+          - env.REGION == 'eu-west-1'
+          # a value that looks like a template stays text
+          - env.TEMPLATE == seed.template
+          - lookup('openpassword.connect.secret', 'opw://Automation/Production/TEMPLATE') == seed.template
+          - envs | map(attribute='REGION') | list == ['eu-west-1', 'eu-west-1']
+      vars:
+        both: "{{ query('openpassword.connect.secret', 'opw://Automation/db/password', 'opw://Automation/Production/API_KEY') }}"
+        env: "{{ lookup('openpassword.connect.environment', 'Production', vault='Automation') }}"
+        envs: "{{ query('openpassword.connect.environment', 'Production', 'production') }}"
+
+    - name: A looked-up value used as a task argument (no_log)
+      ansible.builtin.copy:
+        content: "{{ lookup('openpassword.connect.secret', 'opw://Automation/db/password') }}"
+        dest: "{{ lookup('ansible.builtin.env', 'OPW_TEST_OUT') }}"
+        mode: "0600"
+      no_log: true
+
+    - name: Lookup options from variables
+      no_log: true
+      ansible.builtin.assert:
+        that:
+          - lookup('openpassword.connect.secret', 'opw://Automation/db/username') == 'app'
+      vars:
+        openpassword_connect_token: "{{ readonly_token }}"
+
+    - name: A missing field fails the lookup
+      block:
+        - ansible.builtin.debug:
+            msg: "{{ lookup('openpassword.connect.secret', 'opw://Automation/db/nope') }}"
+        - ansible.builtin.fail:
+            msg: lookup did not fail
+      rescue:
+        - ansible.builtin.assert:
+            that: "'No field \"nope\"' in ansible_failed_result.msg"
+
+    - name: Check mode creates nothing
+      openpassword.connect.item: &api_item
+        vault: Automation
+        title: ansible api
+        category: api-credential
+        fields:
+          - { label: credential, value: "{{ new_secret }}", type: concealed }
+          - { label: port, value: "5432", section: Server }
+          - { label: seed, value: "JBSWY3DPEHPK3PXP", type: otp }
+          - { label: until, value: "1/2030", type: monthYear }
+          - { label: card, value: "4111 1111 1111 1111", type: creditCardNumber }
+        tags: [ansible, ci]
+        notes: "{{ new_secret }} in notes"
+        urls: [example.org]
+        favorite: true
+      check_mode: true
+      register: dry
+
+    - name: Create
+      openpassword.connect.item: *api_item
+      register: created
+
+    - name: Create again
+      openpassword.connect.item: *api_item
+      register: again
+
+    - ansible.builtin.assert:
+        that:
+          - dry is changed
+          - dry.item is not defined
+          - created is changed
+          - created.item.category == 'API_CREDENTIAL'
+          - created.item.version == 1
+          - again is not changed
+          - again.item.id == created.item.id
+          - again.item.version == 1
+
+    - name: The values arrived
+      no_log: true
+      ansible.builtin.assert:
+        that:
+          - lookup('openpassword.connect.secret', 'opw://Automation/ansible api/credential') == new_secret
+          - lookup('openpassword.connect.secret', 'opw://Automation/ansible api/Server/port') == '5432'
+
+    - name: Change one field and a tag, remove a field (check mode)
+      openpassword.connect.item: &change
+        vault: Automation
+        title: ANSIBLE API
+        fields:
+          - { label: credential, value: "{{ new_secret }}-rotated" }
+          - { label: port, state: absent }
+        tags: [ansible]
+      check_mode: true
+      register: dry_change
+
+    - name: Change
+      openpassword.connect.item: *change
+      register: change
+
+    - name: Change again
+      openpassword.connect.item: *change
+      register: change_again
+
+    - ansible.builtin.assert:
+        that:
+          - dry_change is changed
+          - dry_change.item.version == 1
+          - change is changed
+          - change.changed_attributes == ['tags', 'fields.credential', 'fields.port']
+          - change.item.version == 2
+          - change_again is not changed
+
+    - name: on_create leaves an existing field alone
+      openpassword.connect.item:
+        vault: Automation
+        title: ansible api
+        update_fields: on_create
+        fields:
+          - { label: credential, value: "{{ new_secret }}-other" }
+      register: kept
+
+    - name: Rename by id
+      openpassword.connect.item:
+        vault: Automation
+        id: "{{ created.item.id }}"
+        title: ansible api renamed
+      register: renamed
+
+    - ansible.builtin.assert:
+        that:
+          - kept is not changed
+          - renamed is changed
+          - renamed.item.title == 'ansible api renamed'
+
+    - name: Failures don't show values
+      block:
+        - openpassword.connect.item:
+            vault: Automation
+            title: ansible api renamed
+            fields:
+              - { label: day, value: "not-a-date-{{ new_secret }}", type: date }
+      rescue:
+        - ansible.builtin.assert:
+            that: "'Invalid date for' in ansible_failed_result.msg"
+
+    - name: Read-only token, other vault, wrong vault, ambiguous name, wrong category
+      openpassword.connect.item:
+        vault: "{{ item.args.vault }}"
+        title: "{{ item.args.title }}"
+        category: "{{ item.args.category | default(omit) }}"
+        state: "{{ item.args.state | default(omit) }}"
+        token: "{{ item.args.token | default(omit) }}"
+      loop:
+        - { expect: read-only, args: { vault: Automation, title: ansible ro, token: "{{ readonly_token }}" } }
+        - { expect: "can't use that vault", args: { vault: Hidden, title: x } }
+        - { expect: No vault, args: { vault: Nope, title: x, state: absent } }
+        - { expect: Several items, args: { vault: Automation, title: twin } }
+        - { expect: category can't be changed, args: { vault: Automation, title: db, category: server } }
+      register: refused
+      ignore_errors: true
+      no_log: true
+
+    - ansible.builtin.assert:
+        that: "item.item.expect in item.msg"
+      loop: "{{ refused.results }}"
+      loop_control: { label: "{{ item.item.expect }}" }
+      no_log: true
+
+    - name: Delete
+      openpassword.connect.item:
+        vault: Automation
+        title: ansible api renamed
+        state: absent
+      register: deleted
+
+    - name: Delete again, by id too
+      openpassword.connect.item:
+        vault: "{{ item.vault }}"
+        title: "{{ item.title | default(omit) }}"
+        id: "{{ item.id | default(omit) }}"
+        state: absent
+      loop:
+        - { vault: Automation, title: ansible api renamed, state: absent }
+        - { vault: Automation, id: "{{ created.item.id }}", state: absent }
+      register: deleted_again
+
+    - ansible.builtin.assert:
+        that:
+          - deleted is changed
+          - deleted_again is not changed
