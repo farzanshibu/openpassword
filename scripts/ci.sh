@@ -90,7 +90,7 @@ do_e2e() {
   rm -rf "$data"; mkdir -p "$data"
   step "start the server on :$PORT (data: $data)"
   # No SMTP_URL: mail goes to $data/outbox, where the tests read sign-up codes.
-  PORT=$PORT HOSTNAME=127.0.0.1 OPENPASSWORD_DATA_DIR=$data NODE_ENV=production LOG_FORMAT=json METRICS_TOKEN=ci-metrics-token OPENPASSWORD_TEST_DUO_ALLOW_HTTP=1 SECURITY_CONTACT=security@example.com \
+  PORT=$PORT HOSTNAME=127.0.0.1 OPENPASSWORD_DATA_DIR=$data NODE_ENV=production LOG_FORMAT=json METRICS_TOKEN=ci-metrics-token OPENPASSWORD_TEST_DUO_ALLOW_HTTP=1 SECURITY_CONTACT=security@vault.test \
     SMTP_URL='' node "$WORK/server/apps/web/server.js" >"$log" 2>&1 &
   SERVER_PID=$!
   wait_healthy "$log"
