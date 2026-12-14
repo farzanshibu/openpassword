@@ -14,6 +14,19 @@ First self-hostable version.
 
 ### Added
 
+- **Environments** ([docs/environments.md](docs/environments.md)): a new item category for named variables, in the web
+  app and `opw environment`; `opw run --environment`, `.env` mounting through a named pipe, AWS Secrets Manager push,
+  SDK and Connect access.
+- **AI agents** ([docs/ai-agents.md](docs/ai-agents.md)): `opw mcp serve`, agent hooks, Claude Code and Cursor plugins.
+- **CI/CD and infrastructure:** GitHub Action, CircleCI orb, GitLab include, Jenkins step; Connect clients and
+  integrations for Go, Terraform, Kubernetes, Python, Ansible and Pulumi; OIDC workload identity in Connect.
+- **Administration:** `opw user` and `opw group`, Users API, service account rotation, expiry and usage view; `opw` and
+  the SDK now report item usage.
+- **Developer tools:** custom shell plugins and 42 more built-in ones, VS Code extension, SDK share links and vault
+  management.
+- **SSH and desktop:** agent key selection file, activity log, per-host setup, WSL instructions; SSH public key fill in
+  the extension; `opw signin` can be approved in the desktop app (off by default, macOS and Linux).
+
 - **SCIM 2.0 provisioning** ([docs/scim.md](docs/scim.md)): `/scim/v2` Users and Groups, and `opw scim-bridge`, which
   holds the group keys and confirms the people your identity provider invites.
 - **REST server for secrets** ([docs/connect.md](docs/connect.md)): `opw connect serve`, with Compose profiles for it and
@@ -86,6 +99,11 @@ First self-hostable version.
   in the outbox.
 
 ### Fixed
+
+- Share-link pages hid every secret from the recipient.
+- `opw connect` returned concealed values for items in vaults where the account lacked "View and copy passwords",
+  damaged binary attachments, and echoed rejected values in error messages.
+- `opw export` and `opw item share` checked the account policy as it was at sign-in, not the current one.
 
 - Turning the authenticator app on again within the same 30 seconds failed (the replay counter wasn't reset).
 - Single sign-on start/callback now go through the API wrapper (request log line, metrics, request id).

@@ -1,0 +1,252 @@
+# AI coding agents
+
+Let an agent such as Claude Code or Cursor work with your secrets without their values entering the model's
+context. The agent sees **names** (vaults, environments, variables, `opw://` references); programs get **values**.
+
+Three pieces, usable separately:
+
+| Piece | Command | What it does |
+| --- | --- | --- |
+| MCP server | `opw mcp serve` | Tools that list and reference secrets, and optionally run or mount with them. No tool returns a secret value. |
+| Hook | `opw agent hook` | Stops the agent reading secret files or printing secrets, and holds commands while a project's environments are missing. |
+| Integrations | [`integrations/claude-code-plugin`](../integrations/claude-code-plugin), [`integrations/cursor`](../integrations/cursor) | Ready-made configuration for both, and a skill. |
+
+## What this protects against, and what it doesn't
+
+**It does** keep secrets out of the model's context in the ordinary course of work: the MCP tools have nothing to
+leak, and the hook refuses the usual ways of reading a value.
+
+**It is not a sandbox.** An agent that can run commands as you can do what you can do:
+
+- **The real limit is what the account can open.** If the agent's shell has your session or a service account
+  token, anything it runs can use them. Give agents a [service account](#which-account) with access to only the
+  vaults they need.
+- **Masking is not a security boundary.** `--allow-run`, `opw run` and the program you start replace secret values
+  in *output* with `<concealed by OpenPassword>`. A program can still encode a value, split it, write it to a file
+  or send it over the network. Values shorter than 3 characters aren't masked at all.
+- **The hook reads commands, it doesn't understand them.** A script written first and run afterwards, a variable
+  holding a file name, an unusual tool: these get past it. It guards against habits and accidents, including many
+  prompt-injected ones, not against a determined attempt.
+- Files you attach yourself (`@.env` in Claude Code) reach the model without any tool call, so no hook runs.
+
+If a secret did reach a conversation, rotate it.
+
+## Setup
+
+### 1. Install and sign in
+
+Install `opw` ([CLI guide](../apps/cli/README.md)) so it's on the `PATH` your agent sees.
+
+#### Which account
+
+For an agent, prefer a **service account** that can only *view* (or *edit*, to add variable names) the vaults it
+works with: create it in the admin console and give its token to the agent's environment as
+`OPENPASSWORD_SERVICE_ACCOUNT_TOKEN`. Keep the token in your shell profile or your OS secret store, not in a
+project file.
+
+With your own account, run `opw signin --keychain` before starting the agent. Sessions end after 30 minutes
+without use (`--idle-timeout` changes it) and after 12 hours at most; then the tools say you're signed out, and you
+sign in again. An agent's tool calls count as use; its hooks don't.
+
+Apps started from the dock (Cursor) don't inherit variables from your shell, so they need the keychain session or a
+token passed in their configuration.
+
+### 2a. Claude Code
+
+The plugin brings the MCP server, the hooks and the skill:
+
+```sh
+claude --plugin-dir /path/to/openpassword/integrations/claude-code-plugin
+```
+
+Or add the pieces yourself:
+
+```sh
+claude mcp add openpassword -- opw mcp serve
+```
+
+and in `.claude/settings.json` (of the project, or `~/.claude/settings.json` for every project):
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Monitor|Read|Edit|Write|NotebookEdit|Grep",
+        "hooks": [{ "type": "command", "command": "opw agent hook", "timeout": 30, "onFailure": "block" }]
+      }
+    ],
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "opw agent hook", "timeout": 30 }] }]
+  },
+  "permissions": {
+    "deny": ["Read(./.env)", "Read(./.env.local)", "Read(./**/.env.production)"]
+  }
+}
+```
+
+The `permissions.deny` rules are a second layer that Claude Code enforces itself, including for `@` references;
+list the secret files your project has.
+
+`"onFailure": "block"` (Claude Code 2.1.295 or later) makes the hook fail closed: if `opw` is missing or crashes,
+the guarded tools are blocked rather than allowed.
+
+### 2b. Cursor
+
+Copy [`integrations/cursor/mcp.json`](../integrations/cursor/mcp.json) and
+[`hooks.json`](../integrations/cursor/hooks.json) into the project's `.cursor/` directory (or `~/.cursor/`),
+merging with what's there. To pass a service account token to the server:
+
+```json
+{
+  "mcpServers": {
+    "openpassword": {
+      "type": "stdio",
+      "command": "opw",
+      "args": ["mcp", "serve"],
+      "env": { "OPENPASSWORD_SERVICE_ACCOUNT_TOKEN": "${env:OPENPASSWORD_SERVICE_ACCOUNT_TOKEN}" }
+    }
+  }
+}
+```
+
+The permission hooks use `failClosed`.
+
+## Setup prompt for your agent
+
+Sign in first (step 1), then paste this into the agent, in your project:
+
+```text
+Set this project up to use OpenPassword for its secrets. You must never see a secret value: don't open .env
+files or key files, don't run "opw read", and don't use "--reveal". Don't ask me to paste secrets to you.
+
+1. Check that "opw whoami" works. If it doesn't, stop and tell me to sign in.
+2. Find which environment variables the project reads, from the source code and .env.example (not from .env).
+3. See what exists: "opw vault list", "opw environment list". Ask me which vault to use if it isn't obvious.
+4. If there's no environment for this project, create one with those variable names (the create_environment
+   tool). I'll enter the values in OpenPassword, or import an existing file myself with
+   "opw environment import <name> .env".
+5. Create .openpassword/agent.json declaring the environment and its required variables:
+   {"environments": [{"environment": "<name>", "vault": "<vault>", "variables": ["..."]}]}
+6. Change the start and test commands to run through "opw run --environment <name> --vault <vault> -- ...", and
+   document that in the README.
+7. List any hardcoded tokens you notice (file and line only, never the value) so I can move them and rotate them.
+
+Show me the changes before committing anything.
+```
+
+## The MCP server
+
+`opw mcp serve` speaks the [Model Context Protocol](https://modelcontextprotocol.io) over stdio: the 2026-07-28
+revision, and the `initialize` handshake of 2025-11-25 and earlier.
+
+| Tool | Returns |
+| --- | --- |
+| `status` | the signed-in account and what the server allows |
+| `list_vaults`, `list_environments` | names, ids, counts |
+| `list_environment_variables` | variable names, whether each is secret and set, and its `opw://` reference |
+| `find_items` | item titles, categories and field names (no values, notes or addresses) |
+| `get_reference` | the `opw://` reference of one field |
+| `create_environment`, `add_environment_variables` | creates names with **empty** values; you fill them in |
+| `run_with_environment` (`--allow-run`) | exit code and masked output of a program given the variables |
+| `mount_environment`, `unmount_environment` (`--allow-mount`) | a `.env` named pipe, macOS and Linux |
+
+| Option | Effect |
+| --- | --- |
+| `--vault <name\|id>` | only this vault exists for the agent (repeatable) |
+| `--environment <name\|id\|vault/name>` | only this environment exists (repeatable) |
+| `--read-only` | no tool that creates or changes an environment |
+| `--allow-run` | adds `run_with_environment` |
+| `--allow-mount` | adds `mount_environment` |
+| `--account <name>` | which signed-in account |
+
+A limit that matches nothing, or two things, makes the tools fail instead of showing more. Ids can't be confused
+by someone renaming something; prefer them when it matters.
+
+**`--allow-run` and `--allow-mount` are off for a reason.** With either, the agent can give secrets to a program it
+chooses, and that program can send them anywhere. Turn them on only with an agent that asks before running
+commands, or with a token that opens nothing you couldn't afford to rotate. Programs started by
+`run_with_environment` don't get `opw`'s own session or token variables; they can still use a keychain session.
+
+Titles and names in results come from the vault, so anyone who can edit a shared vault chooses them. The server
+strips invisible and control characters and marks them as data, but a model can still be misled by text it reads.
+Values of notes are never returned.
+
+## The hook
+
+`opw agent hook` reads one Claude Code or Cursor hook event and answers it. It blocks:
+
+- reading or editing `.env`, `.env.*`, `*.env` files (not `.env.example`, `.sample`, `.template`, `.dist`), SSH
+  private keys, `.netrc`, `opw`'s own files, and any named pipe (a mounted environment);
+- searches that would show lines of such a file;
+- shell commands that read those files (`cat`, `source`, `cp` from them, `git diff`, `curl -d @.env`…);
+- `opw` commands that print values or credentials (`read`, `inject`, `export`, `--reveal`, `--otp`,
+  `--no-masking`, `signin`, share links, new tokens);
+- printing `opw`'s session or token variables;
+- **every shell command** (except `opw` itself) while an environment the project declares is unavailable.
+
+If it can't decide, because the input or the project file is broken, it blocks.
+
+### `.openpassword/agent.json`
+
+Commit this to a project to say what it needs:
+
+```json
+{
+  "environments": [
+    { "environment": "API dev", "vault": "Engineering", "variables": ["DATABASE_URL", "API_KEY"] },
+    { "environment": "Web dev", "mount": ".env" }
+  ],
+  "protect": ["config/credentials/**", "*.tfvars"],
+  "allow": [".env.test"]
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `environments[].environment`, `vault` | must exist, be readable by the signed-in account, and give each of `variables` a value |
+| `environments[].mount` | instead of checking the account: a named pipe must be at this path (`opw environment mount`); on Windows, a file |
+| `protect` | more files the agent must not read (globs; without `/` they match the file name anywhere) |
+| `allow` | files that look secret but aren't |
+
+A mount check looks for the pipe, not for a process serving it: after a mount is killed with `SIGKILL`, mount again
+with `--force`.
+
+The agent may create this file but not change or delete it once it exists. Review it in code review like any other
+change: it can also *allow* files.
+
+## Hardcoded tokens in MCP configuration files
+
+`mcp.json` files are a common home for plaintext tokens:
+
+```json
+{
+  "mcpServers": {
+    "github": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "ghp_the_actual_token" }
+    }
+  }
+}
+```
+
+Store the token in an item, put its reference there instead, and start the server through `opw run`:
+
+```json
+{
+  "mcpServers": {
+    "github": {
+      "command": "opw",
+      "args": ["run", "--", "npx", "-y", "@modelcontextprotocol/server-github"],
+      "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "opw://Engineering/GitHub/token" }
+    }
+  }
+}
+```
+
+- To give a server a whole environment: `"args": ["run", "--environment", "Agent tools", "--", "npx", …]`.
+- Rotate the old token: it has been in a plaintext file.
+- `opw run` masks the token if the server echoes it back. It needs a session or service account token when the
+  agent starts.
+- The server also inherits `opw`'s variables. For a server you don't trust, drop the token on the way:
+  `["run", "--", "env", "-u", "OPENPASSWORD_SERVICE_ACCOUNT_TOKEN", "npx", …]`.

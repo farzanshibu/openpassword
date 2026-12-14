@@ -32,6 +32,9 @@ attachment storage (local and S3); share links; CSP, Trusted Types, CSRF; backup
 - Mobile: autofill providers and their on-device index, keystore use, deep links, screenshots and clipboard.
 - CLI and SDK: secrets on disk and in the environment, session files, shell plugins.
 - Web: XSS surface, service worker, offline copy.
+- Automation: Connect (access tokens, OIDC trust rules in `apps/cli/src/workload.ts`, permission filtering), the MCP
+  server and agent hooks, `opw signin` approval by the desktop app (`apps/desktop/src/main`), service account
+  rotation, the Users API, the GitHub Action and the Kubernetes operator.
 
 ## Out of scope
 

@@ -7,10 +7,11 @@ apps/web        Next.js 16.5 app: vault web app, admin console, share pages and 
 apps/extension  Browser extension for Chrome/Edge/Brave, Firefox and Safari: autofill, save prompts, passkeys
 apps/desktop    Electron desktop app (macOS, Windows, Linux): Touch ID / Windows Hello, Quick Access, SSH agent, macOS AutoFill
 apps/mobile     Expo / React Native app for iOS and Android with system autofill and passkeys (own dependencies)
-apps/cli        The `opw` command-line tool: items, secrets for scripts (read/inject/run), shell plugins, connect
+apps/cli        The `opw` command-line tool: items, environments, secrets for scripts, shell plugins, connect, MCP
 packages/core   Platform-neutral TypeScript: crypto, SRP, client protocol, offline copies, passkeys (WebAuthn),
                 permissions, social sign-in, importers/exporters, data model, TOTP, generator, Watchtower, API client
 packages/sdk    `@openpassword/sdk`: typed client for scripts and services (service accounts, secret references)
+integrations    CI/CD, infrastructure, AI agent and editor integrations
 brand           Logo, app icons for every platform, and the scripts that generate them
 scripts         Backup/restore, CI, migration tests, load test
 docker          Caddyfile and entrypoint for docker-compose.yml
@@ -76,7 +77,7 @@ Chrome/Edge/Brave: `chrome://extensions` → Developer mode → **Load unpacked*
 
 - **Desktop** ([apps/desktop](apps/desktop/README.md)): your server's web app in a hardened Electron shell, plus Touch ID / Windows Hello unlock, lock on sleep/screen lock, a menu-bar icon, **Quick Access** (⌘⇧Space: search, copy, type or fill into any app), an **SSH agent** with per-app approval and Git commit signing, auto-update from your own feed, and a macOS AutoFill extension (passwords, one-time codes, passkeys system-wide — needs a Developer ID–signed build). Packages for macOS, Windows and Linux.
 - **Mobile** ([apps/mobile](apps/mobile/README.md)): iOS and Android with Face ID/fingerprint unlock, offline copy, all item types, and system autofill — Android Autofill with save prompts for logins, cards and addresses, iOS AutoFill, and passkeys through Credential Manager / the iOS credential provider.
-- **CLI** ([apps/cli](apps/cli/README.md)): `opw` for every item and vault operation, `opw read opw://vault/item/field`, `opw inject`, `opw run -- cmd`, shell plugins for 28 tools (gh, aws, stripe, …), import/export, a local REST server for secrets ([`opw connect`](docs/connect.md)), the SCIM bridge (`opw scim-bridge`), and single-file binaries for macOS, Linux and Windows.
+- **CLI** ([apps/cli](apps/cli/README.md)): `opw` for every item and vault operation, `opw read opw://vault/item/field`, `opw inject`, `opw run -- cmd`, environments (`opw environment`, `opw run --environment`), people and group management, shell plugins for 70 tools (gh, aws, stripe, …) and your own, import/export, a local REST server for secrets ([`opw connect`](docs/connect.md)), the SCIM bridge (`opw scim-bridge`), and single-file binaries for macOS, Linux and Windows.
 - **SDK** ([packages/sdk](packages/sdk/README.md)): `@openpassword/sdk` for scripts and services using service-account tokens.
 
 ## Security model
@@ -120,6 +121,20 @@ Set `SMTP_URL` (for example `smtps://user:pass@smtp.example.com:465`) and `MAIL_
 
 **SCIM 2.0** ([docs/scim.md](docs/scim.md)): Okta, Microsoft Entra ID and others invite and suspend people and manage groups. The server holds no keys, so a small bridge you run (`opw scim-bridge`, `docker compose --profile scim up -d`) confirms people and wraps group keys to them. **REST server** ([docs/connect.md](docs/connect.md)): `opw connect serve` gives programs a local API over a service account's vaults (`docker compose --profile connect up -d`).
 
+**Environments** ([docs/environments.md](docs/environments.md)): named variables for programs, end-to-end encrypted and shared through vaults. `opw run --environment`, mount as a `.env` pipe, or push to AWS Secrets Manager.
+
+**CI/CD** ([docs/ci-cd.md](docs/ci-cd.md)): a GitHub Action, a CircleCI orb, a GitLab include and a Jenkins step. Connect also accepts OIDC ID tokens from CI, so jobs need no stored token ([docs/connect.md](docs/connect.md)).
+
+**Infrastructure** ([docs/infrastructure.md](docs/infrastructure.md), [docs/automation-python.md](docs/automation-python.md)): clients and integrations built on Connect for Go, Terraform, Kubernetes, Python, Ansible and Pulumi.
+
+**AI agents** ([docs/ai-agents.md](docs/ai-agents.md)): `opw mcp serve` lets an agent work with secrets without seeing their values, with hooks and plugins for Claude Code and Cursor.
+
+**Editor and SSH**: a [VS Code extension](integrations/vscode/README.md) and SSH agent setup including WSL ([docs/ssh.md](docs/ssh.md)).
+
+**Users API** ([docs/users-api.md](docs/users-api.md)): list, suspend and reactivate people with a scoped token. **Service accounts** can be rotated and can expire ([docs/service-accounts.md](docs/service-accounts.md)).
+
+Nothing above is published to a registry or marketplace yet; use it from this repository.
+
 ### Single sign-on
 
 Owners configure any OpenID Connect provider (Okta, Entra ID, Google Workspace, Keycloak, Authentik…) in **Admin console → Integrations**: issuer URL, client ID/secret, and the redirect URI shown there. SSO members have no account password or Secret Key. Each browser they use is a trusted device holding its own key; a new device is approved from an existing device or by an administrator (through the recovery key) by typing a one-time code the approver shows — a PAKE keyed by that code protects the transfer, so even the server can't intercept it ([details](docs/device-linking.md)). The ID token is verified (issuer, audience, signature via JWKS, nonce, PKCE).
@@ -128,7 +143,7 @@ Owners configure any OpenID Connect provider (Okta, Entra ID, Google Workspace, 
 
 - **Accounts**: Individual, Family, and Teams & Business sign-up with Secret Key generation and a printable Emergency Kit. SRP sign-in, two-factor authentication (authenticator app, security keys, recovery codes; can be required by policy), single sign-on with code-checked device approval, recovery codes for individual and family accounts, admin-assisted account recovery, Secret Key regeneration, Travel Mode, unlock screen, multiple accounts per device, auto-lock (idle, tab hidden, capped by admin policy), session/device list with remote sign-out and "remove this device" (it deletes its offline copy on next contact), password change, account deletion, new-sign-in email alerts.
 - **Vault app**: sidebar (account menu, Start here checklist, All Items, Favorites, Watchtower, Vaults, nested Tags with rename/delete, Archive, Recently Deleted with 30-day retention), list with category filter, sort and grouping, multi-select, drag to vault/tag/favorites/archive/trash, right-click menus, keyboard shortcuts, resizable columns, light/dark themes, mobile layout.
-- **Items**: all 22 categories with their templates, custom sections and fields (text, URL, email, address, date, one-time password with QR-from-image, password, phone, "sign in with", security questions, file attachments), multiple websites with autofill behavior, Markdown notes, tags. Also item history with restore, password history, large type, duplicate, move/copy between vaults (attachments re-encrypted), favorites, archive, and print. SSH keys can be generated (Ed25519) or pasted.
+- **Items**: all 23 categories with their templates, custom sections and fields (text, URL, email, address, date, one-time password with QR-from-image, password, phone, "sign in with", security questions, file attachments), multiple websites with autofill behavior, Markdown notes, tags. Also item history with restore, password history, large type, duplicate, move/copy between vaults (attachments re-encrypted), favorites, archive, and print. SSH keys can be generated (Ed25519) or pasted.
 - **Password generator**: random, memorable (4096-word list) and PIN, inline in the editor and standalone.
 - **Watchtower**: score and breakdown; weak, reused, unsecured (http), missing two-factor, and expiring items. Vulnerable passwords (Have I Been Pwned, k-anonymity) and compromised websites (breach list) are opt-in. Alerts can be ignored per item.
 - **Sharing**: end-to-end encrypted links with expiry, one-time view, and optional restriction to specific email addresses (verified with an emailed code); revoke from the item. Vaults can be shared with people or with groups.
@@ -142,6 +157,6 @@ Owners configure any OpenID Connect provider (Okta, Entra ID, Google Workspace, 
 In short:
 
 - **Needs your accounts or certificates**: a Developer ID–signed macOS app (system AutoFill, notarized auto-update), App Store / Play Store builds, Chrome Web Store / Firefox Add-ons / Safari listings, a Windows code-signing certificate; and a real security contact in `apps/web/public/.well-known/security.txt`.
-- **Not built**: passkey sign-in to the OpenPassword account itself, localization.
+- **Not built**: agent website sign-in, native (non-Connect) Python and Go SDKs, a Jenkins plugin, Apple Watch / Wear OS. Translations exist for six languages but have no native-speaker review.
 - **Limits**: one server instance (SRP handshakes are kept in memory; data is SQLite). Offline mode is read-only. On iPhone, third-party apps can't show "save password?" prompts for other apps — passkeys are saved; passwords are saved in the app.
-- **Before 1.0**: an independent security review, and committing the source.
+- **Before 1.0**: an independent security review.

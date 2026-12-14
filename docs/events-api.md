@@ -5,9 +5,10 @@ SIEM tools — Splunk, Elastic, Microsoft Sentinel, Datadog… — paged with cu
 
 ## Tokens
 
-An owner or administrator creates tokens in **Admin console → Integrations → Events API**:
+An owner or administrator creates tokens in **Admin console → Integrations → Events and Users API**:
 
-- **scopes**: any of `signinattempts`, `itemusages`, `auditevents` (a token can only read those streams; 403 `scope`);
+- **scopes**: any of `signinattempts`, `itemusages`, `auditevents` (a token can only read those streams; 403 `scope`),
+  and `users:read`, `users:write` for the [Users API](users-api.md);
 - **expiry**: 30, 90, 180 or 365 days, or never (`401 token_expired` afterwards);
 - **revocable** at once (`401 token_revoked`); revoked tokens stay listed;
 - shown **once**: the server stores only its SHA-256. Tokens look like `opwev_…` (43 base64url characters after the prefix);
@@ -58,7 +59,8 @@ or repeated. A cursor belongs to its stream (400 `invalid_cursor` otherwise).
 
 ### `itemusages`
 
-Reported by OpenPassword's apps when someone opens, reveals, copies, fills, shares, exports or prints an item
+Reported by OpenPassword's apps, and by `opw`, `opw connect` and `@openpassword/sdk`, when someone (or a service
+account) opens, reveals, copies, fills, shares, exports or prints an item
 (policy **Report item usage**, on by default). Item titles and vault names are end-to-end encrypted, so events carry
 ids only; administrators see titles of items they can open in Admin → Reports. Because the apps report it, a
 modified app can leave events out.
