@@ -23,7 +23,8 @@ export type CategoryId =
   | "SERVER"
   | "SOCIAL_SECURITY_NUMBER"
   | "SOFTWARE_LICENSE"
-  | "WIRELESS_ROUTER";
+  | "WIRELESS_ROUTER"
+  | "ENVIRONMENT";
 
 export type FieldType =
   | "text"

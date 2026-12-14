@@ -182,6 +182,8 @@
  "SMTP server": "SMTP 服务器",
  "SSH Key": "SSH 密钥",
  "SSH Keys": "SSH 密钥",
+ "Environment": "环境",
+ "Environments": "环境",
  "SSH key": "SSH 密钥",
  "SWIFT": "SWIFT 代码",
  "Safari on older macOS: File › Export › Passwords.": "旧版 macOS 上的 Safari：File › Export › Passwords。",
@@ -443,5 +445,7 @@
  "{name}: the file is damaged (checksum mismatch)": "{name}：文件已损坏（校验和不匹配）",
  "{name}: unsupported compression method {method}": "{name}：不支持的压缩方式 {method}",
  "{n} item(s) in the recycle bin weren't imported.": "回收站中的 {n} 个项目未导入。",
- "“{c}” isn't used in recovery codes. Check for typos (there's no 0, 1, I or O).": "恢复代码中不使用“{c}”。请检查是否输错（没有 0、1、I 或 O）。"
+ "“{c}” isn't used in recovery codes. Check for typos (there's no 0, 1, I or O).": "恢复代码中不使用“{c}”。请检查是否输错（没有 0、1、I 或 O）。",
+  "Read users": "读取用户",
+  "Suspend and reactivate users": "停用和恢复用户"
 }

@@ -5,7 +5,7 @@ import type { LinkMessageA, LinkMessageB, LinkMessageFinal } from "./device-link
 import type { RecoveryCodeSetup } from "./recovery-code.ts";
 import type { Breach } from "./watchtower.ts";
 import type { CollectionRecord } from "./collections.ts";
-import type { EventPage, EventStream, EventTokenInfo, EventsIntrospection, ItemUsageAction, ItemUsageReport, StorageDetails } from "./events.ts";
+import type { ApiTokenScope, EventPage, EventStream, EventTokenInfo, EventsIntrospection, ItemUsageAction, ItemUsageReport, StorageDetails } from "./events.ts";
 import type {
   AccountPasskeyInfo,
   DuoConfig,
@@ -773,7 +773,7 @@ export class ApiClient {
     return this.req<EventTokenInfo[]>("GET", "/api/admin/events/tokens");
   }
   /** the token is only returned here, once */
-  createEventToken(body: { name: string; scopes: EventStream[]; expiresInDays: number | null }) {
+  createEventToken(body: { name: string; scopes: ApiTokenScope[]; expiresInDays: number | null }) {
     return this.req<EventTokenInfo & { token: string }>("POST", "/api/admin/events/tokens", body);
   }
   revokeEventToken(id: string) {

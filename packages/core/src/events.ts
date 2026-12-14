@@ -20,6 +20,16 @@ export const EVENT_STREAM_LABEL: Record<EventStream, string> = {
   auditevents: msg("Audit events"),
 };
 
+/** What a token may do besides reading events: the Users API (docs/users-api.md). The same tokens carry both. */
+export type UsersApiScope = "users:read" | "users:write";
+export const USERS_API_SCOPES: readonly UsersApiScope[] = ["users:read", "users:write"];
+export type ApiTokenScope = EventStream | UsersApiScope;
+export const API_SCOPE_LABEL: Record<ApiTokenScope, string> = {
+  ...EVENT_STREAM_LABEL,
+  "users:read": msg("Read users"),
+  "users:write": msg("Suspend and reactivate users"),
+};
+
 export type ItemUsageAction = "open" | "reveal" | "copy" | "fill" | "share" | "export" | "print";
 export const ITEM_USAGE_ACTIONS: readonly ItemUsageAction[] = ["open", "reveal", "copy", "fill", "share", "export", "print"];
 /** which kind of field was revealed, copied or filled (never its value) */
@@ -37,7 +47,7 @@ export interface ItemUsageReport {
 export interface EventTokenInfo {
   id: string;
   name: string;
-  scopes: EventStream[];
+  scopes: ApiTokenScope[];
   createdAt: number;
   createdBy: string | null;
   /** null: doesn't expire */

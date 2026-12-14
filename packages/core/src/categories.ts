@@ -447,6 +447,17 @@ export const CATEGORIES: CategoryDef[] = [
     website: false,
     subtitle: ["network name", "base station name"],
   },
+  {
+    // named variables for programs (environments.ts): every field's label is a variable name
+    id: "ENVIRONMENT",
+    name: msg("Environment"),
+    plural: msg("Environments"),
+    featured: false,
+    fields: [],
+    sections: [],
+    website: false,
+    subtitle: [],
+  },
 ];
 
 export const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map((c) => [c.id, c])) as Record<CategoryId, CategoryDef>;

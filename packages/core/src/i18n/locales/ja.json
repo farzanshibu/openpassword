@@ -182,6 +182,8 @@
  "SMTP server": "SMTPサーバー",
  "SSH Key": "SSHキー",
  "SSH Keys": "SSHキー",
+ "Environment": "環境",
+ "Environments": "環境",
  "SSH key": "SSHキー",
  "SWIFT": "SWIFTコード",
  "Safari on older macOS: File › Export › Passwords.": "以前の macOS の Safari：「File」›「Export」›「Passwords」。",
@@ -443,5 +445,7 @@
  "{name}: the file is damaged (checksum mismatch)": "{name}：ファイルが破損しています（チェックサム不一致）",
  "{name}: unsupported compression method {method}": "{name}：未対応の圧縮方式 {method}",
  "{n} item(s) in the recycle bin weren't imported.": "ごみ箱内の {n} 件のアイテムはインポートされませんでした。",
- "“{c}” isn't used in recovery codes. Check for typos (there's no 0, 1, I or O).": "「{c}」はリカバリーコードでは使われません。入力ミスを確認してください（0、1、I、O はありません）。"
+ "“{c}” isn't used in recovery codes. Check for typos (there's no 0, 1, I or O).": "「{c}」はリカバリーコードでは使われません。入力ミスを確認してください（0、1、I、O はありません）。",
+  "Read users": "ユーザーの読み取り",
+  "Suspend and reactivate users": "ユーザーの停止と再開"
 }

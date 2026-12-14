@@ -182,6 +182,8 @@
  "SMTP server": "SMTP-Server",
  "SSH Key": "SSH-Schlüssel",
  "SSH Keys": "SSH-Schlüssel",
+ "Environment": "Umgebung",
+ "Environments": "Umgebungen",
  "SSH key": "SSH-Schlüssel",
  "SWIFT": "SWIFT",
  "Safari on older macOS: File › Export › Passwords.": "Safari unter älterem macOS: File › Export › Passwords.",
@@ -444,5 +446,7 @@
  "{name}: the file is damaged (checksum mismatch)": "{name}: Die Datei ist beschädigt (Prüfsumme stimmt nicht)",
  "{name}: unsupported compression method {method}": "{name}: nicht unterstützte Kompressionsmethode {method}",
  "{n} item(s) in the recycle bin weren't imported.": "{n} Eintrag/Einträge im Papierkorb wurden nicht importiert.",
- "“{c}” isn't used in recovery codes. Check for typos (there's no 0, 1, I or O).": "„{c}“ kommt in Wiederherstellungscodes nicht vor. Prüfen Sie auf Tippfehler (es gibt kein 0, 1, I oder O)."
+ "“{c}” isn't used in recovery codes. Check for typos (there's no 0, 1, I or O).": "„{c}“ kommt in Wiederherstellungscodes nicht vor. Prüfen Sie auf Tippfehler (es gibt kein 0, 1, I oder O).",
+  "Read users": "Benutzer lesen",
+  "Suspend and reactivate users": "Benutzer sperren und reaktivieren"
 }
