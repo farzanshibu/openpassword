@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- app extensions must be sandboxed -->
+  <key>com.apple.security.app-sandbox</key><true/>
+  <!-- the container shared with the OpenPassword app (see Info.plist OpenPasswordAppGroup) -->
+  <key>com.apple.security.application-groups</key>
+  <array><string>$(OPENPASSWORD_APP_GROUP)</string></array>
+  <!-- restricted: needs a provisioning profile from a Developer Program team (see README.md) -->
+  <key>com.apple.developer.authentication-services.autofill-credential-provider</key><true/>
+</dict>
+</plist>

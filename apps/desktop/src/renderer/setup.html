@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:" />
+  <title>Set up OpenPassword</title>
+  <link rel="stylesheet" href="base.css" />
+  <link rel="stylesheet" href="setup.css" />
+</head>
+<body>
+  <main>
+    <header>
+      <img class="logo" src="logo.svg" alt="" />
+      <h1 id="title">Welcome to OpenPassword</h1>
+      <p class="lead muted" id="lead">Connect to your OpenPassword server to get started.</p>
+    </header>
+
+    <section class="card panel">
+      <form id="server-form" autocomplete="off">
+        <label for="server">Server address</label>
+        <div class="row">
+          <input id="server" placeholder="vault.example.com" spellcheck="false" autofocus />
+          <button class="primary" id="server-go" type="submit">Continue</button>
+        </div>
+        <p class="hint faint">The address you open OpenPassword at in your browser.</p>
+      </form>
+
+      <div class="or"><span>or</span></div>
+
+      <div class="code">
+        <div class="code-head">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z" fill="currentColor"/></svg>
+          <div>
+            <h2>Sign in with a setup code</h2>
+            <p class="muted" id="code-help" data-i18n-skip>On a device where you're signed in, open <b>Settings → Devices → Show setup code</b>. Copy the code — or a screenshot of its QR code — then:</p>
+          </div>
+        </div>
+        <div class="row actions">
+          <button id="paste" type="button">Paste from Clipboard</button>
+          <button id="manual-toggle" class="link" type="button">Type or paste it here instead</button>
+        </div>
+        <form id="manual" hidden autocomplete="off">
+          <textarea id="code" rows="3" spellcheck="false" placeholder="openpassword://setup?…" class="mono"></textarea>
+          <button class="primary" type="submit">Continue</button>
+        </form>
+        <div id="found" class="found" hidden>
+          <dl>
+            <dt>Server</dt><dd id="found-server"></dd>
+            <dt>Account</dt><dd id="found-email"></dd>
+          </dl>
+          <p class="faint small">Your Secret Key is filled in for you. You'll enter your account password next.</p>
+          <button class="primary" id="found-go" type="button">Continue</button>
+        </div>
+      </div>
+
+      <p id="error" class="alert" role="alert" hidden></p>
+    </section>
+
+    <footer><button id="cancel" class="link" type="button" hidden>Cancel</button></footer>
+  </main>
+  <script src="setup.js"></script>
+</body>
+</html>

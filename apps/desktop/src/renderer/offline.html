@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:" />
+  <title>OpenPassword</title>
+  <link rel="stylesheet" href="base.css" />
+  <link rel="stylesheet" href="offline.css" />
+</head>
+<body>
+  <main>
+    <img class="logo" src="logo.svg" alt="" />
+    <h1>Can't reach your OpenPassword server</h1>
+    <p class="muted" id="why" data-i18n-skip></p>
+    <p class="muted small">Once this computer has opened OpenPassword with the server reachable, it can also unlock its offline copy without the server.</p>
+    <a id="retry" class="button primary" href="#">Try Again</a>
+    <p class="muted small" id="switch" data-i18n-skip></p>
+  </main>
+  <script src="offline.js"></script>
+</body>
+</html>

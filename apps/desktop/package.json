@@ -1,0 +1,38 @@
+{
+  "name": "@openpassword/desktop",
+  "productName": "OpenPassword",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OpenPassword desktop app for macOS, Windows and Linux",
+  "author": "OpenPassword contributors",
+  "license": "UNLICENSED",
+  "main": "dist/main/main.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && electron .",
+    "dev": "node build.mjs && electron . --dev",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --experimental-strip-types --no-warnings --test src/shared/*.test.ts",
+    "test:e2e": "node build.mjs && node --experimental-strip-types --no-warnings --test --test-concurrency=1 tests/*.e2e.ts",
+    "icons": "node build.mjs && electron scripts/render-icons.mjs",
+    "package": "node build.mjs && electron-builder --config electron-builder.yml",
+    "package:mac": "node build.mjs && electron-builder --config electron-builder.yml --mac",
+    "package:mac-arm64": "node build.mjs && electron-builder --config electron-builder.yml --mac dmg zip --arm64",
+    "package:win": "node build.mjs && electron-builder --config electron-builder.yml --win",
+    "package:linux": "node build.mjs && electron-builder --config electron-builder.yml --linux",
+    "build:autofill": "node scripts/build-macos-autofill.mjs",
+    "test:native": "node scripts/test-autofill-compat.mjs"
+  },
+  "devDependencies": {
+    "@openpassword/core": "*",
+    "@types/node": "^22",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.1",
+    "electron-updater": "^6.8.12",
+    "esbuild": "^0.28.2",
+    "jsqr": "^1.4.0",
+    "playwright": "1.65.1",
+    "typescript": "^5.9.3"
+  },
+  "desktopName": "openpassword.desktop"
+}

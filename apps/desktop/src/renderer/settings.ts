@@ -1,0 +1,225 @@
+import { rich } from "./i18n.ts";
+import { t } from "@openpassword/core/i18n/index";
+import type { DesktopSettings } from "../shared/settings.ts";
+
+interface PrefsView {
+  settings: DesktopSettings;
+  platform: string;
+  version: string;
+  launchAtLoginSupported: boolean;
+  shortcutRegistered: boolean;
+  accessibility: { ready: boolean | null; message?: string; canOpenSettings?: boolean };
+  ssh: { enabled: boolean; running: boolean; socketPath: string; error: string | null; pageSupport: boolean | null; approval: "app" | "always" };
+  update: { state: string; version?: string; percent?: number; message?: string; reason?: string };
+  vault: string;
+  homeDir: string;
+}
+
+interface PrefsApi {
+  get(): Promise<PrefsView>;
+  set(patch: Partial<DesktopSettings>): Promise<PrefsView>;
+  sshKeys(): Promise<{ title: string; publicKey: string }[]>;
+  checkForUpdates(): Promise<PrefsView["update"]>;
+  copy(text: string): Promise<void>;
+  openAccessibilitySettings(): Promise<void>;
+  changeServer(): Promise<void>;
+  onChanged(fn: () => void): void;
+}
+declare global {
+  interface Window {
+    prefs: PrefsApi;
+  }
+}
+
+const api = window.prefs;
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+let view: PrefsView | null = null;
+const mac = () => view?.platform === "darwin";
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { className?: string } = {}, ...children: (Node | string)[]) {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...children);
+  return n;
+}
+
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
+function toast(message: string) {
+  const box = $("toast");
+  box.textContent = message;
+  box.hidden = false;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (box.hidden = true), 2200);
+}
+
+async function update(patch: Partial<DesktopSettings>) {
+  try {
+    view = await api.set(patch);
+    render();
+  } catch (e) {
+    toast(String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""));
+    await load();
+  }
+}
+
+for (const key of ["launchAtLogin", "startInTray", "fillPressEnter", "sshAgent", "autoUpdate"] as const) {
+  $(key).addEventListener("click", () => view && void update({ [key]: !view.settings[key] }));
+}
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-approval]")) {
+  b.addEventListener("click", () => void update({ sshApproval: b.dataset.approval as "app" | "always" }));
+}
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+  b.addEventListener("click", () => void api.copy($(b.dataset.copy!).textContent ?? "").then(() => toast(t("Copied"))));
+}
+$("access-open").addEventListener("click", () => void api.openAccessibilitySettings());
+$("change-server").addEventListener("click", () => void api.changeServer());
+$("check-now").addEventListener("click", async () => {
+  $("update-status").textContent = t("Checking…");
+  await api.checkForUpdates();
+  await load();
+});
+$<HTMLFormElement>("feed-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("feed-error");
+  err.hidden = true;
+  try {
+    view = await api.set({ updateFeedUrl: $<HTMLInputElement>("feed").value.trim() || null });
+    render();
+    toast(t("Update address saved"));
+  } catch (ex) {
+    err.textContent = String((ex as Error).message ?? ex).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+    err.hidden = false;
+  }
+});
+
+// ── shortcut recorder ──
+const recorder = $<HTMLButtonElement>("shortcut");
+let recording = false;
+function keysOf(accel: string): string[] {
+  return accel.split("+").map((p) => {
+    const k = p.toLowerCase();
+    if (k === "commandorcontrol" || k === "cmdorctrl") return mac() ? "⌘" : "Ctrl";
+    if (k === "command" || k === "cmd" || k === "super" || k === "meta") return mac() ? "⌘" : "Super";
+    if (k === "control" || k === "ctrl") return mac() ? "⌃" : "Ctrl";
+    if (k === "alt" || k === "option") return mac() ? "⌥" : "Alt";
+    if (k === "shift") return mac() ? "⇧" : "Shift";
+    return p;
+  });
+}
+function renderShortcut() {
+  recorder.classList.toggle("recording", recording);
+  recorder.replaceChildren(...(recording ? [t("Press a shortcut…")] : keysOf(view?.settings.quickAccessShortcut ?? "").map((k) => el("kbd", {}, k))));
+}
+recorder.addEventListener("click", () => ((recording = true), renderShortcut()));
+recorder.addEventListener("blur", () => ((recording = false), renderShortcut()));
+recorder.addEventListener("keydown", (e) => {
+  if (!recording) return;
+  e.preventDefault();
+  if (e.key === "Escape") return ((recording = false), renderShortcut());
+  const c = e.code;
+  const named: Record<string, string> = { Space: "Space", Period: ".", Comma: ",", Slash: "/", Semicolon: ";", Quote: "'", BracketLeft: "[", BracketRight: "]", Backslash: "\\", Minus: "-", Equal: "=", Backquote: "`" };
+  const key = /^Key[A-Z]$/.test(c) ? c.slice(3) : /^Digit\d$/.test(c) ? c.slice(5) : /^F\d{1,2}$/.test(c) ? c : named[c];
+  if (!key) return;
+  const mods: string[] = [];
+  if (mac() ? e.metaKey : e.ctrlKey) mods.push("CommandOrControl");
+  if (mac() && e.ctrlKey) mods.push("Control");
+  if (!mac() && e.metaKey) mods.push("Super");
+  if (e.altKey) mods.push("Alt");
+  if (e.shiftKey) mods.push("Shift");
+  recording = false;
+  void update({ quickAccessShortcut: [...mods, key].join("+") });
+});
+
+function setSwitch(id: string, on: boolean, disabled = false) {
+  const b = $<HTMLButtonElement>(id);
+  b.setAttribute("aria-checked", String(on));
+  b.disabled = disabled;
+}
+
+const tilde = (p: string) => (view && p.startsWith(view.homeDir + "/") ? `~${p.slice(view.homeDir.length)}` : p);
+
+function updateText(u: PrefsView["update"]): [string, string] {
+  switch (u.state) {
+    case "disabled": return [u.reason ?? t("Off."), ""];
+    case "checking": return [t("Checking…"), ""];
+    case "not-available": return [t("OpenPassword {version} is up to date.", { version: view?.version ?? "" }), "ok"];
+    case "available": return [t("Version {version} is available.", { version: u.version ?? "" }), "ok"];
+    case "downloading": return [t("Downloading {version}… {percent}%", { version: u.version ?? "", percent: u.percent ?? 0 }), ""];
+    case "downloaded": return [t("Version {version} is ready — restart OpenPassword to install it.", { version: u.version ?? "" }), "ok"];
+    case "error": return [u.message ?? t("Update check failed."), "err"];
+    default: return [t("Not checked yet."), ""];
+  }
+}
+
+async function renderKeys() {
+  const box = $("ssh-keys");
+  if (!view?.settings.sshAgent) return;
+  if (view.vault !== "unlocked") return box.replaceChildren(el("p", { className: "d" }, t("Unlock OpenPassword to see your SSH keys.")));
+  const keys = await api.sshKeys().catch(() => []);
+  if (!keys.length) {
+    return box.replaceChildren(el("p", { className: "d" }, view.ssh.pageSupport === false ? t("This server's OpenPassword web app doesn't offer SSH keys to the desktop app yet — update the server.") : t("No SSH Key items in your vaults yet. Add one in OpenPassword (New Item → SSH Key).")));
+  }
+  box.replaceChildren(
+    ...keys.map((k) => {
+      const copyPub = el("button", { className: "sm", type: "button", textContent: t("Copy public key") });
+      copyPub.addEventListener("click", () => void api.copy(k.publicKey).then(() => toast(t("Public key copied"))));
+      const git = el("button", { className: "sm", type: "button", textContent: t("Copy Git signing setup") });
+      const gitText = `git config --global gpg.format ssh\ngit config --global user.signingkey "key::${k.publicKey.split(" ").slice(0, 2).join(" ")}"\ngit config --global commit.gpgsign true`;
+      git.title = gitText;
+      git.addEventListener("click", () => void api.copy(gitText).then(() => toast(t("Git commands copied"))));
+      return el("div", { className: "key" }, el("div", { className: "key-head" }, el("div", { className: "t" }, k.title), copyPub, git), el("div", { className: "mono" }, k.publicKey));
+    }),
+  );
+}
+
+function render() {
+  if (!view) return;
+  const s = view.settings;
+  $("about").textContent = t("Version {version}", { version: view.version });
+  $("server").textContent = s.serverUrl ?? t("Not set up");
+  setSwitch("launchAtLogin", s.launchAtLogin, !view.launchAtLoginSupported);
+  $("login-desc").textContent = view.launchAtLoginSupported ? t("Start OpenPassword when you log in to this computer.") : t("Available in the installed app.");
+  $("tray-title").textContent = mac() ? t("Start in the menu bar") : t("Start in the system tray");
+  setSwitch("startInTray", s.startInTray);
+  setSwitch("fillPressEnter", s.fillPressEnter);
+  renderShortcut();
+  $("shortcut-desc").textContent = view.shortcutRegistered ? t("Search your vaults from any app.") : t("This shortcut is used by another app — choose another one.");
+  $("shortcut-desc").className = view.shortcutRegistered ? "d" : "d err";
+  const a = view.accessibility;
+  $("access-desc").textContent = a.ready ? t("Allowed — Quick Access can type into the app you were using.") : (a.message ?? t("Checking…"));
+  $("access-desc").className = a.ready ? "d ok" : "d";
+  $("access-open").hidden = !(a.ready === false && a.canOpenSettings);
+
+  setSwitch("sshAgent", s.sshAgent);
+  $("ssh-on").hidden = !s.sshAgent;
+  const sock = tilde(view.ssh.socketPath);
+  $("ssh-status").textContent = view.ssh.error ? view.ssh.error : view.ssh.running ? t("Running at {path}", { path: sock }) : t("Starting…");
+  $("ssh-status").className = view.ssh.error ? "d err" : view.ssh.running ? "d ok" : "d";
+  for (const b of document.querySelectorAll<HTMLButtonElement>("[data-approval]")) b.setAttribute("aria-checked", String(b.dataset.approval === s.sshApproval));
+  if (view.platform === "win32") {
+    $("ssh-config-desc").textContent = t("OpenSSH for Windows uses this agent automatically (stop the “OpenSSH Authentication Agent” service first).");
+    $("ssh-config").textContent = view.ssh.socketPath;
+    $("ssh-env").textContent = `$env:SSH_AUTH_SOCK = "${view.ssh.socketPath}"`;
+  } else {
+    rich($("ssh-config-desc"), t("Add this to {file}:"), { file: el("span", { className: "mono" }, "~/.ssh/config") });
+    $("ssh-config").textContent = `Host *\n  IdentityAgent "${sock}"`;
+    $("ssh-env").textContent = `export SSH_AUTH_SOCK="${sock.replace(/^~/, "$HOME")}"`;
+  }
+  void renderKeys();
+
+  setSwitch("autoUpdate", s.autoUpdate);
+  const feed = $<HTMLInputElement>("feed");
+  if (document.activeElement !== feed) feed.value = s.updateFeedUrl ?? "";
+  const [text, cls] = updateText(view.update);
+  $("update-status").textContent = text;
+  $("update-status").className = `d ${cls}`;
+  $<HTMLButtonElement>("check-now").disabled = !s.autoUpdate || !s.updateFeedUrl;
+}
+
+async function load() {
+  view = await api.get();
+  render();
+}
+
+api.onChanged(() => void load());
+void load();
+export {};

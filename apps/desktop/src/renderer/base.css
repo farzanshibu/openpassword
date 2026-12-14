@@ -1,0 +1,152 @@
+/* The app's own pages (first run, Quick Access, Desktop Settings, offline) use the web app's design tokens
+   (apps/web/src/app/globals.css) so they look like the rest of OpenPassword, in light and dark. */
+:root {
+  color-scheme: light dark;
+  --bg-app: #ececee;
+  --bg-pane: #ffffff;
+  --bg-elev: #ffffff;
+  --bg-card: #f6f6f7;
+  --bg-input: #f2f2f4;
+  --bg-hover: #e4e4e7;
+  --bg-sel: #d9d9de;
+  --bg-listsel: #dbe7ff;
+  --line: #e1e1e5;
+  --line-strong: #c9c9cf;
+  --fg: #1b1b1d;
+  --fg2: #5f5f66;
+  --fg3: #8e8e96;
+  --accent: #0d5be9;
+  --accent-hover: #0a4fcf;
+  --accent-fg: #ffffff;
+  --link: #0d5be9;
+  --label: #6750d8;
+  --danger: #d92d20;
+  --success: #1f9e60;
+  --warn: #c27a00;
+  --shadow: 0 10px 40px rgb(0 0 0 / 0.16), 0 2px 8px rgb(0 0 0 / 0.08);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-app: #101010;
+    --bg-pane: #1d1d1d;
+    --bg-elev: #2a2a2a;
+    --bg-card: #262626;
+    --bg-input: #191919;
+    --bg-hover: #2c2c2c;
+    --bg-sel: #383838;
+    --bg-listsel: #24395f;
+    --line: #333333;
+    --line-strong: #4a4a4a;
+    --fg: #f2f2f2;
+    --fg2: #a3a3a3;
+    --fg3: #6f6f6f;
+    --accent: #0d5be9;
+    --accent-hover: #2a6ff2;
+    --link: #6aa1ff;
+    --label: #ab9bff;
+    --danger: #ff5a4f;
+    --success: #3ccf7f;
+    --warn: #f5b83d;
+    --shadow: 0 16px 48px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.4);
+  }
+}
+
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+html, body { margin: 0; height: 100%; }
+body {
+  font: 14px/1.4 var(--font-sans);
+  color: var(--fg);
+  background: var(--bg-app);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
+p { margin: 0; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+[hidden] { display: none !important; }
+.muted { color: var(--fg2); }
+.faint { color: var(--fg3); }
+.error { color: var(--danger); }
+.mono { font-family: var(--font-mono); }
+
+input, textarea, select, button { font: inherit; color: inherit; }
+input, textarea, select {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--bg-input);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-strong) 70%, transparent);
+  outline: none;
+  user-select: text;
+  transition: box-shadow 0.12s;
+}
+textarea { height: auto; padding: 9px 12px; resize: none; line-height: 1.45; }
+input::placeholder, textarea::placeholder { color: var(--fg3); }
+input:focus, textarea:focus, select:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+
+button, .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--bg-card);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-strong) 80%, transparent);
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background 0.12s, box-shadow 0.12s, opacity 0.12s;
+}
+button:hover:not(:disabled), .button:hover { background: var(--bg-hover); text-decoration: none; }
+button:focus-visible, .button:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--accent), var(--ring); }
+button:disabled { opacity: 0.45; }
+button.primary, .button.primary { background: var(--accent); color: var(--accent-fg); box-shadow: none; font-weight: 600; }
+button.primary:hover:not(:disabled), .button.primary:hover { background: var(--accent-hover); }
+button.ghost { background: transparent; box-shadow: none; color: var(--fg2); }
+button.ghost:hover:not(:disabled) { background: var(--bg-hover); color: var(--fg); }
+button.link { background: none; box-shadow: none; color: var(--link); padding: 0 2px; height: auto; font-weight: 500; }
+button.link:hover:not(:disabled) { background: none; text-decoration: underline; }
+button.lg, .button.lg { height: 40px; font-size: 14px; padding: 0 18px; border-radius: 10px; }
+button.sm { height: 26px; padding: 0 10px; font-size: 12px; border-radius: 6px; }
+
+/* toggle (role=switch) */
+.switch {
+  position: relative; width: 36px; height: 21px; padding: 0; border-radius: 999px; flex: none;
+  background: var(--line-strong); box-shadow: none;
+}
+.switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); transition: transform 0.15s;
+}
+.switch[aria-checked="true"] { background: var(--accent); }
+.switch[aria-checked="true"]::after { transform: translateX(15px); }
+.switch:hover:not(:disabled) { background: color-mix(in srgb, var(--line-strong) 85%, var(--fg)); }
+.switch[aria-checked="true"]:hover:not(:disabled) { background: var(--accent-hover); }
+
+kbd {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px;
+  font: 500 11px/1 var(--font-sans); color: var(--fg2);
+  border-radius: 4px; background: var(--bg-card); box-shadow: inset 0 0 0 1px var(--line-strong), 0 1px 0 var(--line-strong);
+}
+.spinner {
+  display: inline-block; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.logo { width: 56px; height: 56px; filter: drop-shadow(0 6px 14px rgb(79 92 245 / 0.35)); }
+.card { background: var(--bg-pane); border-radius: 14px; box-shadow: var(--shadow); }
+.alert { padding: 9px 12px; border-radius: 8px; font-size: 13px; background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.alert.warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--fg); }

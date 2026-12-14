@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:" />
+  <title>Quick Access</title>
+  <link rel="stylesheet" href="base.css" />
+  <link rel="stylesheet" href="quick-access.css" />
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <svg class="search-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.75" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m13 13 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      <input id="q" type="search" placeholder="Search OpenPassword" spellcheck="false" autocomplete="off" aria-label="Search" />
+      <button id="new" class="icon" title="New login" aria-label="New login"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+      <button id="open-app" class="icon" title="Open OpenPassword" aria-label="Open OpenPassword"><img src="logo.svg" alt="" /></button>
+    </header>
+
+    <section id="view-results" class="content" hidden>
+      <ul id="list" role="listbox" aria-label="Items"></ul>
+      <div id="detail" aria-live="polite"></div>
+    </section>
+
+    <section id="view-empty" class="center" hidden>
+      <svg class="empty-icon" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="21" r="12" fill="none" stroke="currentColor" stroke-width="3"/><path d="m30 30 9 9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+      <p id="empty-text" class="muted">No items match your search.</p>
+    </section>
+
+    <section id="view-locked" class="center" hidden>
+      <img class="logo" src="logo.svg" alt="" />
+      <h2>OpenPassword is locked</h2>
+      <p id="locked-email" class="muted"></p>
+      <button id="unlock-bio" class="primary lg" hidden>Unlock with Touch ID</button>
+      <form id="unlock-form" class="unlock" autocomplete="off">
+        <input id="unlock-pw" type="password" placeholder="Account password" aria-label="Account password" />
+        <button id="unlock-go" type="submit">Unlock</button>
+      </form>
+    </section>
+
+    <section id="view-unavailable" class="center" hidden>
+      <img class="logo" src="logo.svg" alt="" />
+      <p id="unavailable-text" class="muted"></p>
+      <button id="unavailable-open" class="primary">Open OpenPassword</button>
+    </section>
+
+    <section id="view-new" class="new" hidden>
+      <form id="new-form" autocomplete="off">
+        <div class="new-head">
+          <span class="tile lg login" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 7a4 4 0 1 1-3.87 5H9v2H7v-2H5v-2h6.13A4 4 0 0 1 15 7Zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" fill="currentColor"/></svg></span>
+          <div><h2>New login</h2><p class="muted small">Saved to your Personal vault.</p></div>
+        </div>
+        <div class="grid">
+          <label>Title<input id="new-title" placeholder="Example" spellcheck="false" /></label>
+          <label>Website<input id="new-url" placeholder="example.com" spellcheck="false" /></label>
+          <label>Username<input id="new-username" spellcheck="false" /></label>
+          <label>Password
+            <div class="pw-row">
+              <input id="new-password" type="password" spellcheck="false" class="mono" />
+              <button id="new-show" type="button">Show</button>
+              <button id="new-generate" type="button">Generate</button>
+            </div>
+          </label>
+        </div>
+        <div class="actions">
+          <button id="new-cancel" type="button">Cancel</button>
+          <button id="new-save" class="primary" type="submit">Save</button>
+        </div>
+      </form>
+    </section>
+
+    <div id="permission" class="banner" hidden>
+      <span id="permission-text"></span>
+      <button id="permission-open" class="sm">Open Settings</button>
+    </div>
+
+    <footer>
+      <span id="hints"></span>
+      <span id="status" role="status"></span>
+    </footer>
+  </div>
+  <script src="quick-access.js"></script>
+</body>
+</html>

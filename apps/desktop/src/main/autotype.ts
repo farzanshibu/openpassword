@@ -1,0 +1,131 @@
+import { execFile, spawn } from "node:child_process";
+import { shell, systemPreferences } from "electron";
+import { AutoTypeError, planAutoType, type AutoTypePlan, type AutoTypeRequest, type AutoTypeTarget } from "../shared/autotype.ts";
+import type { AccessibilityStatus } from "../shared/protocol.ts";
+import { isTestMode } from "./env.ts";
+import { t } from "@openpassword/core/i18n/index";
+
+/** Runs a short helper and returns its stdout ("" on any failure). Never used with secrets. */
+function run(cmd: string, args: string[], timeout = 2000): Promise<string> {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { timeout, encoding: "utf8" }, (err, stdout) => resolve(err ? "" : String(stdout)));
+  });
+}
+
+let linuxTool: Promise<"xdotool" | "ydotool" | null> | null = null;
+
+function detectLinuxTool() {
+  linuxTool ??= (async () => {
+    const wayland = process.env.XDG_SESSION_TYPE === "wayland" || (!!process.env.WAYLAND_DISPLAY && !process.env.DISPLAY);
+    const has = async (t: string) => (await run("/bin/sh", ["-c", `command -v ${t}`])).trim() !== "";
+    if (!wayland && (await has("xdotool"))) return "xdotool";
+    if (await has("ydotool")) return "ydotool";
+    if (await has("xdotool")) return "xdotool"; // XWayland apps
+    return null;
+  })();
+  return linuxTool;
+}
+
+/** Remembers which app (macOS) or window (Linux/X11) is in front, just before Quick Access opens. */
+export async function captureTarget(): Promise<AutoTypeTarget> {
+  if (process.platform === "darwin") {
+    const asn = (await run("/usr/bin/lsappinfo", ["front"])).trim();
+    if (!asn) return {};
+    const info = await run("/usr/bin/lsappinfo", ["info", "-only", "pid", asn]);
+    const pid = Number(info.match(/"pid"\s*=\s*(\d+)/)?.[1]);
+    return Number.isSafeInteger(pid) && pid > 0 && pid !== process.pid ? { pid } : {};
+  }
+  if (process.platform === "linux") {
+    const tool = await detectLinuxTool();
+    const window = tool === "xdotool" ? (await run("xdotool", ["getactivewindow"])).trim() : "";
+    return { linuxTool: tool, window: /^\d+$/.test(window) ? window : null };
+  }
+  return {};
+}
+
+export async function accessibilityStatus(prompt = false): Promise<AccessibilityStatus> {
+  if (process.platform === "darwin") {
+    const ready = systemPreferences.isTrustedAccessibilityClient(prompt);
+    return ready
+      ? { ready: true }
+      : {
+          ready: false,
+          canOpenSettings: true,
+          message: t("To fill into other apps, allow OpenPassword in System Settings → Privacy & Security → Accessibility. macOS also asks once whether OpenPassword may control System Events."),
+        };
+  }
+  if (process.platform === "linux") {
+    const tool = await detectLinuxTool();
+    return tool ? { ready: true } : { ready: false, message: t("Filling into other apps needs xdotool (X11) or ydotool (Wayland). Install one, or use Copy instead.") };
+  }
+  return { ready: true };
+}
+
+export function openAccessibilitySettings() {
+  if (process.platform !== "darwin") return;
+  systemPreferences.isTrustedAccessibilityClient(true); // adds OpenPassword to the list and shows macOS's own prompt
+  void shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
+}
+
+/** Test hook: the last plan, with every secret replaced (lets tests check the generated commands). */
+export let lastPlanForTests: AutoTypePlan | null = null;
+
+/** The same plan with placeholders instead of the values (escaping included), for the test hook. */
+function redacted(req: AutoTypeRequest, target: AutoTypeTarget): AutoTypePlan {
+  return planAutoType(process.platform, { ...req, username: req.username && "«username»", password: req.password && "«password»" }, target);
+}
+
+function runStep(step: AutoTypePlan["steps"][number]): Promise<{ code: number; stderr: string }> {
+  return new Promise((resolve) => {
+    const child = spawn(step.command, step.args, { stdio: ["pipe", "ignore", "pipe"], windowsHide: true });
+    let stderr = "";
+    const timer = setTimeout(() => child.kill(), 20_000);
+    child.stderr.on("data", (d) => (stderr += String(d)).length > 4000 && (stderr = stderr.slice(-4000)));
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      resolve({ code: -1, stderr: e.message });
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({ code: code ?? -1, stderr });
+    });
+    child.stdin.end(step.stdin ?? "");
+  });
+}
+
+export interface FillOutcome {
+  ok: boolean;
+  error?: string;
+  needsPermission?: boolean;
+}
+
+/**
+ * Types the credentials into the target app. Errors are mapped to friendly messages; tool output is never
+ * passed on as-is (it could echo part of the script).
+ */
+export async function autoType(req: AutoTypeRequest, target: AutoTypeTarget): Promise<FillOutcome> {
+  let plan: AutoTypePlan;
+  try {
+    plan = planAutoType(process.platform, req, process.platform === "linux" ? { ...target, linuxTool: target.linuxTool ?? (await detectLinuxTool()) } : target);
+  } catch (e) {
+    return { ok: false, error: e instanceof AutoTypeError ? e.message : t("Couldn't fill.") };
+  }
+  if (isTestMode()) lastPlanForTests = redacted(req, process.platform === "linux" ? { ...target, linuxTool: target.linuxTool ?? (await detectLinuxTool()) } : target);
+  if (isTestMode() && process.env.OPENPASSWORD_DESKTOP_TEST_AUTOTYPE !== "run") return { ok: true };
+  if (process.platform === "darwin" && !systemPreferences.isTrustedAccessibilityClient(false)) {
+    return { ok: false, needsPermission: true, error: t("OpenPassword needs the Accessibility permission to type into other apps.") };
+  }
+  for (const step of plan.steps) {
+    const r = await runStep(step);
+    if (r.code !== 0) {
+      if (process.platform === "darwin" && /-1743|not authori[sz]ed to send apple events/i.test(r.stderr)) {
+        return { ok: false, needsPermission: true, error: t("Allow OpenPassword to control System Events in System Settings → Privacy & Security → Automation.") };
+      }
+      if (process.platform === "darwin" && /-1719|-25211|assistive access|not allowed to send keystrokes/i.test(r.stderr)) {
+        return { ok: false, needsPermission: true, error: t("OpenPassword needs the Accessibility permission to type into other apps.") };
+      }
+      return { ok: false, error: t("Couldn't type into the other app ({command} exited with {code}).", { command: step.command, code: String(r.code) }) };
+    }
+  }
+  return { ok: true };
+}

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:" />
+  <title>Desktop Settings</title>
+  <link rel="stylesheet" href="base.css" />
+  <link rel="stylesheet" href="settings.css" />
+</head>
+<body>
+  <main>
+    <header>
+      <img class="logo-sm" src="logo.svg" alt="" />
+      <div>
+        <h1>Desktop Settings</h1>
+        <p class="muted" id="about"></p>
+      </div>
+    </header>
+
+    <section>
+      <h2>General</h2>
+      <div class="card group">
+        <div class="row"><div class="texts"><div class="t">Open at login</div><div class="d" id="login-desc">Start OpenPassword when you log in to this computer.</div></div><button class="switch" role="switch" id="launchAtLogin" aria-label="Open at login"></button></div>
+        <div class="row"><div class="texts"><div class="t" id="tray-title">Start in the menu bar</div><div class="d">Start without opening the window. Quick Access and the SSH agent keep working.</div></div><button class="switch" role="switch" id="startInTray" aria-label="Start in the menu bar"></button></div>
+        <div class="row"><div class="texts"><div class="t">Server</div><div class="d mono" id="server"></div></div><button id="change-server">Change Server…</button></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Quick Access</h2>
+      <div class="card group">
+        <div class="row"><div class="texts"><div class="t">Keyboard shortcut</div><div class="d" id="shortcut-desc">Search your vaults from any app.</div></div><button id="shortcut" class="recorder" aria-label="Quick Access shortcut"></button></div>
+        <div class="row"><div class="texts"><div class="t">Press Return after filling</div><div class="d">Fill types your username, Tab and password; this also presses Return to sign in.</div></div><button class="switch" role="switch" id="fillPressEnter" aria-label="Press Return after filling"></button></div>
+        <div class="row"><div class="texts"><div class="t">Fill into other apps</div><div class="d" id="access-desc"></div></div><button id="access-open" hidden>Open Settings</button></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>SSH Agent</h2>
+      <div class="card group">
+        <div class="row"><div class="texts"><div class="t">Use the OpenPassword SSH agent</div><div class="d">Serve the SSH keys in your vaults to ssh, Git and other tools. The private keys never leave OpenPassword, and each app has to be approved.</div></div><button class="switch" role="switch" id="sshAgent" aria-label="Use the OpenPassword SSH agent"></button></div>
+        <div id="ssh-on" hidden>
+          <div class="row"><div class="texts"><div class="t">Status</div><div class="d" id="ssh-status"></div></div></div>
+          <div class="row"><div class="texts"><div class="t">Ask for approval</div><div class="d">Touch ID (on a Mac) or a confirmation for each app that uses a key.</div></div>
+            <div class="segmented" role="radiogroup" aria-label="Ask for approval"><button role="radio" data-approval="app">Once per app until locked</button><button role="radio" data-approval="always">Every time</button></div>
+          </div>
+          <div class="block">
+            <div class="t">Use it from the terminal</div>
+            <p class="d" id="ssh-config-desc" data-i18n-skip>Add this to <span class="mono">~/.ssh/config</span>:</p>
+            <div class="snippet"><pre id="ssh-config" class="mono"></pre><button class="sm" data-copy="ssh-config">Copy</button></div>
+            <p class="d">or for one shell session:</p>
+            <div class="snippet"><pre id="ssh-env" class="mono"></pre><button class="sm" data-copy="ssh-env">Copy</button></div>
+          </div>
+          <div class="block">
+            <div class="t">Keys</div>
+            <div id="ssh-keys" class="keys"><p class="d">Unlock OpenPassword to see your SSH keys.</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Updates</h2>
+      <div class="card group">
+        <div class="row"><div class="texts"><div class="t">Check for updates automatically</div><div class="d">From your own download server. Off by default.</div></div><button class="switch" role="switch" id="autoUpdate" aria-label="Check for updates automatically"></button></div>
+        <form class="block" id="feed-form">
+          <div class="t">Update address</div>
+          <p class="d">The folder where you publish OpenPassword's release files (latest-mac.yml / latest.yml / latest-linux.yml and the downloads).</p>
+          <div class="inline"><input id="feed" class="mono" placeholder="https://downloads.example.com/openpassword/" spellcheck="false" /><button type="submit">Save</button></div>
+          <p id="feed-error" class="alert" hidden></p>
+        </form>
+        <div class="row"><div class="texts"><div class="t">Status</div><div class="d" id="update-status"></div></div><button id="check-now">Check Now</button></div>
+      </div>
+    </section>
+    <p id="toast" class="toast" role="status" hidden></p>
+  </main>
+  <script src="settings.js"></script>
+</body>
+</html>

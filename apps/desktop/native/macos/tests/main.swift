@@ -1,0 +1,79 @@
+// Compatibility check for the extension's crypto against @openpassword/core (driven by scripts/test-autofill-compat.mjs):
+// opens an autofill file made by JavaScript, computes a one-time code, signs a passkey assertion, creates a
+// passkey and queues it — the JavaScript side then verifies everything.
+import CryptoKit
+import Foundation
+
+struct Expect: Codable {
+    var password: String
+    var totpTime: Double
+    var clientDataHash: String
+    var rpId: String
+}
+
+func fail(_ msg: String) -> Never {
+    FileHandle.standardError.write(Data("FAIL: \(msg)\n".utf8))
+    exit(1)
+}
+
+// e2e mode: the file the OpenPassword app wrote, opened like the extension does, plus a new passkey queued for the app
+if CommandLine.arguments.count > 3 && CommandLine.arguments[1] == "e2e" {
+    let store = AutofillStore(directory: URL(fileURLWithPath: CommandLine.arguments[2]))
+    guard let file = try store.loadFile() else { fail("no autofill file") }
+    let password = String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8)!.trimmingCharacters(in: .newlines)
+    let u = try store.unlock(file, password: password)
+    let rpId = CommandLine.arguments[3]
+    let reg = Passkeys.register(rpId: rpId, rpName: nil, userHandle: Data("swift-user".utf8), userName: "swift@\(rpId)", userDisplayName: "Swift")
+    try store.queue(passkey: reg.passkey, origin: "https://\(rpId)", key: u.key)
+    // and a fill, as the extension reports it (the app turns it into item usage)
+    if let first = u.index.logins.first(where: { $0.vaultId != nil }) { store.queueUsage(itemId: first.id, vaultId: first.vaultId, field: "password", key: u.key) }
+    let out: [String: Any] = [
+        "server": file.server, "email": file.email,
+        "logins": u.index.logins.map { ["id": $0.id, "vaultId": $0.vaultId ?? "", "fillOnly": $0.fillOnly ?? false, "title": $0.title, "username": $0.username, "password": $0.password, "otp": $0.otp.isEmpty ? "" : TOTP.code(TOTP.parse($0.otp)!)] },
+        "passkeys": u.index.passkeys.map(\.rpId),
+        "created": reg.passkey.credentialId,
+    ]
+    FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: out, options: [.sortedKeys]))
+    exit(0)
+}
+
+let dir = URL(fileURLWithPath: CommandLine.arguments[1])
+let expect = try! JSONDecoder().decode(Expect.self, from: Data(contentsOf: dir.appendingPathComponent("expect.json")))
+let store = AutofillStore(directory: dir)
+guard let file = try store.loadFile() else { fail("no autofill file") }
+
+// wrong password is rejected by the authenticated encryption
+do {
+    _ = try store.unlock(file, password: expect.password + "x")
+    fail("wrong password accepted")
+} catch OpwError.wrongPassword {
+} catch { fail("unexpected \(error)") }
+
+let start = Date()
+let u = try store.unlock(file, password: expect.password)
+let unlockMs = Int(Date().timeIntervalSince(start) * 1000)
+// the autofill key alone (Touch ID path) opens it too
+let again = try store.unlock(file, autofillKey: u.keyData)
+guard again.index.logins.count == u.index.logins.count else { fail("key unlock differs") }
+
+guard let login = u.index.logins.first(where: { !$0.otp.isEmpty }), let otp = TOTP.parse(login.otp) else { fail("no otp login") }
+let code = TOTP.code(otp, at: Date(timeIntervalSince1970: expect.totpTime / 1000))
+
+guard let pk = u.index.passkeys.first, let cdh = B64.decode(expect.clientDataHash) else { fail("no passkey") }
+let assertion = try Passkeys.assert(rpId: pk.rpId, jwk: pk.privateKeyJwk, signCount: pk.signCount, clientDataHash: cdh)
+
+let reg = Passkeys.register(rpId: expect.rpId, rpName: nil, userHandle: Data("user-42".utf8), userName: "carol@example.com", userDisplayName: "Carol")
+try store.queue(passkey: reg.passkey, origin: "https://\(expect.rpId)", key: u.key)
+// a queued passkey is usable by the extension right away
+let withPending = try store.unlock(file, autofillKey: u.keyData)
+guard withPending.index.passkeys.contains(where: { $0.credentialId == reg.passkey.credentialId }) else { fail("queued passkey not merged") }
+
+let out: [String: Any] = [
+    "unlockMs": unlockMs,
+    "logins": u.index.logins.map { ["id": $0.id, "title": $0.title, "username": $0.username, "password": $0.password, "urls": $0.urls] },
+    "matching": Matching.logins(u.index, for: ["login.acme.test"]).map(\.id),
+    "totp": code,
+    "assertion": ["authenticatorData": B64.encode(assertion.authenticatorData), "signature": B64.encode(assertion.signature), "credentialId": pk.credentialId],
+    "registration": ["credentialId": B64.url(reg.credentialId), "attestationObject": B64.encode(reg.attestationObject)],
+]
+FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: out, options: [.sortedKeys]))

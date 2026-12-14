@@ -1,0 +1,86 @@
+# electron-builder configuration — see README.md ("Packaging") for signing and notarizing.
+appId: org.openpassword.desktop
+productName: OpenPassword
+copyright: Copyright © 2026 OpenPassword contributors
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - assets/**
+  - package.json
+  - "!**/*.map"
+asar: true
+# The app bundles everything it needs (esbuild output) and has no runtime dependencies.
+npmRebuild: false
+nodeGypRebuild: false
+beforePack: build/before-pack.cjs # homepage from OPENPASSWORD_HOMEPAGE
+afterPack: build/after-pack.cjs
+# AppImage with the static runtime: the default one needs libfuse2 and, on arm64, an unversioned libz.so (zlib1g-dev),
+# so it doesn't start on a standard Debian or Ubuntu desktop.
+toolsets:
+  appimage: "1.0.3"
+protocols:
+  - name: OpenPassword setup code
+    schemes: [openpassword]
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  loadBrowserProcessSpecificV8Snapshot: false
+  grantFileProtocolExtraPrivileges: false
+  resetAdHocDarwinSignature: true
+mac:
+  category: public.app-category.productivity
+  # Icon Composer document (Liquid Glass, macOS 26+); electron-builder compiles it with actool (Xcode 26+)
+  # into Assets.car + a classic .icns for older macOS. Without Xcode 26, use build/icon.icns instead.
+  icon: build/OpenPassword.icon
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.inherit.plist
+  # Unsigned / ad-hoc by default; set CSC_LINK + CSC_KEY_PASSWORD (or CSC_NAME) to sign with a Developer ID.
+  notarize: false
+  # the AutoFill extension (build/after-pack.cjs) is signed separately, with its own entitlements
+  signIgnore:
+    - "PlugIns/OpenPassword AutoFill\\.appex"
+  extendInfo:
+    NSAppleEventsUsageDescription: OpenPassword types your username and password into the app you were using when you choose Fill in Quick Access.
+    LSMinimumSystemVersion: "12.0"
+dmg:
+  sign: false
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: OpenPassword
+linux:
+  executableName: openpassword
+  syncDesktopName: true
+  icon: build/icons
+  category: Utility
+  synopsis: Password manager for your own OpenPassword server
+  description: The OpenPassword desktop app — vault, Quick Access and auto-fill for your self-hosted OpenPassword server.
+  maintainer: OpenPassword contributors <noreply@localhost>
+  target:
+    - AppImage
+    - deb
+deb:
+  packageName: openpassword
+  artifactName: openpassword_${version}_${arch}.${ext}
+  # xdotool: fill into other apps; iproute2 (ss): name the app asking the SSH agent
+  recommends: [xdotool, iproute2]
+publish: null
