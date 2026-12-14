@@ -6,6 +6,11 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
  */
 const BUNDLE_ID = process.env.OPENPASSWORD_BUNDLE_ID ?? "com.openpassword.mobile";
 const APP_GROUP = `group.${BUNDLE_ID}`;
+/**
+ * iOS AutoFill needs a paid Apple Developer team. OPENPASSWORD_IOS_AUTOFILL=0 builds the app without the extension
+ * and its entitlement, for a free Personal Team (docs/CODE_SIGNING.md). Anything else keeps it.
+ */
+const IOS_AUTOFILL = process.env.OPENPASSWORD_IOS_AUTOFILL !== "0";
 /** keychain access group shared by the app and the AutoFill extension (the prefix is the Team ID) */
 const SHARED_KEYCHAIN_GROUP = `$(AppIdentifierPrefix)${BUNDLE_ID}.shared`;
 
@@ -37,7 +42,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     entitlements: {
       "com.apple.security.application-groups": [APP_GROUP],
       "keychain-access-groups": [`$(AppIdentifierPrefix)${BUNDLE_ID}`, SHARED_KEYCHAIN_GROUP],
-      "com.apple.developer.authentication-services.autofill-credential-provider": true,
+      ...(IOS_AUTOFILL ? { "com.apple.developer.authentication-services.autofill-credential-provider": true } : {}),
     },
   },
   android: {
@@ -65,7 +70,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "react-native-quick-crypto",
     "expo-sharing",
     ["expo-build-properties", { ios: { deploymentTarget: "17.0" }, android: { minSdkVersion: 28 } }],
-    "@bacons/apple-targets",
+    ...(IOS_AUTOFILL ? ["@bacons/apple-targets"] : []),
+    "./plugins/with-release-signing.js",
     ["./modules/opw-autofill/app.plugin.js", { appGroup: APP_GROUP, sharedKeychainGroup: `${BUNDLE_ID}.shared` }],
   ],
   extra: { appGroup: APP_GROUP, sharedKeychainGroup: `${BUNDLE_ID}.shared` },

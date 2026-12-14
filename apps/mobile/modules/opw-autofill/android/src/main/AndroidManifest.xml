@@ -25,7 +25,6 @@
     <service
       android:name="com.openpassword.autofill.OpwCredentialProviderService"
       android:label="OpenPassword"
-      android:icon="@mipmap/ic_launcher"
       android:enabled="true"
       android:exported="true"
       android:permission="android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE">
