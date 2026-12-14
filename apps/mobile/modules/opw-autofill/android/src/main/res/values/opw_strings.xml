@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="opw_app_not_verified">This app isn\'t verified for %1$s (Digital Asset Links).</string>
+  <string name="opw_unlock_title">Unlock OpenPassword</string>
+  <string name="opw_sign_in_passkey">Sign in with your passkey</string>
+  <string name="opw_save_passkey_title">Save a passkey in OpenPassword</string>
+  <string name="opw_save_password_title">Save a password in OpenPassword</string>
+  <string name="opw_fill_from">Fill from OpenPassword</string>
+  <string name="opw_cancelled">Cancelled</string>
+  <string name="opw_key_invalidated">The autofill key was invalidated (screen lock or biometrics changed). Open OpenPassword to set up autofill again.</string>
+  <string name="opw_not_filled_unverified">Not filled: this app isn\'t verified for that website.</string>
+  <string name="opw_choose_item">Choose an item</string>
+  <string name="opw_item_unavailable">This item is no longer available.</string>
+  <string name="opw_passkey_gone">This passkey is no longer in OpenPassword.</string>
+  <string name="opw_save_passkey_question">Save a passkey for %1$s as %2$s in %3$s?</string>
+  <string name="opw_save_password_question">Save the password for %1$s in %2$s?</string>
+  <string name="opw_added_next_open">OpenPassword adds it to your vault the next time you open the app.</string>
+  <string name="opw_save">Save</string>
+  <string name="opw_cancel">Cancel</string>
+  <string name="opw_passkey_exists">You already have a passkey for this account in OpenPassword.</string>
+  <string name="opw_count_for">%1$s · %2$d for %3$s</string>
+  <string name="opw_one_time_code">One-time code</string>
+  <string name="opw_login">Login</string>
+  <string name="opw_card">Card</string>
+  <string name="opw_address">Address</string>
+  <string name="opw_code_for">%1$s · code</string>
+  <string name="opw_check_for">Login · check %1$d for %2$s</string>
+  <string name="opw_sign_in_with">Sign in with %1$s</string>
+  <string name="opw_reminder">%1$s: use “%2$s” on this site</string>
+  <string name="opw_reminder_account">%1$s: use “%2$s” on this site (%3$s)</string>
+  <string name="opw_search">Search OpenPassword…</string>
+  <string name="opw_save_failed">OpenPassword couldn\'t save this: %1$s</string>
+  <string name="opw_turn_on_first">Open OpenPassword and turn on Autofill &amp; Passkeys first.</string>
+  <string name="opw_unsupported_type">Unsupported credential type</string>
+  <string name="opw_saved_and_synced">Saved in OpenPassword and synced to your other devices</string>
+  <string name="opw_set_screen_lock">Set a screen lock (PIN, pattern or password) to use autofill.</string>
+</resources>

@@ -1,0 +1,90 @@
+# Autofill index format (v1)
+
+The app writes one index per signed-in account after every sync and every local change, while
+**Settings → Autofill & Passkeys → Use OpenPassword for Autofill** is on. JavaScript builds the JSON
+(`src/lib/autofill-index.ts`, unit-tested in `tests/autofill-index.test.ts`) and hands it to native code, which
+encrypts it immediately; JavaScript never sees the native keys.
+
+## JSON
+
+`meta` — what may be shown before the person authenticates (Android suggestions) — no secrets:
+
+```jsonc
+{
+  "v": 1, "accountId": "…", "accountName": "Family", "email": "me@example.com", "writtenAt": 1765650000000,
+  "entries": [{
+    "id": "<item id>", "vaultId": "…", "type": "login" | "card" | "identity",
+    "title": "GitHub", "subtitle": "mia-mobile", "username": "mia-mobile",
+    "urls": [{ "url": "https://github.com", "match": "default" | "exact", "domain": "github.com" }],   // "never" websites are left out;
+                                                                               // domain = registrable domain (full PSL), null for a bare suffix
+    "apps": ["com.github.android"],                                            // from androidapp://<package> websites
+    "hasPassword": true, "hasOtp": false,
+    "passkeys": [{ "credentialId": "<b64url>", "rpId": "github.com", "userName": "mia", "userHandle": "<b64url>" }],
+    "signIn": [{ "provider": "google", "name": "Google", "account": "me@gmail.com" }],   // optional reminders
+    "updatedAt": 1765650000000
+  }]
+}
+```
+
+Cards: `subtitle` is `"Visa •••• 1111"`. Identities: `subtitle` is `"First Last · email"`.
+Only active (not archived / deleted) LOGIN and PASSWORD items, items with passkeys, CREDIT_CARD and IDENTITY items
+are included.
+
+`secrets` — only after biometrics / device credential:
+
+```jsonc
+{ "v": 1, "entries": { "<item id>": {
+  "password": "…", "otp": "otpauth://totp/…",
+  "card": { "holder", "number", "cvv", "expMonth": "08", "expYear": "2029", "type" },
+  "identity": { "firstName", "lastName", "fullName", "email", "phone", "street", "city", "state", "zip", "country", "company", "username" },
+  "passkeys": [{ "credentialId", "rpId", "userHandle", "userName", "d", "x", "y", "signCount" }]   // P-256 JWK parts, b64url
+} } }
+```
+
+## Android (modules/opw-autofill/android, `OpwStore.kt`)
+
+| Key (AndroidKeyStore) | Algorithm | Protection | Used for |
+| --- | --- | --- | --- |
+| `opw_autofill_meta` | AES-256-GCM | unlocked device required, no user auth | `meta`, the inbound queue, pending-passkey refs |
+| `opw_autofill_secrets` | RSA-2048 OAEP (SHA-256, MGF1-SHA1) | user auth (BIOMETRIC_STRONG or device credential) within 15 s | wraps a fresh AES-256 data key per write |
+
+Files in `<filesDir>/opw-autofill/`:
+
+* `index-<account>.meta` — `iv(12) ‖ AES-GCM(meta key, meta JSON)`
+* `index-<account>.secrets` — `{"v":1,"wrapped":b64(RSA-OAEP(dataKey)),"iv":b64,"ct":b64}` (AES-GCM with the data key)
+* `pending/<uuid>.json` — a passkey created by the Credential Manager provider that the vault doesn't have yet:
+  `{"ref": b64(meta-key AES-GCM(ref)), "secret": <same shape as .secrets>}`; deleted once an index write contains it
+* `dal-cache` — `iv ‖ AES-GCM(meta key, {origin: {at, links: [{p: package, f: [cert SHA-256]}] | null}})`: Digital Asset
+  Links answers (OpwDal.kt), kept 24 h (a site without assetlinks.json: 1 h). Fetch failures are never cached: the
+  autofill service has no network while the app is in the background, so an unverified website login for an app
+  becomes a "Login · check N" entry and OpwAuthActivity (foreground) verifies it before filling. Deleted on sign-out.
+* `assets/privileged_browsers.json` (in the APK) — browsers trusted with web origins: package + release signing
+  certificate SHA-256 (scripts/gen-privileged-browsers.mjs). A web domain in a form is believed only from one of them.
+* `assets/public_suffix_list.txt` (in the APK) — the full Public Suffix List (scripts/gen-psl.mjs).
+* `inbound/<time>-<uuid>.bin` — `iv ‖ AES-GCM(meta key, event)`; events are
+  `{"type":"save","kind":"login"|"card"|"identity",…}`, `{"type":"passkey","accountId","origin","passkey":PasskeyData}` and
+  `{"type":"usage","accountId","itemId","vaultId","action":"fill","field":"username"|"password"|"otp"|"card"|"other","at"}`
+  (item usage for the account's reports — ids and the kind of field only; the app sends it when that account is unlocked).
+  The app reads them with `takeInbound()` and deletes each one with `ackInbound([id])` only after it has saved it.
+
+## iOS (targets/autofill/OpwShared.swift, shared with the app module)
+
+| Keychain item | Access group | Protection | Used for |
+| --- | --- | --- | --- |
+| `com.openpassword.autofill.unlock` (P-256 private key) | `<TEAM>.<bundle>.shared` (app + extension) | `WhenUnlockedThisDeviceOnly` + `.userPresence` | decrypts the index and pending passkeys |
+| `com.openpassword.autofill.inbound` (P-256 private key) | `<TEAM>.<bundle>` (app only) | `WhenUnlockedThisDeviceOnly` | decrypts what the extension queued for the app |
+| `com.openpassword.biometric` / `bio.<account>` | `<TEAM>.<bundle>` (app only) | `WhenPasscodeSetThisDeviceOnly` + `.biometryCurrentSet` | account key for "Unlock with Face ID" |
+
+App Group container `group.<bundle>/opw-autofill/`:
+
+* `unlock.pub`, `inbound.pub` — public keys (X9.63)
+* `index-<account>.bin` — ECIES(unlock.pub, `{"meta":…,"secrets":…}`)
+  (`kSecKeyAlgorithmECIESEncryptionCofactorVariableIVX963SHA256AESGCM`)
+* `pending/<credentialId>.bin` — ECIES(unlock.pub, PendingPasskey) so a passkey created in the extension signs in right away
+* `inbound/<time>-<uuid>.bin` — ECIES(inbound.pub, event) — same events as Android
+
+The extension bundles `public_suffix_list.txt` (targets/autofill, scripts/gen-psl.mjs); without it, matching falls
+back to the same host only.
+
+The app also mirrors the index into `ASCredentialIdentityStore` (QuickType): password identities per website host,
+passkey identities, and (iOS 18+) one-time-code identities; `recordIdentifier` is `<account>|<item>|pw|otp|pk|…`.

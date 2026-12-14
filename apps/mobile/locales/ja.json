@@ -1,0 +1,17 @@
+{
+  "ios": {
+    "NSFaceIDUsageDescription": "Face ID を使って OpenPassword のロックを解除し、パスワードを入力します。",
+    "NSCameraUsageDescription": "別のデバイスの OpenPassword に表示された設定コードを読み取ります。",
+    "NSPhotoLibraryUsageDescription": "OpenPassword に写真へのアクセスを許可してください。",
+    "NSMicrophoneUsageDescription": "OpenPassword にマイクへのアクセスを許可してください。",
+    "Localizable.strings": {
+      "The App Group container isn't available (check the App Groups entitlement).": "App Group コンテナを利用できません（App Groups のエンタイトルメントを確認してください）。",
+      "The autofill key is missing. Open OpenPassword to set up autofill again.": "自動入力の鍵がありません。OpenPassword を開いて自動入力を設定し直してください。",
+      "Authentication was cancelled.": "認証がキャンセルされました。",
+      "Not found.": "見つかりません。",
+      "Couldn't create the autofill key: %@": "自動入力の鍵を作成できませんでした: %@",
+      "Biometrics aren't available on this device.": "このデバイスでは生体認証を利用できません。",
+      "Couldn't store the key (%@). Set a device passcode and Face ID first.": "鍵を保存できませんでした（%@）。先にデバイスのパスコードと Face ID を設定してください。"
+    }
+  }
+}

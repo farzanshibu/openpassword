@@ -1,0 +1,17 @@
+{
+  "ios": {
+    "NSFaceIDUsageDescription": "Déverrouiller OpenPassword et remplir les mots de passe avec Face ID.",
+    "NSCameraUsageDescription": "Scanner le code de configuration affiché par OpenPassword sur un autre appareil.",
+    "NSPhotoLibraryUsageDescription": "Autorisez OpenPassword à accéder à vos photos.",
+    "NSMicrophoneUsageDescription": "Autorisez OpenPassword à accéder à votre micro.",
+    "Localizable.strings": {
+      "The App Group container isn't available (check the App Groups entitlement).": "Le conteneur App Group n’est pas disponible (vérifiez l’autorisation App Groups).",
+      "The autofill key is missing. Open OpenPassword to set up autofill again.": "La clé de remplissage automatique est introuvable. Ouvrez OpenPassword pour le configurer à nouveau.",
+      "Authentication was cancelled.": "L’authentification a été annulée.",
+      "Not found.": "Introuvable.",
+      "Couldn't create the autofill key: %@": "Impossible de créer la clé de remplissage automatique : %@",
+      "Biometrics aren't available on this device.": "La biométrie n’est pas disponible sur cet appareil.",
+      "Couldn't store the key (%@). Set a device passcode and Face ID first.": "Impossible d’enregistrer la clé (%@). Configurez d’abord un code et Face ID sur l’appareil."
+    }
+  }
+}

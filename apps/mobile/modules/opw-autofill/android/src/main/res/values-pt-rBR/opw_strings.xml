@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="opw_app_not_verified">Este app não é verificado para %1$s (Digital Asset Links).</string>
+  <string name="opw_unlock_title">Desbloquear o OpenPassword</string>
+  <string name="opw_sign_in_passkey">Entre com sua chave de acesso</string>
+  <string name="opw_save_passkey_title">Salvar uma chave de acesso no OpenPassword</string>
+  <string name="opw_save_password_title">Salvar uma senha no OpenPassword</string>
+  <string name="opw_fill_from">Preencher com o OpenPassword</string>
+  <string name="opw_cancelled">Cancelado</string>
+  <string name="opw_key_invalidated">A chave de preenchimento automático foi invalidada (o bloqueio de tela ou a biometria mudou). Abra o OpenPassword para configurar novamente.</string>
+  <string name="opw_not_filled_unverified">Não preenchido: este app não é verificado para esse site.</string>
+  <string name="opw_choose_item">Escolha um item</string>
+  <string name="opw_item_unavailable">Este item não está mais disponível.</string>
+  <string name="opw_passkey_gone">Esta chave de acesso não está mais no OpenPassword.</string>
+  <string name="opw_save_passkey_question">Salvar em %3$s uma chave de acesso de %1$s como %2$s?</string>
+  <string name="opw_save_password_question">Salvar a senha de %1$s em %2$s?</string>
+  <string name="opw_added_next_open">O OpenPassword vai adicioná-la ao cofre na próxima vez que você abrir o app.</string>
+  <string name="opw_save">Salvar</string>
+  <string name="opw_cancel">Cancelar</string>
+  <string name="opw_passkey_exists">Você já tem uma chave de acesso para esta conta no OpenPassword.</string>
+  <string name="opw_count_for">%1$s · %2$d para %3$s</string>
+  <string name="opw_one_time_code">Código de uso único</string>
+  <string name="opw_login">Login</string>
+  <string name="opw_card">Cartão</string>
+  <string name="opw_address">Endereço</string>
+  <string name="opw_code_for">%1$s · código</string>
+  <string name="opw_check_for">Login · verificar %1$d para %2$s</string>
+  <string name="opw_sign_in_with">Entrar com %1$s</string>
+  <string name="opw_reminder">%1$s: use “%2$s” neste site</string>
+  <string name="opw_reminder_account">%1$s: use “%2$s” neste site (%3$s)</string>
+  <string name="opw_search">Buscar no OpenPassword…</string>
+  <string name="opw_save_failed">O OpenPassword não conseguiu salvar: %1$s</string>
+  <string name="opw_turn_on_first">Primeiro abra o OpenPassword e ative Preenchimento e chaves de acesso.</string>
+  <string name="opw_unsupported_type">Tipo de credencial não suportado</string>
+  <string name="opw_saved_and_synced">Salvo no OpenPassword e sincronizado com seus outros dispositivos</string>
+  <string name="opw_set_screen_lock">Configure um bloqueio de tela (PIN, padrão ou senha) para usar o preenchimento automático.</string>
+</resources>

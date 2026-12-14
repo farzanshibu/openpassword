@@ -1,0 +1,13 @@
+plugins { id "com.android.application" version "9.2.1" }
+
+android {
+  namespace "localhost.daltest"
+  compileSdk 37
+  defaultConfig {
+    applicationId "localhost.daltest"
+    minSdk 28
+    targetSdk 37
+    versionCode 1
+    versionName "1.0"
+  }
+}

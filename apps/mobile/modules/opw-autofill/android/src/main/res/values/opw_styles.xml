@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- invisible host for BiometricPrompt / dialogs over the app being filled -->
+  <style name="Opw.Transparent" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:windowContentOverlay">@null</item>
+    <item name="android:backgroundDimEnabled">false</item>
+    <item name="android:windowAnimationStyle">@null</item>
+    <item name="colorAccent">#0A6CF0</item>
+    <item name="colorPrimary">#0A6CF0</item>
+  </style>
+</resources>

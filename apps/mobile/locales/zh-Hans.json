@@ -1,0 +1,17 @@
+{
+  "ios": {
+    "NSFaceIDUsageDescription": "使用面容 ID 解锁 OpenPassword 并填充密码。",
+    "NSCameraUsageDescription": "扫描另一台设备上 OpenPassword 显示的设置码。",
+    "NSPhotoLibraryUsageDescription": "允许 OpenPassword 访问你的照片。",
+    "NSMicrophoneUsageDescription": "允许 OpenPassword 访问你的麦克风。",
+    "Localizable.strings": {
+      "The App Group container isn't available (check the App Groups entitlement).": "App Group 容器不可用（请检查 App Groups 授权）。",
+      "The autofill key is missing. Open OpenPassword to set up autofill again.": "自动填充密钥缺失。请打开 OpenPassword 重新设置自动填充。",
+      "Authentication was cancelled.": "身份验证已取消。",
+      "Not found.": "未找到。",
+      "Couldn't create the autofill key: %@": "无法创建自动填充密钥：%@",
+      "Biometrics aren't available on this device.": "此设备不支持生物识别。",
+      "Couldn't store the key (%@). Set a device passcode and Face ID first.": "无法存储密钥（%@）。请先设置设备密码和面容 ID。"
+    }
+  }
+}

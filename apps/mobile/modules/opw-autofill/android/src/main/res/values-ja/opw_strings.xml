@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="opw_app_not_verified">このアプリは %1$s 用として確認されていません（Digital Asset Links）。</string>
+  <string name="opw_unlock_title">OpenPassword のロックを解除</string>
+  <string name="opw_sign_in_passkey">パスキーでサインイン</string>
+  <string name="opw_save_passkey_title">OpenPassword にパスキーを保存</string>
+  <string name="opw_save_password_title">OpenPassword にパスワードを保存</string>
+  <string name="opw_fill_from">OpenPassword から入力</string>
+  <string name="opw_cancelled">キャンセルしました</string>
+  <string name="opw_key_invalidated">画面ロックまたは生体情報が変更されたため、自動入力の鍵が無効になりました。OpenPassword を開いて設定し直してください。</string>
+  <string name="opw_not_filled_unverified">入力しませんでした。このアプリはその Web サイト用として確認されていません。</string>
+  <string name="opw_choose_item">アイテムを選択</string>
+  <string name="opw_item_unavailable">このアイテムは利用できなくなりました。</string>
+  <string name="opw_passkey_gone">このパスキーは OpenPassword にもうありません。</string>
+  <string name="opw_save_passkey_question">%1$s のパスキー（%2$s）を %3$s に保存しますか？</string>
+  <string name="opw_save_password_question">%1$s のパスワードを %2$s に保存しますか？</string>
+  <string name="opw_added_next_open">次にアプリを開いたときに、OpenPassword が保管庫に追加します。</string>
+  <string name="opw_save">保存</string>
+  <string name="opw_cancel">キャンセル</string>
+  <string name="opw_passkey_exists">このアカウントのパスキーはすでに OpenPassword にあります。</string>
+  <string name="opw_count_for">%3$s：%1$s %2$d件</string>
+  <string name="opw_one_time_code">ワンタイムコード</string>
+  <string name="opw_login">ログイン</string>
+  <string name="opw_card">カード</string>
+  <string name="opw_address">住所</string>
+  <string name="opw_code_for">%1$s · コード</string>
+  <string name="opw_check_for">ログイン · %2$s の%1$d件を確認</string>
+  <string name="opw_sign_in_with">%1$sでサインイン</string>
+  <string name="opw_reminder">%1$s: このサイトでは「%2$s」を使ってください</string>
+  <string name="opw_reminder_account">%1$s: このサイトでは「%2$s」を使ってください（%3$s）</string>
+  <string name="opw_search">OpenPassword を検索…</string>
+  <string name="opw_save_failed">OpenPassword は保存できませんでした: %1$s</string>
+  <string name="opw_turn_on_first">まず OpenPassword を開いて「自動入力とパスキー」をオンにしてください。</string>
+  <string name="opw_unsupported_type">未対応の認証情報の種類です</string>
+  <string name="opw_saved_and_synced">OpenPassword に保存し、他のデバイスに同期します</string>
+  <string name="opw_set_screen_lock">自動入力を使うには画面ロック（PIN、パターン、パスワード）を設定してください。</string>
+</resources>

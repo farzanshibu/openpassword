@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSFaceIDUsageDescription": "Unlock OpenPassword and fill passwords with Face ID.",
+    "NSCameraUsageDescription": "Scan the setup code shown by OpenPassword on another device."
+  }
+}

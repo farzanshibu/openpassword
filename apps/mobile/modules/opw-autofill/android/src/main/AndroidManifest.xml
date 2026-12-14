@@ -1,0 +1,46 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+  <!-- To check the signing certificate of the app being filled (Digital Asset Links), OpenPassword must see it:
+       visibility of apps with a launcher icon only (no QUERY_ALL_PACKAGES). -->
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.MAIN" />
+      <category android:name="android.intent.category.LAUNCHER" />
+    </intent>
+  </queries>
+  <application>
+    <!-- Android autofill: fills logins, one-time codes, cards and addresses; offers "Save to OpenPassword". -->
+    <service
+      android:name="com.openpassword.autofill.OpwAutofillService"
+      android:label="OpenPassword"
+      android:exported="true"
+      android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.autofill.AutofillService" />
+      </intent-filter>
+      <meta-data android:name="android.autofill" android:resource="@xml/opw_autofill_service" />
+    </service>
+
+    <!-- Credential Manager provider (Android 14+): passkeys (sign in + create) and passwords. -->
+    <service
+      android:name="com.openpassword.autofill.OpwCredentialProviderService"
+      android:label="OpenPassword"
+      android:icon="@mipmap/ic_launcher"
+      android:enabled="true"
+      android:exported="true"
+      android:permission="android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.credentials.CredentialProviderService" />
+      </intent-filter>
+      <meta-data android:name="android.credentials.provider" android:resource="@xml/opw_credential_provider" />
+    </service>
+
+    <!-- Unlocks the autofill index (BiometricPrompt / device credential) and finishes fills, passkey requests. -->
+    <activity
+      android:name="com.openpassword.autofill.OpwAuthActivity"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:noHistory="false"
+      android:theme="@style/Opw.Transparent" />
+  </application>
+</manifest>

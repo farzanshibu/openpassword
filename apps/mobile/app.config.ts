@@ -1,0 +1,73 @@
+import type { ConfigContext, ExpoConfig } from "expo/config";
+
+/**
+ * OpenPassword mobile. Identifiers can be overridden for release builds (your own bundle id / team):
+ *   OPENPASSWORD_BUNDLE_ID=com.example.vault OPENPASSWORD_APPLE_TEAM_ID=ABCDE12345 npx expo prebuild --clean
+ */
+const BUNDLE_ID = process.env.OPENPASSWORD_BUNDLE_ID ?? "com.openpassword.mobile";
+const APP_GROUP = `group.${BUNDLE_ID}`;
+/** keychain access group shared by the app and the AutoFill extension (the prefix is the Team ID) */
+const SHARED_KEYCHAIN_GROUP = `$(AppIdentifierPrefix)${BUNDLE_ID}.shared`;
+
+export default ({ config }: ConfigContext): ExpoConfig => ({
+  ...config,
+  name: "OpenPassword",
+  slug: "openpassword",
+  version: "0.1.0",
+  orientation: "portrait",
+  icon: "./assets/images/icon.png",
+  scheme: "openpassword",
+  userInterfaceStyle: "automatic",
+  // permission prompts and the app target's native strings per language (the autofill screens have their own tables:
+  // targets/autofill/*.lproj and modules/opw-autofill/android/src/main/res/values-*)
+  locales: Object.fromEntries(["en", "es", "fr", "de", "pt-BR", "ja", "zh-Hans"].map((l) => [l, `./locales/${l}.json`])),
+  ios: {
+    // Icon Composer bundle from brand/export/mobile/ios (light, dark, tinted, clear)
+    icon: "./assets/OpenPassword.icon",
+    bundleIdentifier: BUNDLE_ID,
+    appleTeamId: process.env.OPENPASSWORD_APPLE_TEAM_ID,
+    supportsTablet: true,
+    infoPlist: {
+      NSFaceIDUsageDescription: "Unlock OpenPassword and fill passwords with Face ID.",
+      NSCameraUsageDescription: "Scan the setup code shown by OpenPassword on another device.",
+      ITSAppUsesNonExemptEncryption: false,
+      // development builds: no floating dev-menu button over the navigation bar (shake / ⌃⌘Z opens the menu)
+      EXDevMenuShowFloatingActionButton: false,
+    },
+    entitlements: {
+      "com.apple.security.application-groups": [APP_GROUP],
+      "keychain-access-groups": [`$(AppIdentifierPrefix)${BUNDLE_ID}`, SHARED_KEYCHAIN_GROUP],
+      "com.apple.developer.authentication-services.autofill-credential-provider": true,
+    },
+  },
+  android: {
+    package: BUNDLE_ID,
+    adaptiveIcon: {
+      backgroundColor: "#3A55E6",
+      backgroundImage: "./assets/images/android-icon-background.png",
+      foregroundImage: "./assets/images/android-icon-foreground.png",
+      monochromeImage: "./assets/images/android-icon-monochrome.png",
+    },
+    predictiveBackGestureEnabled: false,
+    permissions: ["android.permission.CAMERA", "android.permission.USE_BIOMETRIC"],
+    blockedPermissions: ["android.permission.RECORD_AUDIO", "android.permission.SYSTEM_ALERT_WINDOW"],
+  },
+  plugins: [
+    "expo-router",
+    ["expo-localization", { supportedLocales: { ios: ["en", "es", "fr", "de", "pt-BR", "ja", "zh-Hans"], android: ["en", "es", "fr", "de", "pt-BR", "ja", "zh-CN"] } }],
+    [
+      "expo-splash-screen",
+      { backgroundColor: "#3A55E6", image: "./assets/images/splash-icon.png", imageWidth: 120, dark: { backgroundColor: "#141B52", image: "./assets/images/splash-icon.png" } },
+    ],
+    ["expo-secure-store", { faceIDPermission: "Unlock OpenPassword and fill passwords with Face ID." }],
+    ["expo-local-authentication", { faceIDPermission: "Unlock OpenPassword and fill passwords with Face ID." }],
+    ["expo-camera", { cameraPermission: "Scan the setup code shown by OpenPassword on another device.", recordAudioAndroid: false }],
+    "react-native-quick-crypto",
+    "expo-sharing",
+    ["expo-build-properties", { ios: { deploymentTarget: "17.0" }, android: { minSdkVersion: 28 } }],
+    "@bacons/apple-targets",
+    ["./modules/opw-autofill/app.plugin.js", { appGroup: APP_GROUP, sharedKeychainGroup: `${BUNDLE_ID}.shared` }],
+  ],
+  extra: { appGroup: APP_GROUP, sharedKeychainGroup: `${BUNDLE_ID}.shared` },
+  experiments: { typedRoutes: true, reactCompiler: true },
+});

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="opw_app_not_verified">Diese App ist nicht für %1$s verifiziert (Digital Asset Links).</string>
+  <string name="opw_unlock_title">OpenPassword entsperren</string>
+  <string name="opw_sign_in_passkey">Mit Ihrem Passkey anmelden</string>
+  <string name="opw_save_passkey_title">Passkey in OpenPassword speichern</string>
+  <string name="opw_save_password_title">Passwort in OpenPassword speichern</string>
+  <string name="opw_fill_from">Aus OpenPassword ausfüllen</string>
+  <string name="opw_cancelled">Abgebrochen</string>
+  <string name="opw_key_invalidated">Der Schlüssel zum automatischen Ausfüllen ist ungültig (Displaysperre oder Biometrie geändert). Öffnen Sie OpenPassword, um es neu einzurichten.</string>
+  <string name="opw_not_filled_unverified">Nicht ausgefüllt: Diese App ist nicht für diese Website verifiziert.</string>
+  <string name="opw_choose_item">Eintrag auswählen</string>
+  <string name="opw_item_unavailable">Dieser Eintrag ist nicht mehr verfügbar.</string>
+  <string name="opw_passkey_gone">Dieser Passkey ist nicht mehr in OpenPassword.</string>
+  <string name="opw_save_passkey_question">Passkey für %1$s als %2$s in %3$s speichern?</string>
+  <string name="opw_save_password_question">Passwort für %1$s in %2$s speichern?</string>
+  <string name="opw_added_next_open">OpenPassword fügt es beim nächsten Öffnen der App zu Ihrem Tresor hinzu.</string>
+  <string name="opw_save">Speichern</string>
+  <string name="opw_cancel">Abbrechen</string>
+  <string name="opw_passkey_exists">Für dieses Konto haben Sie bereits einen Passkey in OpenPassword.</string>
+  <string name="opw_count_for">%1$s · %2$d für %3$s</string>
+  <string name="opw_one_time_code">Einmalcode</string>
+  <string name="opw_login">Anmeldung</string>
+  <string name="opw_card">Karte</string>
+  <string name="opw_address">Adresse</string>
+  <string name="opw_code_for">%1$s · Code</string>
+  <string name="opw_check_for">Anmeldung · %1$d für %2$s prüfen</string>
+  <string name="opw_sign_in_with">Mit %1$s anmelden</string>
+  <string name="opw_reminder">%1$s: Verwenden Sie auf dieser Website „%2$s“</string>
+  <string name="opw_reminder_account">%1$s: Verwenden Sie auf dieser Website „%2$s“ (%3$s)</string>
+  <string name="opw_search">In OpenPassword suchen …</string>
+  <string name="opw_save_failed">OpenPassword konnte dies nicht speichern: %1$s</string>
+  <string name="opw_turn_on_first">Öffnen Sie zuerst OpenPassword und aktivieren Sie Autom. Ausfüllen &amp; Passkeys.</string>
+  <string name="opw_unsupported_type">Nicht unterstützter Anmeldedatentyp</string>
+  <string name="opw_saved_and_synced">In OpenPassword gespeichert und mit Ihren anderen Geräten synchronisiert</string>
+  <string name="opw_set_screen_lock">Richten Sie eine Displaysperre (PIN, Muster oder Passwort) ein, um automatisches Ausfüllen zu nutzen.</string>
+</resources>

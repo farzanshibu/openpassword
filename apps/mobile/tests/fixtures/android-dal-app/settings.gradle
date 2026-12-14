@@ -1,0 +1,10 @@
+// Tiny native app with a login form, for testing OpenPassword's Digital Asset Links checks
+// (tests/fixtures/autofill-test-site.mjs serves the matching assetlinks.json on http://localhost:3450).
+pluginManagement {
+  repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+dependencyResolutionManagement {
+  repositories { google(); mavenCentral() }
+}
+rootProject.name = "daltest"
+include ":app"

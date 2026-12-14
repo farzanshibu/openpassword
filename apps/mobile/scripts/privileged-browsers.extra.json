@@ -1,0 +1,4 @@
+{
+  "//": "Browsers to trust in addition to Google's list. Each: package name + SHA-256 of its RELEASE signing certificate (apksigner verify --print-certs). Then run node scripts/gen-privileged-browsers.mjs.",
+  "apps": []
+}
