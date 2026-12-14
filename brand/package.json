@@ -1,0 +1,20 @@
+{
+  "name": "openpassword-brand",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenPassword brand masters and the scripts that export every platform's icons from them (not an npm workspace).",
+  "scripts": {
+    "masters": "node scripts/masters.mjs",
+    "export": "node scripts/masters.mjs && node scripts/export.mjs",
+    "contact-sheet": "node scripts/contact-sheet.mjs",
+    "integrate": "node scripts/integrate.mjs",
+    "all": "npm run export && npm run contact-sheet && npm run integrate"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "fontkit": "^2.0.4",
+    "paper": "^0.12.18",
+    "sharp": "^0.34.4"
+  }
+}
