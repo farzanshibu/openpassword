@@ -26,6 +26,17 @@ build/
 .DS_Store
 *.pem
 
+# signing material: never in the repository (docs/CODE_SIGNING.md)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.p8
+*.key
+*.mobileprovision
+*.provisionprofile
+.openpassword-signing/
+
 # debug
 npm-debug.log*
 yarn-debug.log*
