@@ -1,0 +1,14 @@
+{
+  "extDescription": {
+    "message": "Fill and save logins, one-time codes, passkeys, credit cards and addresses from your self-hosted OpenPassword vault."
+  },
+  "cmdFillLogin": {
+    "message": "Fill the focused field: the best matching login, or a card / address in card and address fields"
+  },
+  "cmdFillCard": {
+    "message": "Fill your most recently used credit card"
+  },
+  "cmdFillIdentity": {
+    "message": "Fill your most recently used address (identity)"
+  }
+}

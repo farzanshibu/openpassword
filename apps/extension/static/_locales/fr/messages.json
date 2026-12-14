@@ -1,0 +1,14 @@
+{
+  "extDescription": {
+    "message": "Remplit et enregistre identifiants, codes, clés d’accès, cartes et adresses depuis votre OpenPassword auto-hébergé."
+  },
+  "cmdFillLogin": {
+    "message": "Remplir le champ actif : le meilleur identifiant, ou une carte ou une adresse dans les champs correspondants"
+  },
+  "cmdFillCard": {
+    "message": "Remplir avec la carte bancaire utilisée le plus récemment"
+  },
+  "cmdFillIdentity": {
+    "message": "Remplir avec l’adresse (identité) utilisée le plus récemment"
+  }
+}

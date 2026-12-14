@@ -1,0 +1,14 @@
+{
+  "extDescription": {
+    "message": "セルフホストのOpenPasswordから、ログイン情報、ワンタイムコード、パスキー、クレジットカード、住所を入力・保存します。"
+  },
+  "cmdFillLogin": {
+    "message": "選択中の欄に入力（最適なログイン、またはカード・住所欄ではカード・住所）"
+  },
+  "cmdFillCard": {
+    "message": "最近使ったクレジットカードを入力"
+  },
+  "cmdFillIdentity": {
+    "message": "最近使った住所（個人情報）を入力"
+  }
+}

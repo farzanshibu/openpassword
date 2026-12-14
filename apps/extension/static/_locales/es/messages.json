@@ -1,0 +1,14 @@
+{
+  "extDescription": {
+    "message": "Rellena y guarda inicios de sesión, códigos, llaves de acceso, tarjetas y direcciones desde tu OpenPassword autoalojado."
+  },
+  "cmdFillLogin": {
+    "message": "Rellenar el campo activo: el mejor inicio de sesión, o una tarjeta o dirección en sus campos"
+  },
+  "cmdFillCard": {
+    "message": "Rellenar la tarjeta de crédito usada más recientemente"
+  },
+  "cmdFillIdentity": {
+    "message": "Rellenar la dirección (identidad) usada más recientemente"
+  }
+}

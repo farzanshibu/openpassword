@@ -1,0 +1,14 @@
+{
+  "extDescription": {
+    "message": "Preencha e salve logins, códigos, chaves de acesso, cartões e endereços do seu OpenPassword auto-hospedado."
+  },
+  "cmdFillLogin": {
+    "message": "Preencher o campo em foco: o melhor login, ou um cartão ou endereço nos campos correspondentes"
+  },
+  "cmdFillCard": {
+    "message": "Preencher o cartão de crédito usado mais recentemente"
+  },
+  "cmdFillIdentity": {
+    "message": "Preencher o endereço (identidade) usado mais recentemente"
+  }
+}

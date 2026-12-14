@@ -1,0 +1,14 @@
+{
+  "extDescription": {
+    "message": "Anmeldedaten, Einmalcodes, Passkeys, Karten und Adressen aus Ihrem selbst gehosteten OpenPassword ausfüllen und speichern."
+  },
+  "cmdFillLogin": {
+    "message": "Aktives Feld ausfüllen: die beste Anmeldung oder eine Karte bzw. Adresse in Karten- und Adressfeldern"
+  },
+  "cmdFillCard": {
+    "message": "Zuletzt verwendete Kreditkarte ausfüllen"
+  },
+  "cmdFillIdentity": {
+    "message": "Zuletzt verwendete Adresse (Identität) ausfüllen"
+  }
+}

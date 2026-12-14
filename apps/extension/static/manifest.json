@@ -1,0 +1,56 @@
+{
+  "manifest_version": 3,
+  "name": "OpenPassword",
+  "short_name": "OpenPassword",
+  "version": "0.0.0",
+  "description": "__MSG_extDescription__",
+  "default_locale": "en",
+  "minimum_chrome_version": "120",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "OpenPassword",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": ["storage", "unlimitedStorage", "alarms", "idle", "scripting", "offscreen", "clipboardRead", "clipboardWrite", "favicon", "contextMenus"],
+  "host_permissions": ["<all_urls>"],
+  "web_accessible_resources": [{ "resources": ["frame.html"], "matches": ["http://*/*", "https://*/*"] }],
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["inpage.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "commands": {
+    "fill-login": {
+      "suggested_key": { "default": "Ctrl+Shift+X", "mac": "Command+Shift+X" },
+      "description": "__MSG_cmdFillLogin__"
+    },
+    "fill-card": {
+      "description": "__MSG_cmdFillCard__"
+    },
+    "fill-identity": {
+      "description": "__MSG_cmdFillIdentity__"
+    }
+  }
+}

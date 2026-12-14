@@ -1,0 +1,31 @@
+{
+  "name": "@openpassword/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenPassword browser extension (Chrome/Edge/Brave, Firefox and Safari; Manifest V3)",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:firefox": "node build.mjs --target firefox",
+    "build:safari": "node build.mjs --target safari",
+    "build:all": "node build.mjs --target all",
+    "watch": "node build.mjs --watch",
+    "lint:firefox": "node build.mjs --target firefox && npx --yes web-ext@10.10.0 lint --source-dir dist-firefox",
+    "zip:firefox": "node build.mjs --target firefox && npx --yes web-ext@10.10.0 build --source-dir dist-firefox --artifacts-dir web-ext-artifacts --overwrite-dest",
+    "safari": "node scripts/safari.mjs",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --experimental-strip-types --no-warnings --test src/shared/*.test.ts"
+  },
+  "dependencies": {
+    "@openpassword/core": "*"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3"
+  }
+}

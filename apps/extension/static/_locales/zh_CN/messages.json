@@ -1,0 +1,14 @@
+{
+  "extDescription": {
+    "message": "从自托管的 OpenPassword 密码库填充和保存登录信息、一次性验证码、通行密钥、信用卡和地址。"
+  },
+  "cmdFillLogin": {
+    "message": "填充当前输入框：最匹配的登录信息；在卡片和地址栏中填充卡片或地址"
+  },
+  "cmdFillCard": {
+    "message": "填充最近使用的信用卡"
+  },
+  "cmdFillIdentity": {
+    "message": "填充最近使用的地址（身份信息）"
+  }
+}
