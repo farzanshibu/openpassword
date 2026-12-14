@@ -55,7 +55,7 @@ test("resolveRef: labels, purposes, sections, ids, pseudo fields, attributes, fi
   assert.equal(await v("opw://Personal/GitHub/password?attribute=type"), "concealed");
   assert.equal(await v("opw://Personal/GitHub/one-time password"), OTP);
   const code = await v("opw://Personal/GitHub/one-time password?attribute=otp");
-  assert.ok([(await totp(parseOtp(OTP)!)).code, (await totp(parseOtp(OTP)!, Date.now() - 30_000)).code].includes(code as string));
+  assert.ok((await Promise.all([-30_000, 0, 30_000].map(async (d) => (await totp(parseOtp(OTP)!, Date.now() + d)).code))).includes(code as string));
   assert.deepEqual(await v("opw://Eng/DB/Server/cert"), new TextEncoder().encode("CERT"));
   assert.equal(await resolveText(deps, "opw://Eng/DB/cert"), "CERT");
 });

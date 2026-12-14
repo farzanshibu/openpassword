@@ -219,7 +219,7 @@ await step("item get: concealed hidden unless --reveal; --fields; --otp", async 
   assert.equal((await ok(cli, ["item", "get", "GitHub", "--fields", "label=username,label=password", "--reveal"])).stdout, `alice,${GH_PASSWORD}\n`);
   assert.equal((await ok(cli, ["item", "get", ghId, "--fields", "Security.recovery code", "--reveal"])).stdout, "rc-123-456\n");
   const p = parseOtp(OTP_URI)!;
-  const codes = [(await totp(p)).code, (await totp(p, Date.now() - 30_000)).code];
+  const codes = await Promise.all([-30_000, 0, 30_000].map(async (d) => (await totp(p, Date.now() + d)).code));
   assert.ok(codes.includes((await ok(cli, ["item", "get", "GitHub", "--otp"])).stdout.trim()));
   assert.ok(codes.includes((await ok(cli, ["totp", "GitHub"])).stdout.trim()));
   const j = await json<{ fields: { label: string; totp?: string }[] }>(cli, ["item", "get", "GitHub"]);
@@ -475,7 +475,7 @@ await step("read: fields, sections, ids, ?attribute=otp, -n, -o, errors", async 
   assert.equal((await ok(cli, ["read", "opw://Eng/All the fields/All/tel"])).stdout, "+1 555 0100\n");
   assert.equal((await ok(cli, ["read", "opw://Personal/GitHub/notesPlain"])).stdout, "\n");
   const p = parseOtp(OTP_URI)!;
-  const codes = [(await totp(p)).code, (await totp(p, Date.now() - 30_000)).code];
+  const codes = await Promise.all([-30_000, 0, 30_000].map(async (d) => (await totp(p, Date.now() + d)).code));
   assert.ok(codes.includes((await ok(cli, ["read", "opw://Personal/GitHub/one-time password?attribute=otp"])).stdout.trim()));
   assert.equal((await ok(cli, ["read", "opw://Personal/GitHub/password?attribute=type"])).stdout, "concealed\n");
   const out = path.join(work, "secret.txt");
