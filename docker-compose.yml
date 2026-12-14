@@ -1,0 +1,193 @@
+# OpenPassword — self-hosted with Docker Compose.
+#
+#   cp .env.example .env      # then edit DOMAIN etc.
+#   docker compose up -d
+#
+# Full guide: docs/self-hosting.md
+
+name: openpassword
+
+x-app-image: &app-image
+  image: ${OPENPASSWORD_IMAGE:-openpassword:local}
+  build:
+    context: .
+    dockerfile: Dockerfile
+
+# Attachment storage, for the app and the backup job alike (docs/self-hosting.md#s3-compatible-storage).
+x-storage-env: &storage-env
+  ATTACHMENT_STORAGE: ${ATTACHMENT_STORAGE:-disk}
+  S3_ENDPOINT: ${S3_ENDPOINT:-} # empty: AWS S3 in S3_REGION
+  S3_BUCKET: ${S3_BUCKET:-}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+  S3_PATH_STYLE: ${S3_PATH_STYLE:-} # empty: path style when S3_ENDPOINT is set
+  S3_PREFIX: ${S3_PREFIX:-attachments/}
+
+services:
+  web:
+    <<: *app-image
+    restart: unless-stopped
+    init: true
+    environment:
+      <<: *storage-env
+      SECURITY_CONTACT: ${SECURITY_CONTACT:-} # empty: no /.well-known/security.txt
+      DOMAIN: ${DOMAIN:-localhost}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
+      PUBLIC_URL: ${PUBLIC_URL:-} # derived from DOMAIN/HTTPS_PORT when empty
+      SMTP_URL: ${SMTP_URL-smtp://mailpit:1025} # set it empty to keep mail in /data/outbox instead
+      MAIL_FROM: ${MAIL_FROM:-OpenPassword <no-reply@openpassword.local>}
+      ALLOW_SIGNUPS: ${ALLOW_SIGNUPS:-true}
+      SIGNUP_EMAIL_VERIFICATION: ${SIGNUP_EMAIL_VERIFICATION:-true}
+      ATTACHMENT_QUOTA_MB: ${ATTACHMENT_QUOTA_MB:-1024}
+      RECOVERY_COOLDOWN_HOURS: ${RECOVERY_COOLDOWN_HOURS:-24}
+      ALLOW_ACCOUNT_RESET: ${ALLOW_ACCOUNT_RESET:-true}
+      ACCOUNT_RESET_DELAY_HOURS: ${ACCOUNT_RESET_DELAY_HOURS:-168}
+      METRICS_TOKEN: ${METRICS_TOKEN:-} # empty: /api/metrics is off
+      OPENPASSWORD_DUO_BYPASS: ${OPENPASSWORD_DUO_BYPASS:-} # 1: ignore Duo (only if you are locked out by it)
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+    volumes:
+      - data:/data
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      start_interval: 2s
+      retries: 3
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      HTTP_PORT: ${HTTP_PORT:-80}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
+      HSTS_MAX_AGE: ${HSTS_MAX_AGE:-31536000}
+      CADDY_GLOBAL_OPTIONS: ${CADDY_GLOBAL_OPTIONS:-}
+    ports:
+      # Caddy listens on the same port numbers inside the container, so its HTTP→HTTPS redirects
+      # and links keep the right port.
+      - "${HTTP_PORT:-80}:${HTTP_PORT:-80}"
+      - "${HTTPS_PORT:-443}:${HTTPS_PORT:-443}"
+      - "${HTTPS_PORT:-443}:${HTTPS_PORT:-443}/udp" # HTTP/3
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # certificates and the local CA — keep this volume
+      - caddy_config:/config
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      start_interval: 2s
+      retries: 3
+
+  # Catches all outgoing email so sign-up codes, invitations and recovery links work out of the box.
+  # Its web UI shows those messages: it is bound to 127.0.0.1 only — never publish it.
+  # To send real email, set SMTP_URL in .env (see docs/self-hosting.md#email).
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    environment:
+      MP_MAX_MESSAGES: 500
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+
+  # Scheduled backups into ./backups (BACKUP_DIR). Run one now:
+  #   docker compose exec backup node scripts/backup.mjs
+  backup:
+    <<: *app-image
+    restart: unless-stopped
+    init: true
+    # Starts as root only to make the ./backups bind mount writable, then switches to the data's owner.
+    user: root
+    command: ["node", "scripts/backup.mjs", "schedule"]
+    environment:
+      <<: *storage-env
+      BACKUP_ATTACHMENTS: ${BACKUP_ATTACHMENTS:-true} # false: leave the attachments in S3 out of backups
+      OPENPASSWORD_DATA_DIR: /data
+      BACKUP_DIR: /backups
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-}
+      BACKUP_STATUS_FILE: /tmp/backup-status.json
+    volumes:
+      - data:/data
+      - ${BACKUP_DIR:-./backups}:/backups
+    healthcheck:
+      test: ["CMD", "node", "scripts/backup.mjs", "health"]
+      interval: 5m
+      timeout: 10s
+      start_period: 30s
+      retries: 1
+
+  # ── Optional services (off unless their profile is on) ─────────────────────
+  # SCIM provisioning bridge (docs/scim.md): confirms the people your identity provider invites.
+  #   SCIM_BRIDGE_TOKEN=opw_sa_…  docker compose --profile scim up -d
+  scim-bridge:
+    profiles: ["scim"]
+    <<: &cli-image
+      image: ${OPENPASSWORD_CLI_IMAGE:-openpassword-cli:local}
+      build:
+        context: .
+        dockerfile: docker/cli.Dockerfile
+    restart: unless-stopped
+    init: true
+    depends_on:
+      web:
+        condition: service_healthy
+    command: ["scim-bridge", "--host", "0.0.0.0"]
+    environment:
+      OPENPASSWORD_SERVICE_ACCOUNT_TOKEN: ${SCIM_BRIDGE_TOKEN:-}
+      OPENPASSWORD_SERVER: http://web:3000 # inside the compose network, not the address in the token
+      OPENPASSWORD_BRIDGE_INTERVAL: ${SCIM_BRIDGE_INTERVAL:-30}
+    expose:
+      - "8485" # /health and /metrics
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8485/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 3s
+      retries: 3
+
+  # REST server for secrets automation (docs/connect.md), published on this machine only.
+  #   CONNECT_SERVICE_ACCOUNT_TOKEN=opw_sa_…  docker compose --profile connect up -d
+  #   docker compose --profile connect run --rm connect connect token create --name my-app
+  connect:
+    profiles: ["connect"]
+    <<: *cli-image
+    restart: unless-stopped
+    init: true
+    depends_on:
+      web:
+        condition: service_healthy
+    # listens on every address *inside the container*; the port below is bound to 127.0.0.1 on the host
+    command: ["connect", "serve", "--host", "0.0.0.0", "--allow-remote", "--port", "8484"]
+    environment:
+      OPENPASSWORD_SERVICE_ACCOUNT_TOKEN: ${CONNECT_SERVICE_ACCOUNT_TOKEN:-}
+      OPENPASSWORD_SERVER: http://web:3000
+    volumes:
+      - connect_config:/config
+    ports:
+      - "127.0.0.1:${CONNECT_PORT:-8484}:8484"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8484/v1/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 3s
+      retries: 3
+
+volumes:
+  data:
+  connect_config:
+  caddy_data:
+  caddy_config:

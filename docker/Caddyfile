@@ -1,0 +1,42 @@
+# Caddy reverse proxy for OpenPassword: automatic HTTPS for {$DOMAIN}.
+# - A public domain gets a Let's Encrypt / ZeroSSL certificate (ports 80 and 443 must reach this host).
+# - localhost, IP addresses and *.local / *.internal / *.home.arpa names get a certificate from Caddy's
+#   own local CA; see docs/self-hosting.md#trusting-caddys-local-certificate-authority.
+{
+	http_port {$HTTP_PORT:80}
+	https_port {$HTTPS_PORT:443}
+	# Extra global options from .env, e.g. CADDY_GLOBAL_OPTIONS="local_certs" or "email you@example.com".
+	{$CADDY_GLOBAL_OPTIONS}
+}
+
+{$DOMAIN:localhost} {
+	# Attachments are up to 50 MB (encrypted); everything else is far smaller.
+	request_body {
+		max_size 64MB
+	}
+
+	header {
+		-Server
+		-Via
+	}
+
+	# HSTS only for real domains: on localhost it would pin HTTPS for every local dev server.
+	# Set HSTS_MAX_AGE=0 to turn it off (e.g. while testing a new domain).
+	@hsts not host localhost *.localhost 127.0.0.1
+	header @hsts Strict-Transport-Security "max-age={$HSTS_MAX_AGE:31536000}"
+
+	# Caddy sets X-Forwarded-For/-Proto/-Host itself and drops values sent by clients.
+	reverse_proxy web:3000 {
+		header_down -Via
+		# one id per request (replacing any the client sent), echoed by the app, so proxy and app logs line up
+		header_up X-Request-Id {http.request.uuid}
+	}
+}
+
+# HTTP → HTTPS. Caddy's automatic redirect assumes the public HTTPS port is 443, so spell it out to
+# keep a non-standard HTTPS_PORT. (ACME HTTP challenges are still answered on this port.)
+http://{$DOMAIN:localhost} {
+	@default_https_port expression `"{$HTTPS_PORT:443}" == "443"`
+	redir @default_https_port https://{host}{uri} 308
+	redir https://{host}:{$HTTPS_PORT:443}{uri} 308
+}

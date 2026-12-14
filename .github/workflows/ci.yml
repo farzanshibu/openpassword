@@ -1,0 +1,128 @@
+# Checks every push and pull request. The steps live in scripts/ci.sh, so they run the same way locally:
+#   scripts/ci.sh checks e2e docker extension
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The desktop workspace depends on Electron; no job here needs its ~100 MB binary.
+  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  checks:
+    name: Typecheck, lint, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: scripts/ci.sh checks
+
+  e2e:
+    name: Server build, API e2e, migrations, load test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Latest Node.js 22 (node:sqlite) and the version in the Docker image.
+        node: ["22", "24"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: scripts/ci.sh e2e
+        env:
+          CI_WORK_DIR: ${{ runner.temp }}/opw-ci
+      - name: Server log
+        if: failure()
+        run: cat "$RUNNER_TEMP/opw-ci/e2e-server.log" || true
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - name: Build (cached) and load the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: openpassword:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Run it and check /api/health
+        run: scripts/ci.sh docker
+        env:
+          CI_IMAGE: openpassword:ci
+          CI_DOCKER_PREBUILT: "1"
+
+  extension:
+    name: Browser extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: scripts/ci.sh extension
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension-chrome
+          path: apps/extension/dist
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension-firefox
+          path: apps/extension/dist-firefox
+          if-no-files-found: error
+
+  desktop-windows:
+    name: Desktop app on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      # this job packages the app, so it does need Electron
+      ELECTRON_SKIP_BINARY_DOWNLOAD: ""
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck -w @openpassword/desktop
+      # includes the Windows Hello helper running in the runner's real Windows PowerShell (no prompt: it only asks
+      # whether Hello is set up, which it isn't on a CI machine)
+      - run: npm test -w @openpassword/desktop
+      # unsigned installer; signing needs a certificate (see apps/desktop/README.md)
+      - run: npm run package:win -w @openpassword/desktop -- --x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows
+          path: apps/desktop/release/*.exe
+          if-no-files-found: error

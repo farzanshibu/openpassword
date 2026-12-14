@@ -1,0 +1,12 @@
+# "Bring your own reverse proxy": no Caddy; the app is published on 127.0.0.1 only, for a proxy
+# (nginx, Traefik, an existing Caddy, a tunnel…) on the same host that terminates HTTPS.
+# Enable it in .env:
+#   COMPOSE_FILE=docker-compose.yml:compose.byo-proxy.yml
+#   PUBLIC_URL=https://vault.example.com
+# Your proxy must set X-Forwarded-For and X-Forwarded-Proto (see docs/self-hosting.md).
+services:
+  web:
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+  caddy:
+    profiles: ["disabled"]

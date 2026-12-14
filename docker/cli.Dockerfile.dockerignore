@@ -1,0 +1,13 @@
+# Build context for docker/cli.Dockerfile: only the CLI and the packages it bundles.
+**
+!package.json
+!package-lock.json
+!apps/cli/package.json
+!apps/cli/build.mjs
+!apps/cli/tsconfig.json
+!apps/cli/src
+!packages/core
+!packages/sdk
+**/node_modules
+**/dist
+**/.DS_Store

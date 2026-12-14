@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# The CI pipeline, runnable locally. .github/workflows/ci.yml calls the same steps, so a green local run
+# means a green CI run (apart from the GitHub-only bits: caching and artifact uploads).
+#
+#   scripts/ci.sh [steps…]        default: checks e2e docker extension
+#
+# Steps:
+#   install     npm ci (CI only by default: it replaces node_modules)
+#   checks      typecheck, lint, unit tests of every workspace
+#   build       standalone server → $CI_WORK_DIR/server
+#   e2e         build, then on a fresh data dir: API end-to-end test, migration tests, small load test
+#   docker      docker build of the production image (+ health check of a throwaway container)
+#   extension   Chrome and Firefox builds → apps/extension/dist, dist-firefox
+#
+# Environment:
+#   CI_WORK_DIR   where the server build, data dirs and logs go (default: a new temp dir)
+#   CI_PORT       port for the test server (default 3470; the migration tests use CI_PORT+10 and +11)
+#   CI_IMAGE      tag for the docker step (default openpassword:ci)
+#   CI_DOCKER_PREBUILT=1  the docker step only runs the image (CI builds it with buildx and its cache)
+#   CI_FIXTURE    optional data dir written by a real v2 server, for the migration tests
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+WORK=${CI_WORK_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/opw-ci.XXXXXX")}
+mkdir -p "$WORK"
+WORK=$(cd "$WORK" && pwd)
+PORT=${CI_PORT:-3470}
+IMAGE=${CI_IMAGE:-openpassword:ci}
+export ELECTRON_SKIP_BINARY_DOWNLOAD=1 NEXT_TELEMETRY_DISABLED=1 CI_WORK_DIR=$WORK
+
+step() { printf '\n\033[1;34m▶ %s\033[0m\n' "$*"; }
+ok() { printf '\033[1;32m✓ %s\033[0m\n' "$*"; }
+SERVER_PID=
+cleanup() {
+  if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then kill "$SERVER_PID"; wait "$SERVER_PID" 2>/dev/null || true; fi
+}
+trap cleanup EXIT
+
+node -e 'const [a,b]=process.versions.node.split(".").map(Number); if (a<22||(a===22&&b<13)) { console.error("Node.js 22.13 or newer is required (node:sqlite)"); process.exit(1) }'
+
+do_install() {
+  step "npm ci"
+  npm ci --no-audit --no-fund
+}
+
+do_checks() {
+  step "typecheck (all workspaces)"
+  npm run typecheck
+  step "lint"
+  npm run lint
+  step "translations are complete"
+  node scripts/i18n-check.mjs apps/extension/src apps/extension/src/locales
+  node scripts/i18n-check.mjs apps/desktop/src apps/desktop/src/locales
+  step "unit tests (all workspaces)"
+  npm test
+  step "translations are complete"
+  node scripts/i18n-check.mjs packages/core/src packages/core/src/i18n/locales
+  node scripts/i18n-check.mjs apps/web/src apps/web/src/locales
+  ok checks
+}
+
+do_build() {
+  step "build the standalone server → $WORK/server"
+  rm -rf "$WORK/build-data" "$WORK/server"
+  mkdir -p "$WORK/build-data"
+  # Route modules open the database while `next build` collects page data: give it a throwaway data dir.
+  (cd apps/web && NEXT_OUTPUT=standalone OPENPASSWORD_DATA_DIR="$WORK/build-data" npx next build)
+  mkdir -p "$WORK/server"
+  cp -R apps/web/.next/standalone/. "$WORK/server/"
+  # Merge (the standalone output may already contain some traced public files).
+  mkdir -p "$WORK/server/apps/web/.next/static" "$WORK/server/apps/web/public"
+  cp -R apps/web/.next/static/. "$WORK/server/apps/web/.next/static/"
+  cp -R apps/web/public/. "$WORK/server/apps/web/public/"
+  BUILT=1
+  ok "server in $WORK/server"
+}
+
+wait_healthy() {
+  for _ in $(seq 1 150); do
+    if curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then return 0; fi
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then echo "server exited:"; cat "$1"; return 1; fi
+    sleep 0.2
+  done
+  echo "server didn't become healthy:"; cat "$1"; return 1
+}
+
+do_e2e() {
+  [ -n "${BUILT:-}" ] || do_build # always this checkout, never a stale build in a reused CI_WORK_DIR
+  local data="$WORK/e2e-data" log="$WORK/e2e-server.log"
+  rm -rf "$data"; mkdir -p "$data"
+  step "start the server on :$PORT (data: $data)"
+  # No SMTP_URL: mail goes to $data/outbox, where the tests read sign-up codes.
+  PORT=$PORT HOSTNAME=127.0.0.1 OPENPASSWORD_DATA_DIR=$data NODE_ENV=production LOG_FORMAT=json METRICS_TOKEN=ci-metrics-token OPENPASSWORD_TEST_DUO_ALLOW_HTTP=1 SECURITY_CONTACT=security@example.com \
+    SMTP_URL='' node "$WORK/server/apps/web/server.js" >"$log" 2>&1 &
+  SERVER_PID=$!
+  wait_healthy "$log"
+  curl -fsS "http://127.0.0.1:$PORT/api/health"; echo
+
+  step "API end-to-end test"
+  npm run test:e2e -- "http://127.0.0.1:$PORT" "$data"
+
+  step "load test (small)"
+  node --experimental-strip-types --no-warnings scripts/load-test.ts "http://127.0.0.1:$PORT" --items 300 --data-dir "$data"
+
+  step "static files"
+  curl -fsS "http://127.0.0.1:$PORT/.well-known/security.txt" | grep -q '^Contact:'
+
+  step "metrics endpoint"
+  test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/api/metrics")" = 401
+  curl -fsS -H "authorization: Bearer ci-metrics-token" "http://127.0.0.1:$PORT/api/metrics" >"$WORK/metrics.txt"
+  grep -q '^opw_http_requests_total{route="/api/sync",method="GET",status="200"}' "$WORK/metrics.txt"
+  grep -q '^opw_signins_total{method="password"} [1-9]' "$WORK/metrics.txt"
+  grep -q '^opw_items [1-9]' "$WORK/metrics.txt"
+  ok "metrics look right"
+
+  step "request logs are JSON lines without query strings or secrets"
+  node -e '
+    const lines = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.startsWith("{"));
+    const reqs = lines.map((l) => JSON.parse(l)).filter((l) => l.msg === "request");
+    if (reqs.length < 50) throw new Error("expected request log lines, got " + reqs.length);
+    for (const r of reqs) {
+      if (!r.requestId || !r.method || !r.path || !r.status || r.durationMs === undefined) throw new Error("incomplete: " + JSON.stringify(r));
+      if (r.path.includes("?")) throw new Error("query string logged: " + r.path);
+    }
+    const text = lines.join("\n");
+    for (const bad of [/"token"\s*:\s*"[^[]/, /Bearer /, /"password"\s*:/, /emailToken/]) if (bad.test(text)) throw new Error("secret-looking value in logs: " + bad);
+    console.log(reqs.length + " request lines checked");
+  ' "$log"
+
+  cleanup; SERVER_PID=
+  step "migration tests"
+  node --experimental-strip-types --no-warnings scripts/test-migrations.ts "$WORK/server" --port $((PORT + 10)) ${CI_FIXTURE:+--fixture "$CI_FIXTURE"}
+  ok e2e
+}
+
+do_docker() {
+  if [ -z "${CI_DOCKER_PREBUILT:-}" ]; then
+    step "docker build → $IMAGE"
+    docker build -t "$IMAGE" .
+  fi
+  step "docker run: health check"
+  local name="opw-ci-$$"
+  docker run -d --rm --name "$name" -e SIGNUP_EMAIL_VERIFICATION=false "$IMAGE" >/dev/null
+  local okay=
+  for _ in $(seq 1 60); do
+    if docker exec "$name" node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>r.json()).then(j=>{console.log(JSON.stringify(j));process.exit(j.status==='ok'?0:1)},()=>process.exit(1))" 2>/dev/null; then okay=1; break; fi
+    sleep 1
+  done
+  docker logs "$name" 2>&1 | tail -5
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  [ -n "$okay" ] || { echo "container didn't become healthy"; return 1; }
+  ok docker
+}
+
+do_extension() {
+  step "browser extension builds (Chrome, Firefox)"
+  npm run build -w @openpassword/extension
+  npm run build:firefox -w @openpassword/extension
+  ls apps/extension/dist/manifest.json apps/extension/dist-firefox/manifest.json
+  ok extension
+}
+
+steps=("$@")
+[ ${#steps[@]} -gt 0 ] || steps=(checks e2e docker extension)
+started=$(date +%s)
+for s in "${steps[@]}"; do
+  case "$s" in
+    install | checks | build | e2e | docker | extension) "do_$s" ;;
+    *) echo "unknown step: $s (install checks build e2e docker extension)"; exit 2 ;;
+  esac
+done
+printf '\n\033[1;32mCI passed\033[0m (%s) in %ss; work dir %s\n' "${steps[*]}" "$(($(date +%s) - started))" "$WORK"
