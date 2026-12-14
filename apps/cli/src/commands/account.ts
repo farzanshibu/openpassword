@@ -16,6 +16,8 @@ import {
   rawSymKey,
   toB64,
   unlockKeyset,
+  unlockKeysetWithSymKey,
+  fromB64,
   unlockOfflineCopy,
   type AccountInfo,
   type ApiClient,
@@ -27,6 +29,7 @@ import {
   type UserInfo,
 } from "@openpassword/core";
 import type { Invocation } from "../args.ts";
+import { desktopAvailable, desktopSessionSecret, openAnySession, requestDesktopUnlock, revokeDesktopGrant, type DesktopSessionFile } from "../desktop.ts";
 import { duoFactor } from "../duo.ts";
 import { formatDuration, parseDuration } from "../duration.ts";
 import { CliError, authError, offlineError, usageError } from "../errors.ts";
@@ -43,7 +46,6 @@ import {
   hostOf,
   loadConfig,
   newSessionSecret,
-  openSession,
   openToken,
   pickAccount,
   readCopy,
@@ -112,7 +114,7 @@ async function currentSession(a: AccountEntry, allowExpired = false): Promise<{ 
   const sec = sessionSecret(a);
   if (!sec) return null;
   try {
-    return { ...sec, payload: await openSession(sec.secret, s), file: s };
+    return { ...sec, payload: await openAnySession(sec.secret, s), file: s };
   } catch {
     return null;
   }
@@ -235,6 +237,64 @@ async function offlineUnlock(acct: AccountEntry, password: string, secretKey: st
   return { token: keptToken, keys: opened.keys, user: copy.user, account: copy.account, policies: copy.policies, kdf: copy.kdf, keyset: copy.keyset, offline: true, reused: !!keptToken, mfaSetupRequired: false };
 }
 
+/**
+ * Signing in with the desktop app's approval instead of the password: only for an account signed in here before, whose
+ * server session is kept (encrypted with the account key). null: ask for the password as usual.
+ */
+async function desktopAuthenticate(inv: Invocation, acct: AccountEntry): Promise<(AuthResult & { grant: { id: string; secret: string } }) | null> {
+  const asked = inv.flags.desktop as boolean | undefined;
+  // by default only for a person at a terminal: a script that pipes its password shouldn't raise prompts
+  if (asked === false || (asked === undefined && (!interactive() || process.env.OPENPASSWORD_PASSWORD !== undefined))) return null;
+  const sealed = readSession(acct.userId)?.lockedToken;
+  if (!desktopAvailable() || !sealed) {
+    if (asked) warn(sealed ? "The OpenPassword desktop app isn't offering to unlock opw (see Desktop Settings → Command line)." : "Sign in with your password once first: there's no server session to reuse on this computer.");
+    return null;
+  }
+  info("Approve this sign-in in the OpenPassword desktop app…");
+  const approval = await requestDesktopUnlock(acct);
+  if ("refused" in approval) {
+    warn(approval.refused);
+    return null;
+  }
+  const { grant } = approval;
+  const raw = fromB64(approval.symKey);
+  const fallBack = async (message: string) => {
+    await revokeDesktopGrant(grant.id);
+    warn(message);
+    return null;
+  };
+  let keys: UnlockedKeyset;
+  let token: string;
+  try {
+    keys = await unlockKeysetWithSymKey(raw, readCopy(acct)?.keyset ?? acct.keyset);
+    token = await openToken(keys.symKey, acct.userId, sealed);
+  } catch {
+    return fallBack("What the desktop app sent doesn't open this account here: sign in with your password.");
+  } finally {
+    raw.fill(0);
+  }
+  try {
+    const me = await newApi(acct.server, token).me();
+    return { token, keys, user: me.user, account: me.account, policies: me.policies, kdf: acct.kdf, keyset: me.keyset, offline: false, reused: true, mfaSetupRequired: me.mfaSetupRequired, grant };
+  } catch (e) {
+    if (unreachable(e)) {
+      const copy = readCopy(acct);
+      if (!copy) return fallBack("The server can't be reached and there's no offline copy of this account here yet.");
+      return { token, keys, user: copy.user, account: copy.account, policies: copy.policies, kdf: copy.kdf, keyset: copy.keyset, offline: true, reused: true, mfaSetupRequired: false, grant };
+    }
+    if (!(e instanceof ApiError && e.status === 401)) {
+      await revokeDesktopGrant(grant.id);
+      throw apiFailure(e, acct.server);
+    }
+    const d = (e.data ?? {}) as { reason?: string; wipe?: boolean };
+    if (e.code === "session_revoked" && (d.wipe || d.reason === "secret_key_changed" || d.reason === "recovered")) {
+      await revokeDesktopGrant(grant.id);
+      staleAccount(acct, e.message, d.reason ?? "session_revoked");
+    }
+    return fallBack("The server session ended, so this time your password is needed.");
+  }
+}
+
 function shellOf(inv: Invocation): string {
   const f = flagStr(inv, "shell");
   if (f) return f;
@@ -323,10 +383,16 @@ export async function signinCmd(inv: Invocation) {
     }
   }
 
+  // approved in the desktop app: no password (or Secret Key) to type
+  const approved = acct && !force && !setup ? await desktopAuthenticate(inv, acct) : null;
+
   let server: string;
   let email: string;
-  let secretKey: string;
-  if (acct) {
+  let secretKey = "";
+  if (approved) {
+    server = acct!.server;
+    email = acct!.email;
+  } else if (acct) {
     server = acct.server;
     email = acct.email;
     secretKey = setup?.secretKey ?? readSecretKey(acct) ?? (await askRequired(`Secret Key for ${email}: `, { hidden: true, what: "Secret Key" }));
@@ -344,14 +410,15 @@ export async function signinCmd(inv: Invocation) {
     secretKey = setup?.secretKey ?? process.env.OPENPASSWORD_SECRET_KEY ?? (await askRequired("Secret Key: ", { hidden: true, what: "Secret Key" }));
     acct = cfg.accounts.find((a) => a.server === server && a.email === email) ?? null;
   }
-  if (!isValidSecretKey(secretKey)) throw usageError("That doesn't look like a valid Secret Key.", "It starts with K2- and has 7 groups; it's in your Emergency Kit.");
-  secretKey = formatSecretKey(secretKey);
+  if (!approved) {
+    if (!isValidSecretKey(secretKey)) throw usageError("That doesn't look like a valid Secret Key.", "It starts with K2- and has 7 groups; it's in your Emergency Kit.");
+    secretKey = formatSecretKey(secretKey);
+  }
 
   // an existing session to end when forcing a fresh sign-in
   const previous = acct && force ? await currentSession(acct, true) : null;
 
-  const password = process.env.OPENPASSWORD_PASSWORD ?? (await askRequired(`Password for ${email} on ${hostOf(server)}: `, { hidden: true, what: "password" }));
-  const r = await authenticate({ acct, server, email, secretKey, password });
+  const r = approved ?? (await authenticate({ acct, server, email, secretKey, password: process.env.OPENPASSWORD_PASSWORD ?? (await askRequired(`Password for ${email} on ${hostOf(server)}: `, { hidden: true, what: "password" })) }));
   if (previous?.payload.token && previous.payload.token !== r.token) await newApi(server, previous.payload.token).signout().catch(() => {});
 
   // remember the account
@@ -377,7 +444,7 @@ export async function signinCmd(inv: Invocation) {
     lastSigninAt: now,
     credentialStamp: r.stamp ?? existing?.credentialStamp,
   };
-  if (!existing || readSecretKey(existing) !== secretKey) storeSecretKey(entry, secretKey);
+  if (!approved && (!existing || readSecretKey(existing) !== secretKey)) storeSecretKey(entry, secretKey);
   cfg.accounts = [...cfg.accounts.filter((a) => a.userId !== entry.userId), entry];
   cfg.latest = entry.userId;
   saveConfig(cfg);
@@ -402,7 +469,7 @@ export async function signinCmd(inv: Invocation) {
   }
   const secret = newSessionSecret();
   const old = readSession(entry.userId);
-  const s: SessionFile = {
+  const s: DesktopSessionFile = {
     v: 1,
     userId: entry.userId,
     id: newId(),
@@ -414,14 +481,17 @@ export async function signinCmd(inv: Invocation) {
     unlocked: null,
     lockedToken: r.token ? await sealToken(r.keys.symKey, entry.userId, r.token) : (old?.lockedToken ?? null),
     offline: r.offline,
+    ...(approved ? { desktop: { grant: approved.grant.id } } : {}),
   };
-  s.unlocked = await sealSession(secret, s, { symKey: toB64(await rawSymKey(r.keys)), token: r.offline ? null : r.token });
+  s.unlocked = await sealSession(approved ? desktopSessionSecret(secret, approved.grant.secret) : secret, s, { symKey: toB64(await rawSymKey(r.keys)), token: r.offline ? null : r.token });
+  if (old && (old as DesktopSessionFile).desktop) await revokeDesktopGrant((old as DesktopSessionFile).desktop!.grant);
   writeSession(s);
   if (store === "keychain") keychain()!.set(keychainAccount.session(entry.userId), secret);
   else keychain()?.delete(keychainAccount.session(entry.userId));
 
   if (r.offline) warn(`Can't reach ${server}: signed in from the offline copy. You can read items; changes need you to sign in again when you're back online.`);
   if (r.mfaSetupRequired) warn("Your administrator requires two-factor authentication. Turn it on in the web app (Settings → Security) before using your vaults.");
+  if (approved) info("Approved in the desktop app: this session also ends when the app locks.");
   emitSession(inv, entry, secret, store, s, false);
 }
 
@@ -455,6 +525,8 @@ export async function signoutCmd(inv: Invocation) {
   const done: { account: string; serverSessionEnded: boolean; forgotten: boolean }[] = [];
   for (const a of list) {
     const ended = await endServerSession(a);
+    const grant = (readSession(a.userId) as DesktopSessionFile | null)?.desktop?.grant;
+    if (grant) await revokeDesktopGrant(grant);
     removeSession(a.userId);
     removeCopy(a.userId);
     keychain()?.delete(keychainAccount.session(a.userId));

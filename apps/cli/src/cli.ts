@@ -4,11 +4,17 @@ import { usageError } from "./errors.ts";
 import { bashCompletion, fishCompletion, zshCompletion } from "./completion.ts";
 import { accountForgetCmd, accountListCmd, signinCmd, signoutCmd, whoamiCmd } from "./commands/account.ts";
 import { documentCreateCmd, documentDeleteCmd, documentEditCmd, documentGetCmd, documentListCmd } from "./commands/document.ts";
+import { ENV_EXPORT_FORMATS, PUSH_TARGETS, environmentCreateCmd, environmentDeleteCmd, environmentExportCmd, environmentGetCmd, environmentImportCmd, environmentListCmd, environmentMountCmd, environmentPushCmd, environmentRenameCmd, environmentSetCmd, environmentUnsetCmd } from "./commands/environment.ts";
 import { itemCreateCmd, itemDeleteCmd, itemEditCmd, itemGetCmd, itemListCmd, itemMoveCmd, itemRestoreCmd, itemShareCmd, templateGetCmd, templateListCmd } from "./commands/item.ts";
 import { injectCmd, readCmd, runCmd } from "./commands/secrets.ts";
+import { mcpServeCmd } from "./commands/mcp.ts";
+import { agentHookCmd } from "./commands/agent.ts";
 import { scimBridgeCmd } from "./commands/scim-bridge.ts";
-import { connectServeCmd, connectTokenCreateCmd, connectTokenListCmd, connectTokenRevokeCmd } from "./commands/connect.ts";
-import { pluginClearCmd, pluginInitCmd, pluginInspectCmd, pluginListCmd, pluginRunCmd } from "./commands/plugin.ts";
+import { serviceAccountRotateCmd } from "./commands/service-account.ts";
+import { connectServeCmd, connectTokenCreateCmd, connectTokenListCmd, connectTokenRevokeCmd, connectTrustAddCmd, connectTrustListCmd, connectTrustRemoveCmd } from "./commands/connect.ts";
+import { pluginClearCmd, pluginCreateCmd, pluginDeleteCmd, pluginInitCmd, pluginInspectCmd, pluginListCmd, pluginRunCmd } from "./commands/plugin.ts";
+import { USER_COMMAND } from "./commands/user.ts";
+import { GROUP_COMMAND } from "./commands/group.ts";
 import { generateCmd, syncCmd, totpCmd, watchtowerCmd } from "./commands/tools.ts";
 import { IMPORT_FORMATS, importCmd } from "./commands/import.ts";
 import { EXPORT_FORMATS, exportCmd } from "./commands/export.ts";
@@ -41,6 +47,7 @@ const SIGNIN_FLAGS: FlagSpec[] = [
   { name: "raw", type: "boolean", description: "Print only the session secret" },
   { name: "shell", type: "string", value: "shell", choices: ["sh", "bash", "zsh", "fish", "powershell"], description: "Shell syntax for the export line" },
   { name: "idle-timeout", type: "string", value: "duration", description: "End the session after this much inactivity (default 30m; capped by the account's auto-lock policy)" },
+  { name: "desktop", type: "boolean", negatable: true, description: "Approve in the OpenPassword desktop app instead of typing the password (default at a terminal, when the app offers it)" },
   { name: "force", type: "boolean", description: "Sign in again even if there's a valid session" },
 ];
 
@@ -84,7 +91,7 @@ export const ROOT: CommandSpec = {
       name: "signin",
       summary: "Sign in to an account (prints a session to eval)",
       description:
-        "Sign in to an OpenPassword account. Asks for the server, email address and Secret Key the first time (or paste a setup code), then the account password and two-factor code.\n\nIt prints a session for this shell: run it as `eval $(opw signin)`. With --keychain the session goes in the OS keychain instead. Later commands don't need the password until the session expires.\n\nWhen stdin isn't a terminal, each prompt reads one line of stdin. The password can also come from OPENPASSWORD_PASSWORD and the two-factor code from OPENPASSWORD_MFA_CODE.",
+        "Sign in to an OpenPassword account. Asks for the server, email address and Secret Key the first time (or paste a setup code), then the account password and two-factor code.\n\nIt prints a session for this shell: run it as `eval $(opw signin)`. With --keychain the session goes in the OS keychain instead. Later commands don't need the password until the session expires.\n\nWith \"Unlock opw with OpenPassword\" turned on in the desktop app (macOS, Linux), an account you've signed in to before can be approved there with Touch ID or a dialog; that session also ends when the app locks.\n\nWhen stdin isn't a terminal, each prompt reads one line of stdin. The password can also come from OPENPASSWORD_PASSWORD and the two-factor code from OPENPASSWORD_MFA_CODE.",
       flags: SIGNIN_FLAGS,
       examples: ["eval $(opw signin)", "eval $(opw signin --setup-code)", "eval $(opw signin --account work)", "opw signin --keychain", "OPENPASSWORD_SESSION_me=$(opw signin --raw)"],
       run: signinCmd,
@@ -186,6 +193,8 @@ export const ROOT: CommandSpec = {
         },
       ],
     },
+    USER_COMMAND,
+    GROUP_COMMAND,
     {
       name: "item",
       summary: "Manage items",
@@ -364,14 +373,154 @@ export const ROOT: CommandSpec = {
       run: injectCmd,
     },
     {
-      name: "run",
-      summary: "Run a command with secrets from opw:// references in its environment",
+      name: "environment",
+      aliases: ["env"],
+      summary: "Named variables for programs (shared, encrypted .env files)",
       description:
-        "Runs a command with environment variables whose values are secret references (opw://… or text with {{ opw://… }}) replaced by the secrets. Variables come from this environment and from --env-file files. Secrets printed by the command are masked unless --no-masking.",
+        "An environment is a set of named variables, kept as an encrypted item in a vault: shared through the vault, with history, and readable as opw://<vault>/<environment>/<NAME>. Use one with \"opw run --environment\", or mount it as a .env file. See docs/environments.md.",
+      commands: [
+        { name: "list", aliases: ["ls"], summary: "List environments", flags: [VAULT_FLAG], run: environmentListCmd },
+        { name: "get", summary: "Show an environment's variables", args: [{ name: "environment", required: true, description: "Name or id" }], flags: [VAULT_FLAG, REVEAL], run: environmentGetCmd },
+        {
+          name: "create",
+          summary: "Create an environment",
+          args: [{ name: "name", required: true }, { name: "assignment", variadic: true, description: "KEY=value; a bare KEY reads its value from stdin or a hidden prompt" }],
+          flags: [
+            { name: "vault", type: "string", value: "vault", description: "Vault (default: Personal)" },
+            { name: "plain", type: "boolean", description: "The variables given aren't secrets (shown without --reveal, not masked)" },
+            { name: "notes", type: "string", value: "text", description: "Notes" },
+          ],
+          examples: ["opw environment create Production --vault Engineering", "opw environment create Staging LOG_LEVEL=debug --plain"],
+          run: environmentCreateCmd,
+        },
+        {
+          name: "set",
+          summary: "Set variables",
+          args: [{ name: "environment", required: true }, { name: "assignment", variadic: true, description: "KEY=value; a bare KEY reads its value from stdin or a hidden prompt" }],
+          flags: [
+            VAULT_FLAG,
+            { name: "plain", type: "boolean", description: "Mark these as not secret (shown without --reveal, not masked)" },
+            { name: "secret", type: "boolean", description: "Mark these as secret (the default for new variables)" },
+          ],
+          examples: ["opw environment set Production LOG_LEVEL=info --plain", "opw environment set Production API_KEY", "openssl rand -hex 32 | opw environment set Production SESSION_KEY"],
+          run: environmentSetCmd,
+        },
+        { name: "unset", summary: "Remove variables", args: [{ name: "environment", required: true }, { name: "name", variadic: true }], flags: [VAULT_FLAG], run: environmentUnsetCmd },
+        { name: "rename", summary: "Rename an environment", args: [{ name: "environment", required: true }, { name: "new-name", required: true }], flags: [VAULT_FLAG], run: environmentRenameCmd },
+        {
+          name: "delete",
+          aliases: ["rm"],
+          summary: "Move an environment to Recently Deleted (or delete it permanently)",
+          args: [{ name: "environment", required: true }],
+          flags: [VAULT_FLAG, { name: "archive", type: "boolean", description: "Archive instead" }, { name: "permanent", type: "boolean", description: "Delete permanently (can't be undone)" }],
+          run: environmentDeleteCmd,
+        },
+        {
+          name: "import",
+          summary: "Set variables from a .env file (creates the environment if needed)",
+          args: [{ name: "environment", required: true }, { name: "file", required: true, description: 'A .env file, or "-" for stdin' }],
+          flags: [
+            { name: "vault", type: "string", value: "vault", description: "Vault (for a new environment, default: Personal)" },
+            { name: "replace", type: "boolean", description: "Also remove variables that aren't in the file" },
+            { name: "plain", type: "boolean", description: "Mark the file's variables as not secret" },
+            { name: "secret", type: "boolean", description: "Mark the file's variables as secret (the default for new ones)" },
+          ],
+          examples: ["opw environment import Production .env --vault Engineering", "opw environment import Staging - --replace < .env.staging"],
+          run: environmentImportCmd,
+        },
+        {
+          name: "export",
+          summary: "Write the variables as a .env file or JSON (plaintext)",
+          args: [{ name: "environment", required: true }],
+          flags: [
+            VAULT_FLAG,
+            { name: "format", type: "string", value: "format", choices: ENV_EXPORT_FORMATS, description: "Format (default dotenv)" },
+            { name: "out-file", short: "o", type: "string", value: "file", description: "Write to a file instead of stdout" },
+            FILE_MODE,
+            FORCE,
+          ],
+          examples: ["opw environment export Production -o .env", "opw environment export Production --format json | jq -r .API_URL"],
+          run: environmentExportCmd,
+        },
+        {
+          name: "mount",
+          summary: "Serve a .env file through a named pipe, so the values are never on disk (stops with Ctrl-C)",
+          args: [{ name: "environment", required: true }, { name: "path", required: true, description: "Where the .env appears" }],
+          flags: [
+            VAULT_FLAG,
+            { name: "force", short: "f", type: "boolean", description: "Replace a named pipe left behind at the path (never a regular file)" },
+            { name: "cache-ttl", type: "string", value: "duration", description: "Re-sync with the server at most this often (default 1s)" },
+            { name: "quiet", short: "q", type: "boolean", description: "Don't log reads" },
+          ],
+          examples: ["opw environment mount Development .env"],
+          run: environmentMountCmd,
+        },
+        {
+          name: "push",
+          summary: "Copy the variables to a cloud secret store (AWS Secrets Manager, through your aws CLI)",
+          args: [{ name: "environment", required: true }],
+          flags: [
+            VAULT_FLAG,
+            { name: "to", type: "string", value: "target", choices: PUSH_TARGETS, description: "Where to push" },
+            { name: "secret-id", type: "string", value: "id", description: "The AWS secret's name or ARN" },
+            { name: "region", type: "string", value: "region", description: "AWS region (default: your aws configuration)" },
+            { name: "profile", type: "string", value: "name", description: "AWS profile" },
+            { name: "create", type: "boolean", description: "Create the secret if it doesn't exist" },
+          ],
+          examples: ["opw environment push Production --to aws-secrets-manager --secret-id prod/app --region eu-west-1"],
+          run: environmentPushCmd,
+        },
+      ],
+    },
+    {
+      name: "run",
+      summary: "Run a command with an environment and secrets from opw:// references",
+      description:
+        "Runs a command with the variables of one or more environments, and with environment variables whose values are secret references (opw://… or text with {{ opw://… }}) replaced by the secrets.\n\nLater ones win: this shell's environment, then each --environment, then each --env-file. Values from an environment are used as stored (references in them aren't followed). Secrets printed by the command are masked unless --no-masking.",
       passthrough: true,
-      flags: [{ name: "env-file", type: "string", repeatable: true, value: "file", description: "Load variables from a .env file (repeatable)" }, { name: "no-masking", type: "boolean", description: "Don't mask secrets in the command's output" }],
-      examples: ["opw run --env-file .env -- npm start", "DB_PASSWORD=opw://Engineering/Prod/password opw run -- ./migrate.sh"],
+      flags: [
+        { name: "environment", type: "string", repeatable: true, value: "name", description: "Load an environment's variables (name or id; repeatable)" },
+        { name: "vault", type: "string", value: "vault", description: "Look for --environment in this vault" },
+        { name: "env-file", type: "string", repeatable: true, value: "file", description: "Load variables from a .env file (repeatable)" },
+        { name: "no-masking", type: "boolean", description: "Don't mask secrets in the command's output" },
+        { name: "allow-unsafe-names", type: "boolean", description: "Load environment variables such as PATH or NODE_OPTIONS that change how programs run" },
+      ],
+      examples: ["opw run --environment Production -- ./deploy.sh", "opw run --env-file .env -- npm start", "DB_PASSWORD=opw://Engineering/Prod/password opw run -- ./migrate.sh"],
       run: runCmd,
+    },
+    {
+      name: "mcp",
+      summary: "A Model Context Protocol server for AI agents (no secret values)",
+      commands: [
+        {
+          name: "serve",
+          summary: "Serve MCP over stdin and stdout",
+          description:
+            "A Model Context Protocol server for AI agents such as Claude Code and Cursor. Its tools list vaults, environments, variable names and items, give opw:// references and add variable names; none returns a secret value. It uses this shell's session, the keychain session or OPENPASSWORD_SERVICE_ACCOUNT_TOKEN.\n\n--allow-run and --allow-mount let the agent put secrets into programs it starts. A program can send them anywhere: masking the output is not a security boundary. See docs/ai-agents.md.",
+          flags: [
+            { name: "vault", type: "string", repeatable: true, value: "vault", description: "Only show this vault (repeatable)" },
+            { name: "environment", type: "string", repeatable: true, value: "environment", description: "Only show this environment (name, id or vault/name; repeatable)" },
+            { name: "read-only", type: "boolean", description: "No tools that create or change environments" },
+            { name: "allow-run", type: "boolean", description: "Let the agent run commands with an environment's secrets (output masked)" },
+            { name: "allow-mount", type: "boolean", description: "Let the agent mount an environment as a .env file (macOS, Linux)" },
+          ],
+          examples: ['{ "command": "opw", "args": ["mcp", "serve"] }                 # in the agent\'s MCP configuration', "claude mcp add openpassword -- opw mcp serve --vault Engineering --read-only"],
+          run: mcpServeCmd,
+        },
+      ],
+    },
+    {
+      name: "agent",
+      summary: "Guards for AI coding agents",
+      commands: [
+        {
+          name: "hook",
+          summary: "Hook for Claude Code and Cursor: keep secrets out of the agent's context",
+          description:
+            "Reads a Claude Code or Cursor hook event on stdin and answers it. It blocks reading .env and other secret files and mounted environments, commands that print secrets, and — when .openpassword/agent.json declares environments that aren't available — shell commands. It guards against accidents, not against an agent determined to get around it. See docs/ai-agents.md.",
+          run: agentHookCmd,
+        },
+      ],
     },
     {
       name: "generate",
@@ -434,6 +583,27 @@ export const ROOT: CommandSpec = {
           examples: ["opw plugin run -- gh repo list", "opw plugin run --plugin anthropic -- python agent.py"],
           run: pluginRunCmd,
         },
+        {
+          name: "create",
+          summary: "Define your own plugin (which commands, which variables)",
+          description:
+            "Writes a plugin definition to <config>/plugins.d/<plugin>.json: command names, and environment variables with the field labels they usually come from. It holds no secrets and can't run anything by itself. Variables that make programs run code (PATH, LD_PRELOAD, NODE_OPTIONS…) are refused. Definitions that another user owns or can change are refused. Then set it up like any plugin with \"opw plugin init <plugin>\".",
+          args: [{ name: "plugin", description: "Its id, e.g. acme (optional with --from)" }],
+          flags: [
+            { name: "name", type: "string", value: "name", description: "Display name" },
+            { name: "command", type: "string", repeatable: true, value: "command", description: "Command it applies to (repeatable; default: the id)" },
+            { name: "env", type: "string", repeatable: true, value: "VAR[=labels]", description: "Variable, and field labels to look for, comma-separated (repeatable)" },
+            { name: "optional", type: "string", repeatable: true, value: "VAR", description: "This variable may be left unset" },
+            { name: "plain", type: "string", repeatable: true, value: "VAR", description: "This variable isn't a secret (a host, a user name)" },
+            { name: "file", type: "string", repeatable: true, value: "VAR[=file name]", description: "Give this variable the path of a temporary file holding the field or attachment" },
+            { name: "category", type: "string", value: "category", description: "Category of items made by init --create (default api-credential)" },
+            { name: "from", type: "string", value: "file", description: "Take the definition from a JSON file" },
+            { name: "force", short: "f", type: "boolean", description: "Replace your plugin of the same id" },
+          ],
+          examples: ["opw plugin create acme --env ACME_TOKEN=token --env ACME_URL=url,server --plain ACME_URL --optional ACME_URL", "opw plugin create gcp --command gcp-deploy --env GOOGLE_APPLICATION_CREDENTIALS=key --file GOOGLE_APPLICATION_CREDENTIALS=key.json", "opw plugin create --from acme.json"],
+          run: pluginCreateCmd,
+        },
+        { name: "delete", aliases: ["rm"], summary: "Delete your own plugin and its setup", args: [{ name: "plugin", required: true }], run: pluginDeleteCmd },
       ],
     },
     {
@@ -473,6 +643,53 @@ export const ROOT: CommandSpec = {
             { name: "list", aliases: ["ls"], summary: "List access tokens", run: () => connectTokenListCmd() },
             { name: "revoke", summary: "Revoke an access token", args: [{ name: "token", required: true, description: "Its id or name" }], run: connectTokenRevokeCmd },
           ],
+        },
+        {
+          name: "trust",
+          summary: "Workload identity: accept OIDC ID tokens (GitHub Actions, GitLab CI, Kubernetes…) instead of an access token",
+          commands: [
+            {
+              name: "add",
+              summary: "Trust ID tokens from an issuer, for the workloads you name",
+              flags: [
+                { name: "name", type: "string", value: "name", description: "What will use it" },
+                { name: "issuer", type: "string", value: "url", description: "The token's iss (https)" },
+                { name: "audience", type: "string", repeatable: true, value: "aud", description: "The token's aud: a value of your own, e.g. this server's URL (repeatable)" },
+                { name: "subject", type: "string", repeatable: true, value: "pattern", description: "The token's sub; * after an owner or namespace (repeatable: any of them)" },
+                { name: "claim", type: "string", repeatable: true, value: "name=pattern", description: "Another claim it must have (repeatable; all claims named must match)" },
+                { name: "vault", type: "string", repeatable: true, value: "vault", description: "A vault it may use (repeatable)" },
+                { name: "all-vaults", type: "boolean", description: "Every vault of the account" },
+                { name: "write", type: "boolean", description: "Allow creating, changing and deleting items (default: read-only)" },
+                { name: "max-token-age", type: "string", value: "duration", description: "Refuse tokens issued longer ago than this (default 1h)" },
+                { name: "expires-in", type: "string", value: "duration", description: "Stop trusting after this long, e.g. 90d" },
+                { name: "jwks-url", type: "string", value: "url", description: "Where the issuer's keys are (default: OpenID discovery)" },
+                { name: "jwks-file", type: "string", value: "file", description: "The issuer's keys from a file, for issuers Connect can't reach" },
+              ],
+              examples: ["opw connect trust add --name deploy --issuer https://token.actions.githubusercontent.com --audience https://connect.example.com --subject 'repo:acme/app:ref:refs/heads/main' --vault Production"],
+              run: connectTrustAddCmd,
+            },
+            { name: "list", aliases: ["ls"], summary: "List trust rules", run: () => connectTrustListCmd() },
+            { name: "remove", aliases: ["rm"], summary: "Stop trusting a rule's tokens", args: [{ name: "rule", required: true, description: "Its id or name" }], run: connectTrustRemoveCmd },
+          ],
+        },
+      ],
+    },
+    {
+      name: "service-account",
+      summary: "Manage the service account token in use",
+      commands: [
+        {
+          name: "rotate",
+          summary: "Replace the token in OPENPASSWORD_SERVICE_ACCOUNT_TOKEN with a new one (printed once)",
+          description:
+            "Gives the service account a new Secret Key and password, proven with the current token, and prints the new token once. The old token and its sessions stop working immediately, so update wherever it's stored. The account keeps its keys and vault access; its expiry date, if it has one, doesn't move. If a token leaked, ask an administrator to rotate it in the admin console instead, which also replaces the keys. See docs/service-accounts.md.",
+          flags: [
+            { name: "out-file", short: "o", type: "string", value: "file", description: "Write the new token to this file (mode 0600) instead of stdout" },
+            { name: "yes", short: "y", type: "boolean", description: "Don't ask before replacing the token" },
+            FORCE,
+          ],
+          examples: ["opw service-account rotate", "opw service-account rotate --yes -o /run/secrets/opw-token --force"],
+          run: serviceAccountRotateCmd,
         },
       ],
     },

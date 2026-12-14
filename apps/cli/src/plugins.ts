@@ -4,6 +4,9 @@
  * `opw plugin run -- <tool> …` then starts the tool with those variables set for that one process.
  *
  * `labels` are field labels tried in order (case-insensitive) when mapping automatically.
+ *
+ * Variable names come from the vendor's documentation or source code. Check there before adding or renaming one:
+ * a wrong name fails silently (the tool just asks to sign in).
  */
 import type { CategoryId } from "@openpassword/core";
 
@@ -13,6 +16,8 @@ export interface PluginVar {
   secret: boolean;
   optional?: boolean;
   description: string;
+  /** the variable gets the path of a private temporary file with this name, holding the field's value or attachment */
+  file?: string;
 }
 
 export interface PluginDef {
@@ -25,12 +30,18 @@ export interface PluginDef {
   vars: PluginVar[];
   /** shown by plugin list/inspect */
   note?: string;
+  /** the definition file of a user's own plugin (custom-plugins.ts) */
+  custom?: string;
 }
 
 const TOKEN = ["token", "credential", "personal access token", "access token", "api token", "api key", "password"];
 const KEY = ["api key", "secret key", "key", "credential", "token", "password"];
 const tok = (env: string, description: string, labels = TOKEN): PluginVar => ({ env, labels, secret: true, description });
 const opt = (env: string, labels: string[], description: string, secret = false): PluginVar => ({ env, labels, secret, optional: true, description });
+const req = (env: string, labels: string[], description: string): PluginVar => ({ env, labels, secret: false, description });
+const host = (env: string, description = "Server address", optional = true): PluginVar => ({ env, labels: ["url", "server", "host", "hostname", "address"], secret: false, optional, description });
+const USER = ["username", "user"];
+const api = (id: string, name: string, executables: string[], vars: PluginVar[], note?: string): PluginDef => ({ id, name, executables, category: "API_CREDENTIAL", vars, ...(note ? { note } : {}) });
 
 export const PLUGINS: PluginDef[] = [
   { id: "gh", name: "GitHub CLI", executables: ["gh"], category: "API_CREDENTIAL", vars: [tok("GH_TOKEN", "Personal access token"), opt("GH_HOST", ["host", "hostname", "server"], "GitHub Enterprise host")] },
@@ -53,7 +64,7 @@ export const PLUGINS: PluginDef[] = [
     executables: ["gcloud", "gsutil", "bq"],
     category: "API_CREDENTIAL",
     vars: [tok("CLOUDSDK_AUTH_ACCESS_TOKEN", "OAuth access token", ["access token", "token", "credential"]), opt("CLOUDSDK_CORE_PROJECT", ["project", "project id"], "Default project")],
-    note: "Uses an access token. Service account key files aren't supported: they would have to be written to disk.",
+    note: "Uses an access token, which Google documents for gcloud (not gsutil or bq). Service account key files aren't supported: they would have to be written to disk.",
   },
   { id: "stripe", name: "Stripe CLI", executables: ["stripe"], category: "API_CREDENTIAL", vars: [tok("STRIPE_API_KEY", "Secret API key", KEY)] },
   { id: "openai", name: "OpenAI", executables: ["openai"], category: "API_CREDENTIAL", vars: [tok("OPENAI_API_KEY", "API key", KEY), opt("OPENAI_ORG_ID", ["organization id", "org id", "organization"], "Organization ID")] },
@@ -86,7 +97,13 @@ export const PLUGINS: PluginDef[] = [
   { id: "ngrok", name: "ngrok", executables: ["ngrok"], category: "API_CREDENTIAL", vars: [tok("NGROK_AUTHTOKEN", "Authtoken")] },
   { id: "pulumi", name: "Pulumi", executables: ["pulumi"], category: "API_CREDENTIAL", vars: [tok("PULUMI_ACCESS_TOKEN", "Access token")] },
   { id: "terraform", name: "Terraform (HCP Terraform)", executables: ["terraform", "tofu"], category: "API_CREDENTIAL", vars: [tok("TF_TOKEN_app_terraform_io", "API token for app.terraform.io")] },
-  { id: "circleci", name: "CircleCI CLI", executables: ["circleci"], category: "API_CREDENTIAL", vars: [tok("CIRCLECI_CLI_TOKEN", "Personal API token")] },
+  {
+    id: "circleci",
+    name: "CircleCI CLI",
+    executables: ["circleci"],
+    category: "API_CREDENTIAL",
+    vars: [tok("CIRCLE_TOKEN", "Personal API token"), { ...tok("CIRCLECI_CLI_TOKEN", "Personal API token (CircleCI CLI 0.1.x)"), optional: true }],
+  },
   { id: "linode", name: "Linode CLI", executables: ["linode-cli", "lin"], category: "API_CREDENTIAL", vars: [tok("LINODE_CLI_TOKEN", "Personal access token")] },
   { id: "cargo", name: "Cargo (crates.io token)", executables: ["cargo"], category: "API_CREDENTIAL", vars: [tok("CARGO_REGISTRY_TOKEN", "crates.io API token")] },
   {
@@ -116,12 +133,88 @@ export const PLUGINS: PluginDef[] = [
       tok("PGPASSWORD", "Password", ["password"]),
     ],
   },
+  api("azure-devops", "Azure DevOps CLI (az devops)", ["az"], [tok("AZURE_DEVOPS_EXT_PAT", "Personal access token")], "Only the azure-devops extension reads it; other az commands use az login."),
+  api("vault", "HashiCorp Vault", ["vault"], [tok("VAULT_TOKEN", "Token"), host("VAULT_ADDR"), opt("VAULT_NAMESPACE", ["namespace"], "Namespace")]),
+  api("consul", "HashiCorp Consul", ["consul"], [tok("CONSUL_HTTP_TOKEN", "ACL token"), host("CONSUL_HTTP_ADDR")]),
+  api("nomad", "HashiCorp Nomad", ["nomad"], [tok("NOMAD_TOKEN", "ACL token"), host("NOMAD_ADDR")]),
+  api("argocd", "Argo CD", ["argocd"], [tok("ARGOCD_AUTH_TOKEN", "Auth token"), host("ARGOCD_SERVER", "Server")]),
+  api("buildkite-agent", "Buildkite agent", ["buildkite-agent"], [tok("BUILDKITE_AGENT_TOKEN", "Agent token")]),
+  api("datadog-ci", "Datadog CI", ["datadog-ci"], [tok("DATADOG_API_KEY", "API key", KEY), opt("DATADOG_SITE", ["site"], "Datadog site")]),
+  api("doppler", "Doppler CLI", ["doppler"], [tok("DOPPLER_TOKEN", "Service token")]),
+  api("infisical", "Infisical CLI", ["infisical"], [tok("INFISICAL_TOKEN", "Access token")]),
+  api("supabase", "Supabase CLI", ["supabase"], [tok("SUPABASE_ACCESS_TOKEN", "Access token"), opt("SUPABASE_DB_PASSWORD", ["database password", "db password"], "Database password", true)]),
+  api("railway", "Railway CLI", ["railway"], [tok("RAILWAY_TOKEN", "Project token")]),
+  api("render", "Render CLI", ["render"], [tok("RENDER_API_KEY", "API key", KEY)]),
+  api("turso", "Turso CLI", ["turso"], [tok("TURSO_API_TOKEN", "API token")]),
+  api("firebase", "Firebase CLI", ["firebase"], [tok("FIREBASE_TOKEN", "CI token")]),
+  api("eas", "Expo (EAS CLI)", ["eas", "expo"], [tok("EXPO_TOKEN", "Access token")]),
+  api("deployctl", "Deno Deploy", ["deployctl"], [tok("DENO_DEPLOY_TOKEN", "Access token")]),
+  api("fastly", "Fastly CLI", ["fastly"], [tok("FASTLY_API_TOKEN", "API token")]),
+  api("scw", "Scaleway CLI", ["scw"], [
+    req("SCW_ACCESS_KEY", ["access key", "access key id", "username"], "Access key"),
+    tok("SCW_SECRET_KEY", "Secret key", ["secret key", "credential", "password"]),
+    opt("SCW_DEFAULT_PROJECT_ID", ["project id"], "Default project"),
+  ]),
+  api("vultr", "Vultr CLI", ["vultr-cli"], [tok("VULTR_API_KEY", "API key", KEY)]),
+  api("b2", "Backblaze B2 CLI", ["b2"], [
+    req("B2_APPLICATION_KEY_ID", ["application key id", "key id", "username"], "Application key ID"),
+    tok("B2_APPLICATION_KEY", "Application key", ["application key", "secret key", "credential", "password"]),
+  ]),
+  api("openstack", "OpenStack CLI", ["openstack"], [
+    host("OS_AUTH_URL", "Identity (Keystone) URL", false),
+    req("OS_USERNAME", USER, "User"),
+    tok("OS_PASSWORD", "Password", ["password"]),
+    opt("OS_PROJECT_NAME", ["project", "project name"], "Project"),
+  ]),
+  api("govc", "VMware govc", ["govc"], [host("GOVC_URL", "vCenter or ESXi URL", false), req("GOVC_USERNAME", USER, "User"), tok("GOVC_PASSWORD", "Password", ["password"])]),
+  api("atlas", "MongoDB Atlas CLI", ["atlas"], [
+    req("MONGODB_ATLAS_PUBLIC_API_KEY", ["public key", "public api key", "username"], "Public API key"),
+    tok("MONGODB_ATLAS_PRIVATE_API_KEY", "Private API key", ["private key", "private api key", "credential", "password"]),
+  ]),
+  api("sonar-scanner", "SonarQube / SonarCloud scanner", ["sonar-scanner"], [tok("SONAR_TOKEN", "Token"), host("SONAR_HOST_URL")]),
+  api("semgrep", "Semgrep", ["semgrep"], [tok("SEMGREP_APP_TOKEN", "API token")]),
+  api("codecov", "Codecov uploader", ["codecov", "codecovcli"], [tok("CODECOV_TOKEN", "Upload token")]),
+  api("cachix", "Cachix", ["cachix"], [tok("CACHIX_AUTH_TOKEN", "Auth token")]),
+  api("cloudsmith", "Cloudsmith CLI", ["cloudsmith"], [tok("CLOUDSMITH_API_KEY", "API key", KEY)]),
+  api("twine", "PyPI (twine)", ["twine"], [opt("TWINE_USERNAME", USER, "User (__token__ for API tokens)"), tok("TWINE_PASSWORD", "Password or API token"), opt("TWINE_REPOSITORY_URL", ["repository url", "url"], "Repository URL")]),
+  api("poetry", "Poetry (PyPI token)", ["poetry"], [tok("POETRY_PYPI_TOKEN_PYPI", "PyPI API token")]),
+  api("uv", "uv (publish token)", ["uv"], [tok("UV_PUBLISH_TOKEN", "Publish token")]),
+  api("gem", "RubyGems", ["gem"], [tok("GEM_HOST_API_KEY", "API key", KEY)]),
+  api("replicate", "Replicate", ["replicate"], [tok("REPLICATE_API_TOKEN", "API token")]),
+  api("gemini", "Gemini CLI", ["gemini"], [tok("GEMINI_API_KEY", "API key", KEY)]),
+  api("restic", "restic", ["restic"], [tok("RESTIC_PASSWORD", "Repository password", ["password"]), opt("RESTIC_REPOSITORY", ["repository", "repo", "url"], "Repository")]),
+  api("borg", "BorgBackup", ["borg"], [tok("BORG_PASSPHRASE", "Repository passphrase", ["passphrase", "password"]), opt("BORG_REPO", ["repository", "repo", "url"], "Repository")]),
+  api("rclone", "rclone (encrypted config)", ["rclone"], [tok("RCLONE_CONFIG_PASS", "Config file password", ["password"])]),
+  api("redis", "Redis (redis-cli)", ["redis-cli"], [tok("REDISCLI_AUTH", "Password", ["password", "credential"])]),
+  api("influx", "InfluxDB CLI", ["influx"], [tok("INFLUX_TOKEN", "API token"), host("INFLUX_HOST"), opt("INFLUX_ORG", ["organization", "org"], "Organization")]),
+  {
+    id: "mysql",
+    name: "MySQL (mysql, mysqldump…)",
+    executables: ["mysql", "mysqldump", "mysqladmin"],
+    category: "DATABASE",
+    vars: [tok("MYSQL_PWD", "Password", ["password"]), host("MYSQL_HOST", "Server"), opt("MYSQL_TCP_PORT", ["port"], "Port")],
+    note: "MySQL has no variable for the user name: pass it with -u. Only mysql reads MYSQL_HOST: give mysqldump and mysqladmin -h.",
+  },
+  {
+    id: "sqlcmd",
+    name: "SQL Server (sqlcmd)",
+    executables: ["sqlcmd"],
+    category: "DATABASE",
+    vars: [tok("SQLCMDPASSWORD", "Password", ["password"]), host("SQLCMDSERVER", "Server"), opt("SQLCMDUSER", USER, "User"), opt("SQLCMDDBNAME", ["database", "database name"], "Database")],
+  },
+  {
+    id: "snowsql",
+    name: "Snowflake (SnowSQL)",
+    executables: ["snowsql"],
+    category: "DATABASE",
+    vars: [tok("SNOWSQL_PWD", "Password", ["password"]), opt("SNOWSQL_ACCOUNT", ["account", "account identifier"], "Account"), opt("SNOWSQL_USER", USER, "User")],
+  },
 ];
 
-export const pluginById = (id: string) => PLUGINS.find((p) => p.id === id.toLowerCase());
+export const pluginById = (id: string, list: PluginDef[] = PLUGINS) => list.find((p) => p.id === id.toLowerCase());
 
 /** The plugin for a command (by its file name: /usr/local/bin/gh → gh, aws.exe → aws). */
-export function pluginForCommand(cmd: string): PluginDef | undefined {
+export function pluginForCommand(cmd: string, list: PluginDef[] = PLUGINS): PluginDef | undefined {
   const base = cmd.split(/[\\/]/).pop()!.replace(/\.(exe|cmd|bat)$/i, "").toLowerCase();
-  return PLUGINS.find((p) => p.executables.includes(base)) ?? pluginById(base);
+  return list.find((p) => p.executables.includes(base)) ?? pluginById(base, list);
 }

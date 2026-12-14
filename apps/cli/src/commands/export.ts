@@ -7,7 +7,7 @@ import { findVault } from "../lookup.ts";
 import { info, isJson, outJson, outRaw, plural, warn } from "../output.ts";
 import { ask, confirm, interactive } from "../prompt.ts";
 import type { Ctx } from "../session.ts";
-import { flagBool, flagStr, openCtx } from "./common.ts";
+import { currentPolicies, flagBool, flagStr, openCtx } from "./common.ts";
 
 export const EXPORT_FORMATS = ["openpassword", "cxf", "csv", "json"];
 const MIN_PASSPHRASE = 10;
@@ -48,7 +48,8 @@ export async function exportCmd(inv: Invocation) {
   const format = flagStr(inv, "format") ?? "openpassword";
   const outFile = flagStr(inv, "out-file");
   const ctx = await openCtx(inv);
-  if (ctx.policies && !ctx.policies.allowExport) throw new CliError("Your administrator has turned off exporting data for this account.", { exit: EXIT.CONFLICT, code: "forbidden" });
+  const policies = await currentPolicies(ctx);
+  if (policies && !policies.allowExport) throw new CliError("Your administrator has turned off exporting data for this account.", { exit: EXIT.CONFLICT, code: "forbidden" });
   const vq = flagStr(inv, "vault");
   const vault = vq ? findVault(ctx, vq) : null;
   if (vault && !vaultCan(vault, "export_items")) throw new CliError(`You can't export from "${vault.name}" (needs "Export items").`, { exit: EXIT.CONFLICT, code: "forbidden" });
@@ -95,6 +96,7 @@ export async function exportCmd(inv: Invocation) {
   if (outFile) {
     if (!writeOutputFile(outFile, data, { force: !!flagBool(inv, "force"), mode })) throw usageError(`"${outFile}" already exists.`, "Add --force to overwrite it.");
   } else await outRaw(data);
+  for (const item of items) ctx.used(item, "export");
   for (const n of notes) warn(`${n.title}: ${n.message}`);
   const name = outFile ?? "stdout";
   if (isJson()) {

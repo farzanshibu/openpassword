@@ -28,7 +28,7 @@ export async function trustedKey(ctx: Ctx, inv: Invocation, subject: string, nam
     if (inv.flags["accept-changed-key"]) return true;
     const what = `The public key of ${change.name} changed (now ${change.fingerprint}, before ${change.previous.fingerprint}).`;
     if (!interactive()) {
-      throw new CliError(`${what} Nothing was shared.`, { exit: EXIT.CANCELED, code: "key_changed", hint: "Compare the new fingerprint with them, then run again with --accept-changed-key." });
+      throw new CliError(`${what} Nothing was shared.`, { exit: EXIT.CANCELED, code: "key_changed", hint: "This happens when their account was reset, or a service account token was rotated from the admin console. Compare the new fingerprint with them, then run again with --accept-changed-key." });
     }
     process.stderr.write(`${what}\nKeys change after an account recovery or reset, but a dishonest server could also do this.\n`);
     return confirm("Did you compare the new fingerprint with them, and does it match?");

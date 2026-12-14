@@ -98,3 +98,11 @@ export function lookupItem(ctx: Data, inv: Invocation, q: string, o: { includeTr
   const vq = flagStr(inv, "vault");
   return findItem(ctx, q, { vault: vq ? findVault(ctx, vq) : null, includeArchived: true, includeTrashed: o.includeTrashed });
 }
+
+/**
+ * The account's policies as they are now: the copy in the context dates from sign-in, and an administrator may
+ * have turned exporting or sharing off since. Offline, the saved copy is all there is.
+ */
+export async function currentPolicies(ctx: Ctx) {
+  return ctx.offline ? ctx.policies : (await ctx.call((api) => api.me())).policies;
+}

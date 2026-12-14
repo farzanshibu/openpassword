@@ -18,6 +18,12 @@ test("plugin registry: unique ids and commands, valid variable names, known cate
   for (const id of ["gh", "glab", "aws", "gcloud", "stripe", "openai", "anthropic", "heroku", "doctl", "hcloud", "vercel", "npm", "yarn"]) assert.ok(pluginById(id), id);
 });
 
+test("circleci sets the current CLI's variable and the 0.1.x one", () => {
+  const cred = newItem("API_CREDENTIAL", "v");
+  cred.sections[0].fields.find((f) => f.label === "credential")!.value = "CCIPAT_1";
+  assert.deepEqual(mapVars(pluginById("circleci")!, cred, {}).map((m) => m.env), ["CIRCLE_TOKEN", "CIRCLECI_CLI_TOKEN"]);
+});
+
 test("the plugin for a command", () => {
   assert.equal(pluginForCommand("gh")?.id, "gh");
   assert.equal(pluginForCommand("/usr/local/bin/aws")?.id, "aws");

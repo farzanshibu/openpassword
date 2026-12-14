@@ -40,7 +40,9 @@ export async function generateCmd(inv: Invocation) {
 
 export async function totpCmd(inv: Invocation) {
   const ctx = await openCtx(inv);
-  await printOtp(lookupItem(ctx, inv, inv.args[0]));
+  const item = lookupItem(ctx, inv, inv.args[0]);
+  await printOtp(item);
+  ctx.used(item, "reveal", "otp");
 }
 
 const KINDS: WatchtowerKind[] = ["compromised", "vulnerable", "reused", "weak", "unsecured", "twoFactor", "expiring"];

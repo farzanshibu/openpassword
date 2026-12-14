@@ -55,6 +55,7 @@ export async function documentGetCmd(inv: Invocation) {
   const item = lookupItem(ctx, inv, inv.args[0]);
   const field = pickFile(item, flagStr(inv, "file-name"));
   const bytes = await downloadAttachment(ctx, item, field);
+  ctx.used(item, "reveal", "other");
   const file = flagStr(inv, "out-file");
   if (file) {
     let mode: number;

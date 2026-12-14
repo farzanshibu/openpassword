@@ -41,7 +41,8 @@ import { parseRecipe } from "../recipe.ts";
 import { fieldJson, isConcealed, itemJson, itemSummaryJson, itemText, passkeysOf } from "../render.ts";
 import { formatAddress } from "../refs.ts";
 import type { Ctx } from "../session.ts";
-import { flagBool, flagList, flagStr, lookupItem, openCtx, uploadAttachment } from "./common.ts";
+import { usageFieldOf } from "@openpassword/sdk/usage";
+import { currentPolicies, flagBool, flagList, flagStr, lookupItem, openCtx, uploadAttachment } from "./common.ts";
 
 // ───────────────────────────── list ─────────────────────────────
 
@@ -134,13 +135,20 @@ export async function itemGetCmd(inv: Invocation) {
   if (reveal && !vaultCan(ctx.vaults.find((v) => v.id === item.vaultId), "view_and_copy_passwords")) {
     throw new CliError(`Your permissions in this vault don't include viewing and copying passwords (needs "View and copy passwords").`, { exit: EXIT.CONFLICT, code: "forbidden" });
   }
-  if (inv.flags.otp) return printOtp(item);
+  if (inv.flags.otp) {
+    await printOtp(item);
+    return ctx.used(item, "reveal", "otp");
+  }
   const sels = flagList(inv, "fields");
   if (sels.length) {
     const picked = selectFields(item, parseFieldSelectors(sels));
     const hidden = picked.filter((p) => isConcealed(p.field) && p.field.value && !reveal);
     if (hidden.length && !isJson()) {
       throw usageError(`"${hidden[0].field.label}" is concealed. Add --reveal to print it.`, `Or read it with: opw read "${(await fieldJson(ctx, item, hidden[0].section, hidden[0].field, { reveal: false })).reference}"`);
+    }
+    for (const p of picked) {
+      if (reveal && isConcealed(p.field) && p.field.value) ctx.used(item, "reveal", usageFieldOf(p.field));
+      else ctx.used(item, "open");
     }
     if (isJson()) {
       const list = await Promise.all(picked.map((p) => fieldJson(ctx, item, p.section, p.field, { reveal })));
@@ -149,6 +157,7 @@ export async function itemGetCmd(inv: Invocation) {
     const values = picked.map((p) => (p.field.type === "address" ? formatAddress(p.field) : p.field.type === "file" ? (p.field.file?.name ?? "") : p.field.type === "passkey" ? (p.field.passkey?.rpId ?? "") : p.field.value));
     return out(values.length === 1 ? values[0] : values.map(csvCell).join(","));
   }
+  ctx.used(item, reveal ? "reveal" : "open");
   if (isJson()) return outJson(await itemJson(ctx, item, { reveal }));
   out(await itemText(ctx, item, { reveal }));
 }
@@ -456,8 +465,9 @@ export async function itemShareCmd(inv: Invocation) {
     if (isJson()) return outJson({ revoked: ids });
     return info(`Revoked ${ids.length} share link${ids.length === 1 ? "" : "s"} for "${item.title}".`);
   }
-  if (ctx.policies && !ctx.policies.allowItemSharing) throw new CliError("Your administrator has turned off item sharing for this account.", { exit: EXIT.CONFLICT, code: "sharing_off" });
-  const maxMs = (ctx.policies?.maxShareDays ?? 30) * 864e5;
+  const policies = await currentPolicies(ctx);
+  if (policies && !policies.allowItemSharing) throw new CliError("Your administrator has turned off item sharing for this account.", { exit: EXIT.CONFLICT, code: "sharing_off" });
+  const maxMs = (policies?.maxShareDays ?? 30) * 864e5;
   const expiresInMs = parseDuration(flagStr(inv, "expires-in") ?? "7d", "h");
   if (expiresInMs > maxMs) throw usageError(`Links can last at most ${formatDuration(maxMs)} in this account.`);
   const emails = flagList(inv, "emails").map((e) => e.toLowerCase());
@@ -478,6 +488,7 @@ export async function itemShareCmd(inv: Invocation) {
   await ctx.call(async (api) => api.createShare({ id, vaultId: item.vaultId, itemId: item.id, enc: await encryptJSON(share.key, snapshot, `share:${id}`), expiresAt, oneTime, emails, tokenHash: share.tokenHash }));
   const meta: ShareMeta = { id, createdAt: Date.now(), expiresAt, oneTime, key: share.secret, emails, v: 2 };
   await ctx.updateItem(item.id, (cur) => ({ ...cur, shares: [meta, ...(cur.shares ?? []).filter((s) => s.expiresAt > Date.now())] }));
+  ctx.used(item, "share");
   const url = shareUrl(ctx.server, meta);
   if (isJson()) return outJson({ id, url, expiresAt: isoTime(expiresAt), oneTime, emails });
   out(url);

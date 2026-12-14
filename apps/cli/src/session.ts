@@ -22,7 +22,10 @@ import {
   unlockKeysetWithSymKey,
   type AccountInfo,
   type ApiClient,
+  type Field,
   type Item,
+  type ItemUsageAction,
+  type ItemUsageField,
   type ItemRecord,
   type Keyset,
   type OfflineRecords,
@@ -39,10 +42,13 @@ import {
 } from "@openpassword/core";
 import { createHash, hkdfSync } from "node:crypto";
 import { parseServiceToken } from "@openpassword/sdk/auth";
+import { UsageReporter, referenceUsage, usageSender } from "@openpassword/sdk/usage";
+import { DesktopSessionEnded, desktopSessionError, openAnySession } from "./desktop.ts";
 import { CliError, EXIT, authError, offlineError } from "./errors.ts";
 import { configPath, readJson, removeFile, writeJson } from "./files.ts";
 import { keychain, keychainAccount } from "./keychain.ts";
 import { apiFailure, deviceName, newApi, unreachable } from "./net.ts";
+import { VERSION } from "./version.ts";
 import { relTime, warn } from "./output.ts";
 import {
   type AccountEntry,
@@ -50,7 +56,6 @@ import {
   forgetAccount,
   loadConfig,
   lockSession,
-  openSession,
   pickAccount,
   readCopy,
   readSession,
@@ -72,6 +77,10 @@ export interface GlobalOptions {
 }
 
 export const signinHint = (a?: AccountEntry | null) => (a ? `Run: eval $(opw signin --account ${a.shorthand})` : "Run: eval $(opw signin)");
+
+const reporters = new Set<UsageReporter>();
+/** Sends the item usage reports still waiting (main.ts, after the command). Never throws; waits under a second. */
+export const flushUsage = () => Promise.all([...reporters].map((r) => r.flush())).then(() => {});
 
 /** Runs applySync without its console warnings; reports how many vaults/items couldn't be opened. */
 async function quietApply(ring: KeyRing, r: SyncResponse) {
@@ -181,7 +190,7 @@ export class Ctx {
   async sessionEnded(e?: ApiError): Promise<never> {
     if (this.kind === "service") {
       dropServiceCache();
-      throw authError("The service account session was rejected by the server. The service account may have been deleted.");
+      throw authError("The service account session was rejected by the server. The service account may have been deleted, or its token rotated or expired.");
     }
     if (this.acct) {
       removeSession(this.acct.userId);
@@ -311,6 +320,28 @@ export class Ctx {
     }
   }
 
+  private usage: UsageReporter | null = null;
+
+  /**
+   * Item usage for reports and the Events API: ids, the action and the kind of field, never names or values. Sent in the
+   * background; nothing when offline or when the account doesn't report usage.
+   */
+  used(item: Pick<Item, "id" | "vaultId">, action: ItemUsageAction, field?: ItemUsageField) {
+    const api = this.api;
+    if (!api || this.offline || this.policies?.itemUsageReporting === false) return;
+    this.usage ??= new UsageReporter(usageSender(this.server, () => api.token, { userAgent: `opw-cli/${VERSION}` }));
+    reporters.add(this.usage);
+    this.usage.record(item, action, field);
+  }
+
+  /** For resolveRef: reports each secret reference that was read. */
+  usedReference(action: ItemUsageAction) {
+    return (item: Item, field: Field | null, attribute: string, name: string) => {
+      const kind = referenceUsage(field, attribute, name);
+      if (kind) this.used(item, action, kind);
+    };
+  }
+
   /** Records that the session was used now (idle timeout). */
   touch() {
     if (!this.session) return;
@@ -330,6 +361,8 @@ export interface OpenOptions {
   sync?: boolean;
   /** decrypt vaults and items (default true) */
   decrypt?: boolean;
+  /** count this as using the session, which restarts the idle timeout (default true) */
+  touch?: boolean;
 }
 
 export const serviceToken = () => process.env.OPENPASSWORD_SERVICE_ACCOUNT_TOKEN?.trim() || null;
@@ -345,7 +378,7 @@ export async function open(g: GlobalOptions, o: OpenOptions = {}): Promise<Ctx> 
   else if (o.sync !== false && !ctx.synced) await ctx.sync(false);
   if (!ctx.records) throw offlineError("There's no offline copy on this computer yet.", "Run a command while online first, or drop --offline.");
   if (o.decrypt !== false) await ctx.decrypt();
-  ctx.touch();
+  if (o.touch !== false) ctx.touch();
   return ctx;
 }
 
@@ -374,8 +407,13 @@ async function openUser(g: GlobalOptions): Promise<Ctx> {
   }
   let payload;
   try {
-    payload = await openSession(sec.secret, s);
-  } catch {
+    payload = await openAnySession(sec.secret, s);
+  } catch (e) {
+    if (e instanceof DesktopSessionEnded) {
+      // the app locked or signed out: what could be unlocked here goes too
+      if (e.revoked) lockSession(s);
+      throw desktopSessionError(e, signinHint(acct));
+    }
     throw authError(`This session is no longer valid: you signed out, or signed in again in another shell.`, signinHint(acct), "session_invalid");
   }
   const copy = readCopy(acct);
@@ -509,7 +547,7 @@ async function openService(token: string, g: GlobalOptions): Promise<Ctx> {
     r = await login(api, { email: t.email, secretKey: t.secretKey, password: t.password }, deviceName(true));
   } catch (e) {
     if (e instanceof MfaRequiredError) throw authError("This service account asks for two-factor authentication, which service accounts can't use.");
-    if (e instanceof ApiError && e.status === 401) throw authError("The service account token was rejected: the service account may have been deleted.", undefined, "bad_token");
+    if (e instanceof ApiError && e.status === 401) throw authError("The service account token was rejected: the service account may have been deleted, or its token rotated or expired.", undefined, "bad_token");
     throw apiFailure(e, t.url);
   }
   const ctx = new Ctx({ kind: "service", acct: null, server: t.url, api, keys: r.keys, user: r.session.user, accountInfo: r.session.account, policies: null, keyset: r.session.keyset, kdf: r.kdf });

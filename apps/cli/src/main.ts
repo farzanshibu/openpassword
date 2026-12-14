@@ -7,6 +7,7 @@ import { checkArgs, helpText, parseArgs, type CommandSpec } from "./args.ts";
 import { GLOBAL_FLAGS, ROOT } from "./cli.ts";
 import { CliError, EXIT, toCliError } from "./errors.ts";
 import { apiFailure } from "./net.ts";
+import { flushUsage } from "./session.ts";
 import { configureOutput, drainStdout, errorLine, out, type Format } from "./output.ts";
 import { VERSION } from "./version.ts";
 
@@ -71,6 +72,8 @@ export async function main(argv: string[]): Promise<number> {
     return typeof code === "number" ? code : EXIT.OK;
   } catch (e) {
     return reportError(e, debug);
+  } finally {
+    await flushUsage();
   }
 }
 

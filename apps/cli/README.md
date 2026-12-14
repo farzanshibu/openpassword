@@ -63,6 +63,14 @@ opw completion fish | source           # fish  (or save it to ~/.config/fish/com
 
 ## Signing in and sessions
 
+With *Unlock opw with OpenPassword* on in the desktop app (macOS, Linux), `opw signin` can be approved there instead of
+typing the account password; the session ends when the app locks. `--no-desktop` skips it. See the threat model in the
+[desktop README](../desktop/README.md).
+
+Also in this tool, documented elsewhere: [environments](../../docs/environments.md), [MCP server and agent
+hooks](../../docs/ai-agents.md), [Connect trust rules for CI](../../docs/connect.md), [service account
+rotation](../../docs/service-accounts.md).
+
 ```sh
 eval $(opw signin)                     # first time: asks for the server, email, Secret Key, password, 2FA code
 eval $(opw signin --setup-code)        # paste an openpassword://setup?… code instead of typing server, email and Secret Key
@@ -151,6 +159,10 @@ derived from the token, so it's useless without it — for up to 30 idle minutes
 (`OPENPASSWORD_SERVICE_ACCOUNT_CACHE=0` turns that off). `opw signout` with the token set ends the cached session. A token
 wins over a signed-in user unless you pass `--account`. Service accounts have no offline copy.
 
+To replace the token you're using, run `opw service-account rotate` (add `--yes` in scripts). It prints a new token
+once (or writes it to `--out-file`, mode 0600), and the old one stops working immediately, so update wherever it is
+stored. The account keeps its keys, vault access and expiry date. See [docs/service-accounts.md](../../docs/service-accounts.md).
+
 ## Offline use
 
 After each sync the CLI keeps an **offline copy**: exactly the ciphertext the server holds (encrypted keyset,
@@ -170,7 +182,8 @@ server rejects the session.
 ## Shell plugins
 
 Shell plugins give command-line tools their credentials from OpenPassword as environment variables — only for the
-one process, never exported to your shell or written to disk:
+one process, never exported to your shell, and never written to disk (unless a plugin of your own asks for a
+file):
 
 ```sh
 opw plugin init gh --item "GitHub token"       # once: which item (and fields) the tool's variables come from
@@ -186,15 +199,74 @@ gh repo list
 | `opw plugin inspect [<plugin>]` | Which item and fields each variable comes from, whether they're filled in, and which configuration applies here — never values |
 | `opw plugin clear <plugin>` | Removes the global configuration; `--directory[=path]` one directory's; `--all` |
 | `opw plugin run [--plugin <id>] -- <command> …` | Runs the command with its variables set (the plugin comes from the command's name unless `--plugin`) |
+| `opw plugin create [<id>]` | Define your own plugin (below); `opw plugin delete <id>` removes it and its setup |
 
 Plugins: `gh` (GH_TOKEN, GH_HOST), `glab` (GITLAB_TOKEN, GITLAB_HOST), `aws`/cdk/sam/eksctl (AWS_ACCESS_KEY_ID,
 AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN, AWS_DEFAULT_REGION), `gcloud` (CLOUDSDK_AUTH_ACCESS_TOKEN,
 CLOUDSDK_CORE_PROJECT — access tokens only: key files would have to be written to disk), `stripe`, `openai`,
 `anthropic`, `heroku`, `doctl`, `hcloud`, `vercel`, `npm`/npx/pnpm (NPM_TOKEN, NODE_AUTH_TOKEN — npm reads it via
 `.npmrc`: `//registry.npmjs.org/:_authToken=${NPM_TOKEN}`), `yarn` (YARN_NPM_AUTH_TOKEN), `wrangler`, `flyctl`,
-`netlify`, `sentry`, `huggingface`, `snyk`, `ngrok`, `pulumi`, `terraform`, `circleci`, `linode`, `cargo`, `twilio`,
-`databricks`, `psql`/pg_dump/… (PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD from a Database item).
-`opw plugin list` has the full table.
+`netlify`, `sentry`, `huggingface`, `snyk`, `ngrok`, `pulumi`, `terraform`, `circleci` (CIRCLE_TOKEN, and
+CIRCLECI_CLI_TOKEN for the 0.1.x CLI), `linode`, `cargo`, `twilio`,
+`databricks`, `psql`/pg_dump/… (PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD from a Database item), `az`
+(AZURE_DEVOPS_EXT_PAT, the Azure DevOps extension), `vault`, `consul`, `nomad`, `argocd`, `buildkite-agent`,
+`datadog-ci`, `doppler`, `infisical`, `supabase`, `railway`, `render`, `turso`, `firebase`, `eas`/expo,
+`deployctl`, `fastly`, `scw`, `vultr-cli`, `b2`, `openstack`, `govc`, `atlas`, `sonar-scanner`, `semgrep`,
+`codecov`, `cachix`, `cloudsmith`, `twine`, `poetry`, `uv`, `gem`, `replicate`, `gemini`, `restic`, `borg`,
+`rclone`, `redis-cli`, `influx`, `mysql`/mysqldump (MYSQL_PWD, MYSQL_HOST, MYSQL_TCP_PORT — pass the user with
+`-u`; only `mysql` itself reads MYSQL_HOST), `sqlcmd`, `snowsql`. `opw plugin list` has the full table, with every variable.
+
+### Your own plugins
+
+For a tool that isn't in the list, say which variables it reads:
+
+```sh
+opw plugin create acme --name "Acme CLI" --command acmectl \
+  --env ACME_TOKEN=token,credential \
+  --env ACME_URL=url,server --plain ACME_URL --optional ACME_URL
+opw plugin init acme --item "Acme"          # like any other plugin
+opw plugin run -- acmectl deploy
+```
+
+- `--env VAR[=labels]` — a variable and the field labels to look for (repeatable). `--optional VAR` may be left
+  unset; `--plain VAR` isn't a secret.
+- `--file VAR[=file name]` — the variable gets the **path of a temporary file** holding the field's value or an
+  attachment, for tools that only read files: `--env GOOGLE_APPLICATION_CREDENTIALS=key --file
+  GOOGLE_APPLICATION_CREDENTIALS=key.json`. The file is in a private directory (0700, file 0600; under
+  `$XDG_RUNTIME_DIR` when set, else the temporary directory) and removed when the tool exits or `opw` is
+  signalled. If `opw` is killed outright (SIGKILL, power loss) it stays behind. Don't use this with a tool that
+  goes on reading the file after it returns (a daemon).
+- `--command` (default: the id), `--name`, `--category` (for `init --create`), `--from <file.json>`, `--force`.
+
+The definition is saved as `plugins.d/<id>.json` in the config directory, and can be edited there:
+
+```json
+{
+  "version": 1,
+  "id": "acme",
+  "name": "Acme CLI",
+  "executables": ["acmectl"],
+  "vars": [
+    { "env": "ACME_TOKEN", "labels": ["token", "credential"] },
+    { "env": "ACME_CONFIG", "labels": ["config"], "file": "config.yml", "optional": true }
+  ]
+}
+```
+
+It is checked strictly each time it's read:
+
+- It is data only: there's no setting for a command line, script or value, and unknown settings are refused.
+  Command names are bare names (they become shell aliases); built-in plugins' names, shell words and tools like
+  `sudo` or `ls` can't be taken.
+- Variables that make programs find or run code are refused (`PATH`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`,
+  `BASH_ENV`, `PYTHONPATH`, `GIT_CONFIG*`, `*_ASKPASS`, `*_COMMAND`, `*_OPTIONS`, `EDITOR`…), because their
+  values come from items that others with access to a shared vault can edit. That list can't know every tool: a
+  file a tool reads as configuration (a kubeconfig, say) can tell it to run commands, so take such values only
+  from items that people you trust can edit.
+- On macOS and Linux the file, `plugins.d` and the config directory must belong to you and not be writable by
+  your group or others, and the file can't be a symbolic link; `--from` requires the same of the file it reads.
+  Otherwise it is refused (`opw plugin list` says why). Windows has no such check: the profile folder is relied
+  on.
 
 How it works:
 
@@ -230,6 +302,13 @@ Endpoints (health, secrets, vaults, items), access tokens, Docker Compose and th
 group keys in step with its groups. It needs a bridge account an owner creates in the admin console. Setup for Okta,
 Entra ID and Google: **[docs/scim.md](../../docs/scim.md)**.
 
+## AI agents: opw mcp serve and opw agent hook
+
+`opw mcp serve` is a Model Context Protocol server for agents such as Claude Code and Cursor: names and `opw://`
+references, never values (`--vault`, `--environment`, `--read-only`; `--allow-run` and `--allow-mount` are opt-in).
+`opw agent hook` is the hook that keeps those agents from reading `.env` files or printing secrets. Setup, the
+plugin and what this does not protect against: **[docs/ai-agents.md](../../docs/ai-agents.md)**.
+
 ## Command reference
 
 Every command has `--help`. Global flags: `--account`, `--format human|json`, `--offline`, `--no-color`.
@@ -260,6 +339,46 @@ Every command has `--help`. Global flags: `--account`, `--format human|json`, `-
 | `opw vault group list\|grant\|revoke <vault> [--group <name>] [--permission …]` | Group access |
 
 Vaults and items are named by name (case-insensitive) or id; ambiguous names are an error listing the ids.
+
+### People and groups
+
+The People, Invitations and Groups pages of the admin console. They need an owner or administrator (a member gets
+"Administrator access required", exit 6; service accounts are refused), and the server applies the same rules as
+in the web app: only owners change, invite or remove owners, an account keeps at least one, guests stay guests.
+People are named by email address, id or name; groups by name or id.
+
+| Command | |
+| --- | --- |
+| `opw user list [--state active\|invited\|suspended\|recovery] [--role …]` | |
+| `opw user get <user>` | Role, state, groups, vault access, public key fingerprint |
+| `opw user invite <email> [--role member\|admin\|guest\|owner]` | Prints the one-time sign-up link on stdout |
+| `opw user invitation list [--accepted\|--all]`, `opw user invitation revoke <email\|id>` | |
+| `opw user confirm <user>…` or `--all` | Shares the Everyone vaults you manage and the Team Members key; new owners and administrators also get the recovery and group keys |
+| `opw user suspend <user>`, `opw user reactivate <user>` | |
+| `opw user remove <user> [--yes]` | Deletes their Personal vault for good; asks first (scripts need `--yes`) |
+| `opw user set-role <user> <role> [--yes]` | Promoting shares the recovery key and every group key you hold; running it again shares what's still missing |
+| `opw group list`, `opw group get <group>` | `get` shows who can't open the group's vaults for lack of its key |
+| `opw group create <name> [--description] [--member <email>]…` | The group's keys are made on this computer |
+| `opw group rename <group> <name>`, `opw group edit <group> [--name] [--description]` | Built-in groups keep their names |
+| `opw group delete <group>` | |
+| `opw group user list <group>` | |
+| `opw group user add <group> --user <email>…` | Wraps the group key to them; naming a member who is missing the key shares it |
+| `opw group user remove <group> --user <email>…` | |
+
+```sh
+opw user invite alice@example.com           # send them the link
+opw user confirm alice@example.com          # after they've created their account
+opw group create Engineering --member alice@example.com
+opw vault group grant Production --group Engineering --permission edit
+```
+
+Keys are wrapped on this computer for the recipient's public key, which comes from the server. As with vault
+grants, the CLI remembers each key it has used: if one changes, nothing is shared (nor is the person promoted)
+until you confirm it at the prompt or pass `--accept-changed-key`. Compare fingerprints (`opw user get`) over a
+channel the server doesn't control.
+
+Account recovery, two-factor resets, Travel Mode, approving single sign-on devices and "Set up vault access" for
+a group that has no keys yet are done in the web app.
 
 ### Items
 
@@ -315,9 +434,10 @@ Attach files to any item with a `file` assignment: `opw item edit Server 'Certs.
 | --- | --- |
 | `opw read <reference> [-o file] [-n] [--file-mode] [--force]` | Prints one secret (file fields print the file) |
 | `opw inject [-i template] [-o file] [--file-mode] [--force]` | Replaces every `{{ opw://… }}` in a template |
-| `opw run [--env-file .env]… [--no-masking] -- <command>` | Runs a command with references in its environment resolved |
+| `opw run [--environment name]… [--vault] [--env-file .env]… [--no-masking] -- <command>` | Runs a command with an environment's variables, and references in its environment resolved |
 
-`run` resolves environment variables (from the current environment and any `--env-file`) whose value is a
+`--environment` loads the variables of an [environment](#environments); later ones win: the current environment, then
+each `--environment`, then each `--env-file`. `run` resolves environment variables (from the current environment and any `--env-file`) whose value is a
 reference (`DB_PASSWORD=opw://Prod/db/password`) or contains `{{ opw://… }}` templates. Only the child process sees
 the secrets. Its stdout/stderr are piped through a masker that replaces secret values with
 `<concealed by OpenPassword>` (best effort: values shorter than 3 characters aren't masked, and a secret that is
@@ -326,6 +446,24 @@ printed in two pieces more than ~150 ms apart can slip through); `--no-masking` 
 
 Output files from `read`, `inject` and `document get` are created with mode 0600 (`--file-mode` to change it) and
 aren't overwritten without `--force`.
+
+### Environments
+
+Named variables for programs, kept encrypted in a vault: **[docs/environments.md](../../docs/environments.md)**.
+`opw env` is short for `opw environment`; all take `--vault`.
+
+| Command | |
+| --- | --- |
+| `opw environment list` | |
+| `opw environment get <env> [--reveal]` | Secret values are hidden without `--reveal` |
+| `opw environment create <name> [KEY=value…]` | `--plain`, `--notes` |
+| `opw environment set <env> KEY=value… ` | A bare `KEY` reads the value from stdin or a hidden prompt; `--plain` / `--secret` |
+| `opw environment unset <env> KEY…` | |
+| `opw environment rename <env> <new name>`, `delete <env>` | `delete`: to Recently Deleted; `--permanent`, `--archive` |
+| `opw environment import <env> <file\|->` | From a `.env` file; creates the environment if needed; `--replace`, `--plain` |
+| `opw environment export <env>` | `--format dotenv\|json`, `-o file` (0600), `--force` |
+| `opw environment mount <env> <path>` | A `.env` served through a named pipe, never written to disk (macOS, Linux) |
+| `opw environment push <env> --to aws-secrets-manager --secret-id <id>` | Through your `aws` CLI; `--region`, `--profile`, `--create` |
 
 ### Utilities
 
@@ -481,6 +619,7 @@ All in the config directory (created 0700; files 0600, written atomically):
 | `sessions/<user>.json` | The session: AES-GCM ciphertext under the session secret, plus the server token encrypted with the account key; timestamps |
 | `offline/<user>.json` | Offline copy: ciphertext only, as on the server |
 | `sa-cache/<hash>.json` | Service account session cache, encrypted with a key derived from the token |
+| `plugins.d/<id>.json` | Your own shell plugin definitions (no secrets) |
 
 Decrypted values only touch disk when you ask for it (`-o` files, `document get`).
 
@@ -511,6 +650,13 @@ two-factor, setup codes and recovery codes, every command group, every category 
 "sign in with", shell plugins (with fake `gh`/`aws`/`psql`/`stripe` executables), `opw connect`, offline reads, idle
 expiry, several accounts, service accounts and signing out. `--keychain` adds a step that uses the real
 OS keychain and removes what it adds.
+
+`apps/cli/test/admin.e2e.ts` (same `--server`, `--data`, `--cli`) covers `opw user`, `opw group` and your own
+plugins. It checks what the CLI wrote by opening vaults as members do, and by running the web admin console's own
+key code on the CLI's groups (and the CLI on the web's).
+
+`apps/cli/test/environments.e2e.ts` (same `--server`, `--data`, `--cli`) covers environments: the commands, `run`,
+mounting, pushing (with a fake `aws`), `opw connect` and the SDK's environments, share links and vault management.
 
 ## The JavaScript SDK
 

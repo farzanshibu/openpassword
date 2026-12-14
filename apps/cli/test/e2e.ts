@@ -270,9 +270,9 @@ await step("every field type (assignments) incl. file attachment and reference",
   assert.equal((await runCli(cli, ["item", "create", "--category", "login", "pk[passkey]=x"])).code, 2, "passkeys can't be set");
 });
 
-await step("item template list/get for all 22 categories → item create --template (file and stdin)", async () => {
+await step("item template list/get for all 23 categories → item create --template (file and stdin)", async () => {
   const cats = await json<{ slug: string; name: string }[]>(cli, ["item", "template", "list"]);
-  assert.equal(cats.length, 22);
+  assert.equal(cats.length, 23);
   for (const c of cats) {
     const t = JSON.parse((await ok(cli, ["item", "template", "get", c.slug])).stdout) as { title: string; vault: string; fields: { type: string; value: string; label: string }[] };
     t.title = `T ${c.name}`;
@@ -368,7 +368,7 @@ await step("item list filters: --vault --categories --tags --favorite --search",
   assert.deepEqual(await titles("--tags", "Dev"), ["GitHub"]);
   assert.ok((await titles("--categories", "login,password")).includes("Router admin"));
   assert.ok((await titles("--vault", "Eng")).every((t) => t.startsWith("T ")));
-  assert.equal((await titles("--vault", "Eng")).length, 22);
+  assert.equal((await titles("--vault", "Eng")).length, 23);
   assert.deepEqual(await titles("--search", "router admin"), ["Router admin"]);
   assert.match((await ok(cli, ["item", "list", "--vault", "Personal"])).stdout, /ID\s+TITLE\s+VAULT\s+CATEGORY/);
 });
