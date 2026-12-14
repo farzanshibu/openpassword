@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "node --test ../../scripts/lib/s3.test.mjs",
     "test:e2e": "node --experimental-strip-types --no-warnings tests/api.e2e.ts",
     "test:e2e:recovery": "node --experimental-strip-types --no-warnings tests/recovery.e2e.ts",
