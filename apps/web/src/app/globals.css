@@ -1,0 +1,267 @@
+@layer ui-sdk;
+
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Light */
+:root {
+  --bg-app: #ececee;
+  --bg-pane: #ffffff;
+  --bg-elev: #ffffff;
+  --bg-card: #f6f6f7;
+  --bg-input: #f2f2f4;
+  --bg-hover: #e4e4e7;
+  --bg-sel: #d9d9de;
+  --bg-listsel: #dbe7ff;
+  --bg-addmore: #e3ecfd;
+  --bg-menu: #ffffff;
+  --line: #e1e1e5;
+  --line-strong: #c9c9cf;
+  --divider: #d4d4d8;
+  --fg: #1b1b1d;
+  --fg2: #5f5f66;
+  --fg3: #8e8e96;
+  --accent: #0d5be9;
+  --accent-hover: #0a4fcf;
+  --accent-fg: #ffffff;
+  --link: #0d5be9;
+  --label: #6750d8;
+  --danger: #d92d20;
+  --success: #1f9e60;
+  --warn: #c27a00;
+  --pw-digit: #0d5be9;
+  --pw-symbol: #d92d20;
+  --shadow: 0 10px 40px rgb(0 0 0 / 0.16), 0 2px 8px rgb(0 0 0 / 0.08);
+  --scrim: rgb(0 0 0 / 0.35);
+  --bg-secondary: rgb(0 0 0 / 0.06);
+  --bg-skeleton: rgb(0 0 0 / 0.07);
+  --toast-bg: #2f2f31;
+  color-scheme: light;
+}
+
+/* Dark (sampled from the reference screenshots) */
+:root[data-theme="dark"] {
+  --bg-app: #101010;
+  --bg-pane: #1d1d1d;
+  --bg-elev: #2a2a2a;
+  --bg-card: #262626;
+  --bg-input: #191919;
+  --bg-hover: #262626;
+  --bg-sel: #383838;
+  --bg-listsel: #24395f;
+  --bg-addmore: #24395f;
+  --bg-menu: #262626;
+  --line: #333333;
+  --line-strong: #4a4a4a;
+  --divider: #000000;
+  --fg: #f2f2f2;
+  --fg2: #a3a3a3;
+  --fg3: #6f6f6f;
+  --accent: #0d5be9;
+  --accent-hover: #2a6ff2;
+  --accent-fg: #ffffff;
+  --link: #6aa1ff;
+  --label: #ab9bff;
+  --danger: #ff5a4f;
+  --success: #3ccf7f;
+  --warn: #f5b83d;
+  --pw-digit: #6aa1ff;
+  --pw-symbol: #ff6b61;
+  --shadow: 0 16px 48px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.4);
+  --scrim: rgb(0 0 0 / 0.55);
+  --bg-secondary: rgb(255 255 255 / 0.08);
+  --bg-skeleton: rgb(255 255 255 / 0.07);
+  --toast-bg: #3a3a3c;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-app: var(--bg-app);
+  --color-pane: var(--bg-pane);
+  --color-elev: var(--bg-elev);
+  --color-card: var(--bg-card);
+  --color-input: var(--bg-input);
+  --color-hover: var(--bg-hover);
+  --color-sel: var(--bg-sel);
+  --color-listsel: var(--bg-listsel);
+  --color-addmore: var(--bg-addmore);
+  --color-menu: var(--bg-menu);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-divider: var(--divider);
+  --color-fg: var(--fg);
+  --color-fg2: var(--fg2);
+  --color-fg3: var(--fg3);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-link: var(--link);
+  --color-label: var(--label);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --color-warn: var(--warn);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --shadow-pop: var(--shadow);
+
+  /* shadcn/ui semantic tokens, mapped onto the palette above. `accent` and `input` keep the app's meaning
+     (brand blue, field fill), so the components below are themed with the app tokens directly. */
+  --color-background: var(--bg-pane);
+  --color-foreground: var(--fg);
+  --color-card-foreground: var(--fg);
+  --color-popover: var(--bg-menu);
+  --color-popover-foreground: var(--fg);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-fg);
+  --color-secondary: var(--bg-secondary);
+  --color-secondary-foreground: var(--fg);
+  --color-muted: var(--bg-hover);
+  --color-muted-foreground: var(--fg2);
+  --color-accent-foreground: var(--accent-fg);
+  --color-destructive: var(--danger);
+  --color-border: var(--line);
+  --color-ring: var(--accent);
+  --color-skeleton: var(--bg-skeleton);
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--bg-app);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+@layer base {
+  * {
+    border-color: var(--line);
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  button {
+    cursor: default;
+  }
+
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+
+  /* One focus ring everywhere: a 2px accent outline for keyboard focus. In the base layer, so a component's
+     own focus style (utilities) wins; text fields show their own ring or caret instead. */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible,
+  [contenteditable]:focus-visible {
+    outline: none;
+  }
+}
+
+
+.pw-digit {
+  color: var(--pw-digit);
+}
+.pw-symbol {
+  color: var(--pw-symbol);
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes shake {
+  10%, 90% { transform: translateX(-1px); }
+  20%, 80% { transform: translateX(3px); }
+  30%, 50%, 70% { transform: translateX(-6px); }
+  40%, 60% { transform: translateX(6px); }
+}
+.animate-pop {
+  animation: pop-in 140ms ease-out;
+}
+.animate-fade {
+  animation: fade-in 120ms ease-out;
+}
+.animate-toast {
+  animation: toast-in 180ms ease-out;
+}
+.animate-shake {
+  animation: shake 400ms ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pop,
+  .animate-fade,
+  .animate-toast,
+  .animate-shake {
+    animation: none;
+  }
+  /* popups still finish their (now instant) enter/exit so UI SDK sees the animation end */
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  body {
+    overflow: visible;
+    background: white;
+    color: black;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only-detail {
+    position: static !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+}

@@ -1,0 +1,422 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { AlertTriangle, ArrowLeft, Archive, ExternalLink, FolderInput, Link2, MoreHorizontal, RotateCcw, Share2, Star, Trash2, X, ShieldAlert } from "lucide-react";
+import { CATEGORY_MAP, WATCHTOWER_META, expiryStatus, getPassword, isEmptyField, normalizeUrl, primaryUrl, type Item, type WatchtowerKind, tn, categoryName, getLocale, templateText } from "@openpassword/core";
+import { Button, IconButton } from "@/components/ui";
+import { Menu } from "@/components/ui/menu";
+import { Alert, AlertAction } from "@/components/ui/alert";
+import { toast, toastError } from "@/components/ui/toast";
+import { CategoryIcon } from "@/components/icons/category-icon";
+import { VaultIcon } from "@/components/icons/vault-icon";
+import { EmptyVaultArt } from "@/components/icons/empty-vault";
+import { navigate, useRoute } from "@/lib/router";
+import { copyText } from "@/lib/clipboard";
+import { archiveItems, canEdit, restoreItems, revokeShare, saveItem, setFavorite, shareUrl, useVault } from "@/lib/vault";
+import { FieldShell, FieldView, Markdown } from "./field-view";
+import { RelatedItemsCard, withoutRelatedFields } from "./related-items";
+import { can, canAll, canShareLinks, reportUsage } from "@/lib/vault-model";
+import { needs } from "./permissions";
+import { confirmDeleteForever, confirmTrash, itemMenu } from "./item-list";
+import { ItemEditor } from "./item-editor";
+import { ui, useUI } from "./ui-store";
+import { useWatchtower } from "./use-watchtower";
+import { t } from "@openpassword/core";
+import { uiLocale } from "@/lib/locale";
+
+function Card({ title, children }: { title?: string; children: React.ReactNode }) {
+  return (
+    <section className="mt-4">
+      {title && <h3 className="mb-1.5 px-1 text-[12px] font-semibold uppercase tracking-wide text-fg2">{title}</h3>}
+      <div className="divide-y divide-line overflow-hidden rounded-xl bg-card ring-1 ring-line">{children}</div>
+    </section>
+  );
+}
+
+function Banner({ tone, icon, children, actions }: { tone: "warn" | "danger" | "info"; icon: React.ReactNode; children: React.ReactNode; actions?: React.ReactNode }) {
+  return (
+    <Alert role={undefined} variant={tone === "danger" ? "destructive" : tone === "warn" ? "warning" : "info"} className="mb-4">
+      {icon}
+      <div className="min-w-0 flex-1">{children}</div>
+      {actions && <AlertAction>{actions}</AlertAction>}
+    </Alert>
+  );
+}
+
+function fmt(ts: number) {
+  return new Date(ts).toLocaleString(uiLocale(), { weekday: "long", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function WatchtowerBanners({ item }: { item: Item }) {
+  const report = useWatchtower(true);
+  if (!report || item.trashedAt || item.archivedAt) return null;
+  const kinds = (Object.keys(report.alerts) as WatchtowerKind[]).filter((k) => report.alerts[k].some((i) => i.id === item.id));
+  if (!kinds.length) return null;
+  const url = primaryUrl(item);
+  return (
+    <>
+      {kinds.map((k) => {
+        const meta = WATCHTOWER_META[k];
+        const reusedCount = k === "reused" ? report.alerts.reused.filter((i) => i.id !== item.id && getPassword(i) === getPassword(item)).length : 0;
+        let text = t(meta.description);
+        if (k === "reused") text = tn("This password is used in {count} other item. Change it to something unique.", "This password is used in {count} other items. Change it to something unique.", reusedCount);
+        if (k === "compromised") text = t("{site} reported a breach after you last changed this password.", { site: report.breachOf.get(item.id)?.title ?? t("This website") });
+        if (k === "expiring") text = expiryStatus(item) === "expired" ? t("This item has expired.") : t("This item expires within 30 days.");
+        if (k === "twoFactor") text = t("This website supports two-factor authentication. Turn it on and save the one-time password here.");
+        return (
+          <Banner
+            key={k}
+            tone={meta.severity === "high" ? "danger" : meta.severity === "medium" ? "warn" : "info"}
+            icon={<ShieldAlert size={17} />}
+            actions={
+              <>
+                {url && (k === "reused" || k === "weak" || k === "vulnerable" || k === "compromised" || k === "twoFactor") && (
+                  <Button size="sm" onClick={() => window.open(normalizeUrl(url), "_blank", "noopener,noreferrer")}>
+                    {k === "twoFactor" ? t("Set up") : t("Change password")}
+                  </Button>
+                )}
+                {canEdit(item.vaultId) && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => saveItem({ ...item, ignoredAlerts: [...(item.ignoredAlerts ?? []), k] }).then(() => toast(t("Watchtower will ignore this"))).catch(toastError)}
+                  >
+                    {t("Ignore")}
+                  </Button>
+                )}
+              </>
+            }
+          >
+            <div className="font-semibold">{getLocale() === "en" ? meta.title.replace(/s$/, "") : t(meta.title)}</div>
+            <div className="text-fg2">{text}</div>
+          </Banner>
+        );
+      })}
+    </>
+  );
+}
+
+function useNow(ms = 30_000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t_ = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(t_);
+  }, [ms]);
+  return now;
+}
+
+function SharedLinks({ item }: { item: Item }) {
+  const now = useNow();
+  const live = (item.shares ?? []).filter((s) => s.expiresAt > now);
+  if (!live.length) return null;
+  return (
+    <Card title={t("Shared links")}>
+      {live.map((s) => (
+        <div key={s.id} className="flex items-center gap-3 px-4 py-2.5 text-[13px]">
+          <Link2 size={15} className="text-fg2" />
+          <div className="min-w-0 flex-1">
+            <div>
+              {s.emails.length ? t("Shared with {names}", { names: s.emails.join(", ") }) : t("Anyone with the link")}
+              {s.oneTime ? ` · ${t("one view")}` : ""}
+            </div>
+            <div className="text-[12px] text-fg2">{t("Expires {toLocaleString}", { toLocaleString: new Date(s.expiresAt).toLocaleString(uiLocale(), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) })}</div>
+          </div>
+          <button className="rounded-md px-2 py-1 font-medium text-link hover:bg-hover" onClick={() => copyText(shareUrl(s), t("Link copied"))}>
+            {t("Copy")}
+          </button>
+          <button className="rounded-md px-2 py-1 font-medium text-danger hover:bg-hover" onClick={() => revokeShare(item, s.id).then(() => toast(t("Link deleted"))).catch(toastError)}>
+            {t("Delete")}
+          </button>
+        </div>
+      ))}
+    </Card>
+  );
+}
+
+function ItemView({ item }: { item: Item }) {
+  const vault = useVault((s) => s.vaults.find((v) => v.id === item.vaultId));
+  const editable = canEdit(item.vaultId);
+  const visible = withoutRelatedFields(item.sections); // related items have their own card
+  const main = visible[0];
+  const mainFields = main?.fields.filter((f) => !isEmptyField(f)) ?? [];
+  const websites = item.websites.filter((w) => w.url);
+  const sections = visible.slice(1).map((s) => ({ ...s, fields: s.fields.filter((f) => !isEmptyField(f)) })).filter((s) => s.fields.length);
+  const canHistory = can(item.vaultId, "view_item_history");
+  useEffect(() => reportUsage(item, "open"), [item.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className="mx-auto w-full max-w-[680px] px-5 pb-16 pt-4 sm:px-8">
+      {item.trashedAt && (
+        <Banner
+          tone="danger"
+          icon={<Trash2 size={17} />}
+          actions={
+            <>
+              <Button size="sm" disabled={!can(item.vaultId, "delete_items")} title={can(item.vaultId, "delete_items") ? undefined : needs("delete_items")} onClick={() => restoreItems([item.id]).then(() => toast(t("Restored"))).catch(toastError)}>
+                {t("Restore")}
+              </Button>
+              <Button size="sm" variant="danger" disabled={!can(item.vaultId, "delete_items")} onClick={() => confirmDeleteForever([item.id])}>
+                {t("Delete Permanently")}
+              </Button>
+            </>
+          }
+        >
+          <div className="font-semibold">{t("This item is in Recently Deleted")}</div>
+          <div className="text-fg2">{t("It will be permanently deleted {toLocaleDateString}.", { toLocaleDateString: new Date(item.trashedAt + 30 * 864e5).toLocaleDateString(uiLocale(), { month: "long", day: "numeric" }) })}</div>
+        </Banner>
+      )}
+      {item.archivedAt && !item.trashedAt && (
+        <Banner tone="info" icon={<Archive size={17} />} actions={<Button size="sm" disabled={!can(item.vaultId, "archive_items")} title={can(item.vaultId, "archive_items") ? undefined : needs("archive_items")} onClick={() => restoreItems([item.id]).then(() => toast(t("Restored"))).catch(toastError)}>{t("Restore")}</Button>}>
+          <div className="font-semibold">{t("This item is archived")}</div>
+          <div className="text-fg2">{t("Archived items don't appear in All Items or search suggestions.")}</div>
+        </Banner>
+      )}
+      <WatchtowerBanners item={item} />
+
+      <div className="flex items-center gap-4">
+        <CategoryIcon category={item.category} size={60} url={primaryUrl(item)} title={item.title} />
+        <div className="min-w-0 flex-1">
+          <h1 className="break-words text-[24px] font-bold leading-tight">{item.title || t("Untitled")}</h1>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            {vault && (
+              <button
+                onClick={() => navigate({ view: { kind: "vault", id: vault.id } })}
+                className="inline-flex items-center gap-1.5 rounded-full bg-card px-2 py-0.5 text-[12.5px] text-fg2 ring-1 ring-line hover:text-fg"
+              >
+                <VaultIcon icon={vault.icon} color={vault.color} size={14} /> {vault.name}
+              </button>
+            )}
+            <span className="text-[12.5px] text-fg3">{categoryName(CATEGORY_MAP[item.category])}</span>
+          </div>
+        </div>
+        <IconButton
+          label={item.favorite ? t("Remove from Favorites") : t("Add to Favorites")}
+          disabled={!editable || !!item.trashedAt}
+          onClick={() => setFavorite([item.id], !item.favorite).catch(toastError)}
+        >
+          <Star size={18} fill={item.favorite ? "#f76b15" : "none"} color={item.favorite ? "#f76b15" : "currentColor"} />
+        </IconButton>
+      </div>
+
+      {mainFields.length > 0 && (
+        <Card>
+          {mainFields.map((f) => (
+            <FieldView key={f.id} field={f} item={item} />
+          ))}
+        </Card>
+      )}
+
+      {websites.length > 0 && (
+        <Card>
+          {websites.map((w) => (
+            <FieldShell
+              key={w.id}
+              label={templateText(w.label || "website")}
+              onCopy={() => copyText(w.url, t("Website copied"))}
+              actions={
+                <a href={normalizeUrl(w.url)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 rounded-md px-2 py-1 text-[12.5px] font-medium text-link hover:bg-hover">
+                  <ExternalLink size={13} /> {" "}{t("Open")}
+                </a>
+              }
+            >
+              <a href={normalizeUrl(w.url)} target="_blank" rel="noopener noreferrer" className="break-all text-link hover:underline">
+                {w.url}
+              </a>
+              {w.autofill !== "default" && <span className="ml-2 text-[11.5px] text-fg3">{w.autofill === "exact" ? t("exact domain only") : t("never autofill")}</span>}
+            </FieldShell>
+          ))}
+        </Card>
+      )}
+
+      {sections.map((s) => (
+        <Card key={s.id} title={s.title ? templateText(s.title) : undefined}>
+          {s.fields.map((f) => (
+            <FieldView key={f.id} field={f} item={item} />
+          ))}
+        </Card>
+      ))}
+
+      {item.notes && (
+        <Card>
+          <div className="px-4 py-2.5">
+            <div className="text-[12px] text-fg2">{t("notes")}</div>
+            <div className="mt-1">
+              <Markdown text={item.notes} />
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {item.tags.length > 0 && (
+        <section className="mt-4 px-1">
+          <div className="mb-1.5 text-[12px] text-fg2">{t("tags")}</div>
+          <div className="flex flex-wrap gap-1.5">
+            {item.tags.map((t_) => (
+              <button
+                key={t_}
+                onClick={() => navigate({ view: { kind: "tag", path: t_ } })}
+                className="rounded-full bg-card px-2.5 py-0.5 text-[12.5px] ring-1 ring-line hover:bg-hover"
+              >
+                {t_}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <RelatedItemsCard item={item} />
+
+      <SharedLinks item={item} />
+
+      <footer className="mt-8 space-y-0.5 text-center text-[12px] text-fg3">
+        <div>
+          {t("last edited {date}", { date: fmt(item.updatedAt) })}
+        </div>
+        <div>{t("created {date}", { date: fmt(item.createdAt) })}</div>
+        {item.history.length > 0 && canHistory && (
+          <button className="mt-1 text-link hover:underline" onClick={() => ui.set({ historyItemId: item.id })}>
+            {t("View Item History ({count})", { count: item.history.length })}
+          </button>
+        )}
+      </footer>
+    </div>
+  );
+}
+
+function MultiSelect({ ids }: { ids: string[] }) {
+  const items = useVault(useShallow((s) => ids.map((id) => s.items[id]).filter(Boolean)));
+  if (!items.length) return null;
+  const first = items[0];
+  const anyTrashed = items.some((i) => i.trashedAt);
+  const allFav = items.every((i) => i.favorite);
+  const canDelete = canAll(items, "delete_items");
+  const canArchive = canAll(items, "archive_items");
+  const canFav = canAll(items, "edit_items");
+  const canMoveOrCopy = canAll(items, "delete_items") || canAll(items, "copy_and_share_items");
+  return (
+    <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+      <div className="relative mb-6 h-20 w-28">
+        {items.slice(0, 3).map((i, n) => (
+          <div key={i.id} className="absolute" style={{ left: 24 + n * 14, top: n * 6, transform: `rotate(${(n - 1) * 8}deg)` }}>
+            <CategoryIcon category={i.category} size={52} url={primaryUrl(i)} title={i.title} />
+          </div>
+        ))}
+      </div>
+      <h2 className="text-[20px] font-semibold">{t("{count} items selected", { count: items.length })}</h2>
+      <div className="mt-6 flex flex-wrap justify-center gap-2">
+        {anyTrashed ? (
+          <>
+            <Button icon={<RotateCcw size={14} />} disabled={!canDelete} onClick={() => restoreItems(ids).then(() => ui.set({ selection: [] })).catch(toastError)}>
+              {t("Restore")}
+            </Button>
+            <Button variant="danger" icon={<Trash2 size={14} />} disabled={!canDelete} onClick={() => confirmDeleteForever(ids).then(() => ui.set({ selection: [] }))}>
+              {t("Delete Permanently")}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button icon={<Star size={14} />} disabled={!canFav} onClick={() => setFavorite(ids, !allFav).catch(toastError)}>
+              {allFav ? t("Unfavorite") : t("Favorite")}
+            </Button>
+            <Button icon={<FolderInput size={14} />} disabled={!canMoveOrCopy} onClick={() => ui.set({ moveIds: ids })}>
+              {t("Move or Copy…")}
+            </Button>
+            <Button icon={<Archive size={14} />} disabled={!canArchive} onClick={() => archiveItems(ids).then(() => (ui.set({ selection: [] }), toast(t("Archived {count} items", { count: ids.length })))).catch(toastError)}>
+              {t("Archive")}
+            </Button>
+            <Button variant="danger" icon={<Trash2 size={14} />} disabled={!canDelete} onClick={() => confirmTrash(ids).then(() => ui.set({ selection: [] }))}>
+              {t("Delete")}
+            </Button>
+          </>
+        )}
+      </div>
+      <button className="mt-4 text-[13px] text-link hover:underline" onClick={() => ui.set({ selection: [] })}>
+        <X size={12} className="mr-1 inline" />
+        {t("Clear selection")}
+      </button>
+      <span className="sr-only">{first.title}</span>
+    </div>
+  );
+}
+
+export function ItemDetail() {
+  const route = useRoute();
+  const selection = useUI((s) => s.selection);
+  const editingId = useUI((s) => s.editingId);
+  const item = useVault((s) => (route.itemId ? s.items[route.itemId] : undefined));
+  const editable = item ? canEdit(item.vaultId) : false;
+  const toolbar = useMemo(() => {
+    if (!item) return null;
+    return (
+      <div className="no-print flex h-[46px] shrink-0 items-center gap-1.5 px-3">
+        <span className="contents md:hidden">
+          <IconButton label={t("Back")} onClick={() => ui.set({ mobilePane: "list" })}>
+            <ArrowLeft size={18} />
+          </IconButton>
+        </span>
+        <div className="flex-1" />
+        {!item.trashedAt && (
+          <>
+            {canShareLinks(item.vaultId) && (
+              <IconButton label={t("Share")} onClick={() => ui.set({ shareItemId: item.id })}>
+                <Share2 size={17} />
+              </IconButton>
+            )}
+            {editable && !item.archivedAt && (
+              <Button onClick={() => ui.set({ editingId: item.id })} className="min-w-[64px]">
+                {t("Edit")}
+              </Button>
+            )}
+          </>
+        )}
+        <Menu
+          align="end"
+          width={240}
+          trigger={(
+            <IconButton label={t("More actions")}>
+              <MoreHorizontal size={18} />
+            </IconButton>
+          )}
+          entries={() => [
+            ...itemMenu(item),
+            "separator",
+            { label: t("View Item History"), disabled: !item.history.length || !can(item.vaultId, "view_item_history"), onSelect: () => ui.set({ historyItemId: item.id }) },
+            {
+              label: t("Print"),
+              disabled: !can(item.vaultId, "print_items"),
+              onSelect: () => {
+                reportUsage(item, "print");
+                window.print();
+              },
+            },
+          ]}
+        />
+      </div>
+    );
+  }, [item, editable]);
+
+  if (selection.length > 1) return <MultiSelect ids={selection} />;
+  if (!item) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center text-fg3 opacity-60">
+        {route.itemId ? (
+          <div className="flex flex-col items-center gap-2 text-[14px]">
+            <AlertTriangle size={22} />
+            {t("This item isn't available. It may have been deleted or moved.")}
+          </div>
+        ) : (
+          <EmptyVaultArt size={300} />
+        )}
+      </div>
+    );
+  }
+  if (editingId === item.id) return <ItemEditor key={item.id} item={item} mode="edit" />;
+  return (
+    <div className="flex h-full flex-col">
+      {toolbar}
+      <div className="print-only-detail min-h-0 flex-1 overflow-y-auto">
+        <ItemView item={item} />
+      </div>
+    </div>
+  );
+}

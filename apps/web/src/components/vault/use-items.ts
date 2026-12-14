@@ -1,0 +1,57 @@
+"use client";
+import { useMemo } from "react";
+import { getUsername, groupItems, itemHasTag, matchesQuery, primaryUrl, sortItems, type Item } from "@openpassword/core";
+import { useVault } from "@/lib/vault";
+import { usePrefs } from "@/lib/prefs";
+import { useRoute, type View } from "@/lib/router";
+import { useUI } from "./ui-store";
+import { useWatchtower } from "./use-watchtower";
+import { signInSearchText } from "./social-login";
+import { useCollectionVaultIds } from "./collections";
+
+const isActive = (i: Item) => !i.trashedAt && !i.archivedAt;
+
+export function filterByView(items: Item[], view: View, alerts?: Record<string, Item[]>): Item[] {
+  switch (view.kind) {
+    case "all":
+      return items.filter(isActive);
+    case "favorites":
+      return items.filter((i) => isActive(i) && i.favorite);
+    case "vault":
+      return items.filter((i) => isActive(i) && i.vaultId === view.id);
+    case "tag":
+      return items.filter((i) => isActive(i) && itemHasTag(i, view.path));
+    case "archive":
+      return items.filter((i) => i.archivedAt && !i.trashedAt);
+    case "trash":
+      return items.filter((i) => i.trashedAt);
+    case "watchtower":
+      return view.issue && alerts ? [...new Map(alerts[view.issue]?.map((i) => [i.id, i])).values()] : [];
+  }
+}
+
+/** Items for the middle column: view → category filter → search → sort. */
+export function useVisibleItems() {
+  const allItems = useVault((s) => s.items);
+  // the selected collection (see collections.tsx) limits items to its vaults
+  const inCollection = useCollectionVaultIds();
+  const items = useMemo(() => (inCollection ? Object.fromEntries(Object.entries(allItems).filter(([, i]) => inCollection.has(i.vaultId))) : allItems), [allItems, inCollection]);
+  const route = useRoute();
+  const query = useUI((s) => s.query);
+  const sortKey = usePrefs((p) => p.sortKey);
+  const sortDir = usePrefs((p) => p.sortDir);
+  const report = useWatchtower(route.view.kind === "watchtower");
+  return useMemo(() => {
+    const all = Object.values(items);
+    let list: Item[];
+    if (query.trim()) {
+      const scope = route.view.kind === "archive" || route.view.kind === "trash" ? filterByView(all, route.view) : all.filter((i) => !i.trashedAt);
+      const q = query.toLowerCase();
+      list = scope.filter((i) => matchesQuery(i, query) || getUsername(i).toLowerCase().includes(q) || primaryUrl(i).includes(q) || signInSearchText(i).includes(q.trim()));
+    } else list = filterByView(all, route.view, report?.alerts);
+    const inView = list;
+    if (route.category) list = list.filter((i) => i.category === route.category);
+    const sorted = sortItems(list, sortKey, sortDir);
+    return { items: sorted, groups: groupItems(sorted, sortKey), inView };
+  }, [items, route.view, route.category, query, sortKey, sortDir, report]);
+}
