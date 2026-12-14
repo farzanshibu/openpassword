@@ -100,6 +100,7 @@ export const CATEGORY_STYLE: Record<CategoryId, { icon: SymbolPair; color: strin
   SOCIAL_SECURITY_NUMBER: { icon: { ios: "person.badge.shield.checkmark.fill", android: "verified_user" }, color: "#0F766E" },
   SOFTWARE_LICENSE: { icon: { ios: "app.badge.fill", android: "apps" }, color: "#2563EB" },
   WIRELESS_ROUTER: { icon: { ios: "wifi.router.fill", android: "router" }, color: "#0369A1" },
+  ENVIRONMENT: { icon: { ios: "curlybraces", android: "data_object" }, color: "#047857" },
 };
 
 export const S = {

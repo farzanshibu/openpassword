@@ -200,7 +200,7 @@ export interface SocialEntry {
 
 // ───────────── OpenPassword's own UI in pages (an extension-origin iframe, see src/frame/frame.ts) ─────────────
 
-export type UiRowKind = "login" | "passkey" | "generate" | "unlock" | "card" | "identity" | "social";
+export type UiRowKind = "login" | "passkey" | "generate" | "unlock" | "card" | "identity" | "social" | "sshKey";
 
 export interface UiRow {
   id: number;
@@ -330,6 +330,10 @@ export interface Api {
   "cs:messages": { req: object; res: { locale: Locale; messages: Catalog } };
   "cs:matches": { req: object; res: { phase: Phase; items: LoginSummary[]; social: SocialEntry[] } };
   "cs:fill": { req: { itemId: string }; res: FillData };
+  /** SSH Key items for the menu on a code host's key page (nothing of the keys but type and fingerprint) */
+  "cs:sshKeys": { req: object; res: { keys: { itemId: string; title: string; keyType: string; fingerprint: string }[] } };
+  /** the public key of the one the person picked */
+  "cs:sshPublicKey": { req: { itemId: string }; res: { publicKey: string } };
   /** cards or identities for the inline menu */
   "cs:formItems": { req: { kind: FormKind }; res: { items: FormItemSummary[] } };
   /** fill a card / identity: the background sends it to this frame and the frames the frame policy allows */

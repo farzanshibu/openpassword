@@ -100,7 +100,9 @@ export type PageRequest =
   /** SSH agent: the SSH Key items' public keys (SshKeyInfo) — needs the web app's support, see README */
   | { type: "ssh-keys" }
   /** SSH agent: one item's private key, for a signature the person just approved */
-  | { type: "ssh-private-key"; itemId: string };
+  | { type: "ssh-private-key"; itemId: string }
+  /** the account key (base64) for an `opw signin` the person just approved (cli-unlock.ts) */
+  | { type: "cli-unlock-key"; userId: string };
 
 export interface SaveLoginResult {
   ok: boolean;
@@ -216,6 +218,11 @@ export const CH = {
   prefsGet: "prefs:get",
   prefsSet: "prefs:set",
   prefsSshKeys: "prefs:ssh-keys",
+  prefsSshActivity: "prefs:ssh-activity",
+  prefsSshActivityClear: "prefs:ssh-activity-clear",
+  prefsSshConfigCreate: "prefs:ssh-config-create",
+  prefsSshConfigReveal: "prefs:ssh-config-reveal",
+  prefsSshPublicKey: "prefs:ssh-public-key",
   prefsCheckUpdates: "prefs:check-updates",
   prefsCopy: "prefs:copy",
   prefsOpenAccessibility: "prefs:open-accessibility",

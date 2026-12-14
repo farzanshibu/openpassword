@@ -33,6 +33,9 @@ test("SSH agent and update settings", () => {
   // the vault page can't touch them
   const fromPage = applySettingsPatch(DEFAULT_SETTINGS, { sshAgent: true, autoUpdate: true, updateFeedUrl: "https://evil.example/", fillPressEnter: true }, PAGE_SETTINGS);
   assert.equal(fromPage.sshAgent, false);
+  assert.equal(DEFAULT_SETTINGS.cliUnlock, false, "unlocking opw is off unless turned on");
+  assert.equal(sanitizeSettings({ cliUnlock: "yes" }).cliUnlock, false);
+  assert.equal(applySettingsPatch(DEFAULT_SETTINGS, { cliUnlock: true }, PAGE_SETTINGS).cliUnlock, false, "the vault page can't turn it on");
   assert.equal(fromPage.autoUpdate, false);
   assert.equal(fromPage.updateFeedUrl, null);
   assert.equal(fromPage.fillPressEnter, true);

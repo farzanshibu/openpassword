@@ -20,6 +20,8 @@ export interface DesktopSettings {
   sshAgent: boolean;
   /** "app": an approval is remembered for that app until OpenPassword locks; "always": ask for every signature */
   sshApproval: "app" | "always";
+  /** `opw signin` may be approved in the app instead of typing the password (see README → "Unlocking opw") */
+  cliUnlock: boolean;
   /** check the update feed automatically */
   autoUpdate: boolean;
   /** generic (self-hosted) electron-updater feed, e.g. https://downloads.example.com/openpassword/ */
@@ -36,6 +38,7 @@ export const DEFAULT_SETTINGS: DesktopSettings = {
   fillPressEnter: false,
   sshAgent: false,
   sshApproval: "app",
+  cliUnlock: false,
   autoUpdate: false,
   updateFeedUrl: null,
 };
@@ -89,18 +92,19 @@ export function sanitizeSettings(raw: unknown): DesktopSettings {
     fillPressEnter: r.fillPressEnter === true,
     sshAgent: r.sshAgent === true,
     sshApproval: r.sshApproval === "always" ? "always" : "app",
+    cliUnlock: r.cliUnlock === true,
     autoUpdate: r.autoUpdate === true,
     updateFeedUrl: normalizeFeedUrl(r.updateFeedUrl),
   };
 }
 
 /** What a page may change through the bridge (the server address only changes through first run / the app menu). */
-export type SettingsPatch = Partial<Pick<DesktopSettings, "quickAccessShortcut" | "launchAtLogin" | "startInTray" | "fillPressEnter" | "sshAgent" | "sshApproval" | "autoUpdate" | "updateFeedUrl">>;
+export type SettingsPatch = Partial<Pick<DesktopSettings, "quickAccessShortcut" | "launchAtLogin" | "startInTray" | "fillPressEnter" | "sshAgent" | "sshApproval" | "cliUnlock" | "autoUpdate" | "updateFeedUrl">>;
 
 /**
- * What the vault page (the server's web app) may change. The update feed and the SSH agent are only changed in
- * the app's own Desktop Settings window: a page served by the server must not be able to redirect updates or
- * turn on key access.
+ * What the vault page (the server's web app) may change. The update feed, the SSH agent and unlocking opw are only
+ * changed in the app's own Desktop Settings window: a page served by the server must not be able to redirect updates
+ * or turn on key access.
  */
 export const PAGE_SETTINGS = ["quickAccessShortcut", "launchAtLogin", "startInTray", "fillPressEnter"] as const;
 
@@ -124,7 +128,7 @@ export function applySettingsPatch(current: DesktopSettings, patch: unknown, all
       next.updateFeedUrl = url;
     }
   }
-  for (const k of ["launchAtLogin", "startInTray", "fillPressEnter", "sshAgent", "autoUpdate"] as const) {
+  for (const k of ["launchAtLogin", "startInTray", "fillPressEnter", "sshAgent", "cliUnlock", "autoUpdate"] as const) {
     if (k in p) {
       if (typeof p[k] !== "boolean") throw new Error(`Invalid value for ${k}`);
       next[k] = p[k] as boolean;

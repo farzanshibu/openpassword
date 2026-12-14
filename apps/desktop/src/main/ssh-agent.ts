@@ -1,12 +1,12 @@
-import { execFile } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, rmSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { app, dialog, systemPreferences } from "electron";
 import { AGENT, agentSign, sshString, blobFromPublicKeyLine, describeSignData, fingerprint, frame, identitiesAnswer, parsePrivateKey, parseSignRequest, takeMessages, SshKeyError } from "../shared/ssh-keys.ts";
-import { ssPeerPid } from "../shared/unix-peer.ts";
 import { isTestMode } from "./env.ts";
+import { peerPids, processChain } from "./peer.ts";
+import { recordSshActivity } from "./ssh-activity.ts";
 import { t } from "@openpassword/core/i18n/index";
 
 /**
@@ -19,6 +19,8 @@ import { t } from "@openpassword/core/i18n/index";
  *    person's approval: Touch ID (macOS) or a confirmation dialog, naming the app asking and what for. An approval
  *    can be remembered for that app until OpenPassword locks.
  *  - Private keys are asked from the vault page for each signature and dropped right after; nothing is cached.
+ *  - Which keys are offered, and in what order, can be limited by ~/.openpassword/ssh-agent.json (ssh.ts).
+ *  - Every signature request is noted in the activity log (ssh-activity.ts): who, which key, what for, the answer.
  *  - The agent is read-only: adding/removing keys, locking the agent etc. are refused.
  */
 
@@ -27,6 +29,9 @@ export interface AgentKey {
   title: string;
   /** "ssh-ed25519 AAAA… comment" */
   publicKey: string;
+  /** the vault it's in (absent with an older web app) */
+  vaultId?: string;
+  vault?: string;
 }
 
 export interface KeySource {
@@ -81,25 +86,6 @@ export function setApprovalMode(m: ApprovalMode) {
 
 // ── who is asking ──────────────────────────────────────
 
-function run(cmd: string, args: string[]): Promise<string> {
-  return new Promise((resolve) => execFile(cmd, args, { timeout: 3000, encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }, (e, out) => resolve(e ? "" : String(out))));
-}
-
-async function processChain(pid: number): Promise<{ exe: string; app?: string }> {
-  let exe = "";
-  let appName: string | undefined;
-  for (let p = pid, depth = 0; p > 1 && depth < 12; depth++) {
-    const line = (await run("/bin/ps", ["-o", "ppid=,comm=", "-p", String(p)])).trim();
-    const m = line.match(/^(\d+)\s+(.+)$/);
-    if (!m) break;
-    if (!exe) exe = m[2];
-    const bundle = m[2].match(/\/([^/]+)\.app\/Contents\//);
-    if (bundle && !appName) appName = bundle[1];
-    p = Number(m[1]);
-  }
-  return { exe, app: appName };
-}
-
 /** Remembered per command and the app it runs in ("ssh-keygen" in Terminal), however it was started. */
 async function clientInfo(pid: number): Promise<ClientInfo> {
   const chain = await processChain(pid);
@@ -109,31 +95,8 @@ async function clientInfo(pid: number): Promise<ClientInfo> {
 
 /** Best effort: which process is on the other end of an agent connection. */
 async function clientOf(socket: net.Socket): Promise<ClientInfo> {
-  const unknown: ClientInfo = { name: t("An app"), id: "unknown" };
-  const fd = (socket as unknown as { _handle?: { fd?: number } })._handle?.fd;
-  try {
-    if (process.platform === "darwin" && typeof fd === "number" && fd >= 0) {
-      const ours = await run("/usr/sbin/lsof", ["-a", "-n", "-P", "-U", "-p", String(process.pid), "-F", "fd"]);
-      const lines = ours.split("\n");
-      const i = lines.indexOf(`f${fd}`);
-      const addr = i >= 0 && lines[i + 1]?.startsWith("d") ? lines[i + 1].slice(1) : null;
-      if (!addr) return unknown;
-      const all = await run("/usr/sbin/lsof", ["-n", "-P", "-U", "-F", "pn"]);
-      let pid = 0;
-      for (const l of all.split("\n")) {
-        if (l[0] === "p") pid = Number(l.slice(1));
-        else if (l === `n->${addr}` && pid !== process.pid) {
-          return await clientInfo(pid);
-        }
-      }
-    } else if (process.platform === "linux" && typeof fd === "number" && fd >= 0) {
-      const pid = ssPeerPid(await run("ss", ["-xpn"]), process.pid, fd);
-      if (pid) return await clientInfo(pid);
-    }
-  } catch {
-    /* fall through */
-  }
-  return unknown;
+  const [pid] = await peerPids(socket);
+  return pid ? clientInfo(pid) : { name: t("An app"), id: "unknown" };
 }
 
 // ── approval ───────────────────────────────────────────
@@ -141,11 +104,11 @@ async function clientOf(socket: net.Socket): Promise<ClientInfo> {
 /** Development/test only: OPENPASSWORD_DESKTOP_TEST_SSH_APPROVAL=approve|deny|approve-remember replaces the prompt. */
 export const approvalLog: Approval[] = [];
 
-async function approve(a: Approval): Promise<boolean> {
+async function approve(a: Approval): Promise<{ ok: boolean; remembered: boolean }> {
   const rememberKey = `${a.client.id}|${a.key.itemId}`;
   // Every client that can't be identified looks the same, so an approval for one must not carry to the next.
   const rememberable = mode === "app" && a.client.id !== "unknown";
-  if (rememberable && remembered.has(rememberKey)) return true;
+  if (rememberable && remembered.has(rememberKey)) return { ok: true, remembered: true };
   const who = a.client.app ? `“${a.client.name}” (${a.client.app})` : `“${a.client.name}”`;
   const test = isTestMode() ? process.env.OPENPASSWORD_DESKTOP_TEST_SSH_APPROVAL : undefined;
   let ok: boolean;
@@ -175,7 +138,7 @@ async function approve(a: Approval): Promise<boolean> {
     remember = mode === "app" && r.checkboxChecked;
   }
   if (ok && remember) remembered.add(rememberKey);
-  return ok;
+  return { ok, remembered: false };
 }
 
 function fingerprintOf(k: AgentKey): string {
@@ -215,16 +178,27 @@ async function handle(type: number, body: Buffer, client: () => Promise<ClientIn
     const key = list.find((k) => blobFromPublicKeyLine(k.publicKey)?.equals(req.blob));
     if (!key || !source) return frame(AGENT.FAILURE);
     const info = await client();
-    const ok = await serialized(() => approve({ client: info, key, purpose: describeSignData(req.data) }));
-    if (!ok) return frame(AGENT.FAILURE);
-    const text = await source.privateKey(key.itemId);
-    if (!text) return frame(AGENT.FAILURE);
+    const purpose = describeSignData(req.data);
+    const answer = await serialized(() => approve({ client: info, key, purpose }));
+    const log = (result: "allowed" | "denied" | "failed") =>
+      recordSshActivity({ at: Date.now(), client: info.name, app: info.app, key: key.title, fingerprint: fingerprintOf(key), purpose, result, remembered: answer.remembered });
+    if (!answer.ok) {
+      log("denied");
+      return frame(AGENT.FAILURE);
+    }
     try {
-      const k = parsePrivateKey(text);
-      if (!k.publicBlob.equals(req.blob)) return frame(AGENT.FAILURE);
-      return signResponse(agentSign(k, req.data, req.flags));
+      const text = await source.privateKey(key.itemId);
+      const k = text ? parsePrivateKey(text) : null;
+      if (!k || !k.publicBlob.equals(req.blob)) {
+        log("failed");
+        return frame(AGENT.FAILURE);
+      }
+      const response = signResponse(agentSign(k, req.data, req.flags));
+      log("allowed");
+      return response;
     } catch (e) {
       if (e instanceof SshKeyError) console.warn(`OpenPassword SSH agent: ${e.message}`);
+      log("failed");
       return frame(AGENT.FAILURE);
     }
   }

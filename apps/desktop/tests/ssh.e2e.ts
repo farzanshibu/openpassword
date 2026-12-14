@@ -4,11 +4,14 @@
  * Keys come from a test-only in-memory source (development builds with OPENPASSWORD_DESKTOP_TEST=1) because serving SSH
  * Key items needs the web app's `ssh-keys` / `ssh-private-key` answers (see README); everything else is the real
  * path: the Desktop Settings switch, the vault's lock state, the agent protocol, key parsing and signing, the
- * approval prompt (OPENPASSWORD_DESKTOP_TEST_SSH_APPROVAL replaces the Touch ID / dialog prompt), and remembered approvals.
+ * approval prompt (OPENPASSWORD_DESKTOP_TEST_SSH_APPROVAL replaces the Touch ID / dialog prompt), remembered approvals,
+ * the configuration file, per-host public keys and the activity log.
+ *
+ * OPENPASSWORD_TEST_OLD_WEB=1: the server build predates vault names in the `ssh-keys` answer.
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -26,6 +29,8 @@ let main: Page;
 let work: string;
 let sock: string;
 let sshd: ChildProcess | null = null;
+let sshdPort = "";
+let opwHome = "";
 
 const keys: Record<string, string> = {};
 const env = () => ({ ...process.env, SSH_AUTH_SOCK: sock, GIT_CONFIG_NOSYSTEM: "1", HOME: work });
@@ -42,6 +47,7 @@ async function phase(p: string) {
 describe("SSH agent", { skip }, () => {
   before(async () => {
     work = mkdtempSync(path.join(TEST_TMP, "opw-ssh-"));
+    opwHome = path.join(work, "dot-openpassword");
     // Unix socket paths are limited to ~104 bytes: keep this one short
     sock = path.join(mkdtempSync(path.join(os.tmpdir(), "opw-")), "agent.sock");
     for (const [name, args] of [["ed25519", ["-t", "ed25519"]], ["rsa", ["-t", "rsa", "-b", "3072"]], ["ecdsa", ["-t", "ecdsa", "-b", "256"]]] as const) {
@@ -59,7 +65,7 @@ describe("SSH agent", { skip }, () => {
         return it;
       }),
     );
-    ({ app } = await launch({ env: { OPENPASSWORD_DESKTOP_TEST_SSH_SOCKET: sock, OPENPASSWORD_DESKTOP_TEST_SSH_APPROVAL: "approve-remember", OPENPASSWORD_DESKTOP_TEST_SSH_UNLOCK_WAIT_MS: "1500" } }));
+    ({ app } = await launch({ env: { OPENPASSWORD_DESKTOP_TEST_SSH_SOCKET: sock, OPENPASSWORD_DESKTOP_TEST_SSH_APPROVAL: "approve-remember", OPENPASSWORD_DESKTOP_TEST_SSH_UNLOCK_WAIT_MS: "1500", OPENPASSWORD_DESKTOP_TEST_HOME: opwHome } }));
     const setup = await windowMatching(app, (u) => u.endsWith("/renderer/setup.html"));
     await setup.fill("#server", SERVER);
     await setup.click("#server-go");
@@ -146,6 +152,7 @@ describe("SSH agent", { skip }, () => {
     execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", path.join(d, "hostkey")]);
     writeFileSync(path.join(d, "authorized_keys"), readFileSync(`${keys.rsa}.pub`), { mode: 0o600 });
     const port = String(20000 + Math.floor(Math.random() * 20000));
+    sshdPort = port;
     writeFileSync(
       path.join(d, "sshd_config"),
       [`Port ${port}`, "ListenAddress 127.0.0.1", `HostKey ${d}/hostkey`, `AuthorizedKeysFile ${d}/authorized_keys`, `PidFile ${d}/sshd.pid`, "UsePAM no", "StrictModes no", "PasswordAuthentication no", "KbdInteractiveAuthentication no"].join("\n") + "\n",
@@ -173,6 +180,92 @@ describe("SSH agent", { skip }, () => {
     const s = run("ssh-keygen", ["-Y", "sign", "-n", "file", "-f", `${keys.ed25519}.pub`, path.join(work, "data.txt")]);
     assert.notEqual(s.status, 0, "a denied signature fails");
     await app.evaluate(() => void (process.env.OPENPASSWORD_DESKTOP_TEST_SSH_APPROVAL = "approve-remember"));
+  });
+
+  test("the activity log: who, which key, what for, allowed or denied — no key material; clearable", async () => {
+    const log = await hook<{ client: string; key: string; purpose: string; result: string; remembered?: boolean; fingerprint: string }[]>(app, "sshActivity");
+    assert.ok(log.some((x) => x.result === "allowed" && x.client === "ssh-keygen" && x.purpose === "sign data (file)"), JSON.stringify(log));
+    assert.ok(log.some((x) => x.result === "allowed" && x.remembered && x.purpose === "sign a Git commit or tag"), JSON.stringify(log));
+    assert.ok(log.some((x) => x.result === "denied"), JSON.stringify(log));
+    assert.ok(log.every((x) => x.fingerprint.startsWith("SHA256:")));
+    const userData = await app.evaluate(({ app }) => app.getPath("userData"));
+    const file = path.join(userData, "ssh-activity.json");
+    assert.ok(!/PRIVATE KEY/.test(readFileSync(file, "utf8")));
+    assert.equal(statSync(file).mode & 0o077, 0);
+    const prefs = await windowMatching(app, (u) => u.endsWith("/renderer/settings.html"));
+    await prefs.waitForFunction(() => document.querySelectorAll("#activity .entry").length > 3);
+    if (SHOTS) {
+      await prefs.locator("#activity").scrollIntoViewIfNeeded();
+      await prefs.screenshot({ path: path.join(SHOTS, "desktop-settings-ssh-activity.png") });
+    }
+    await prefs.click("#activity-clear");
+    await prefs.waitForFunction(() => !document.querySelector("#activity .entry"));
+    assert.deepEqual(await hook(app, "sshActivity"), []);
+  });
+
+  const listed = () => {
+    const r = run("ssh-add", ["-L"]);
+    return r.status === 0 ? r.stdout.trim().split("\n").map((l) => l.split(" ").slice(2).join(" ")) : [];
+  };
+
+  test("a configuration file picks the keys and their order; one others can write is refused", async () => {
+    const file = path.join(opwHome, "ssh-agent.json");
+    const prefs = await windowMatching(app, (u) => u.endsWith("/renderer/settings.html"));
+    await prefs.click("#ssh-config-create");
+    await prefs.waitForFunction(() => /Offering 3 of 3/.test(document.getElementById("ssh-config-state")!.textContent ?? ""));
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+    assert.equal(listed().length, 3);
+
+    writeFileSync(file, JSON.stringify({ keys: [{ item: "Work (ECDSA)" }, { item: "github (ed25519)" }, { item: "gone" }] }));
+    assert.deepEqual(listed(), ["Work (ECDSA)", "GitHub (Ed25519)"]);
+    // a key that isn't offered can't sign either (the public key alone: ssh-keygen would else read the private key file)
+    const onlyPub = path.join(work, "rsa-only.pub");
+    writeFileSync(onlyPub, readFileSync(`${keys.rsa}.pub`), { mode: 0o600 });
+    assert.notEqual(run("ssh-keygen", ["-Y", "sign", "-n", "file", "-f", onlyPub, path.join(work, "allowed_signers")]).status, 0);
+
+    writeFileSync(file, JSON.stringify({ keys: [{ vault: "Personal", item: "Old server (RSA)" }] }));
+    // an older web app doesn't say which vault a key is in: nothing is offered rather than the wrong keys
+    assert.deepEqual(listed(), process.env.OPENPASSWORD_TEST_OLD_WEB ? [] : ["Old server (RSA)"]);
+
+    writeFileSync(file, JSON.stringify({ keys: [{ item: "Work (ECDSA)" }] }));
+    chmodSync(file, 0o666);
+    assert.deepEqual(listed(), []);
+    const st = await hook<{ config: { state: string; error: string } }>(app, "sshStatus");
+    assert.equal(st.config.state, "error");
+    assert.match(st.config.error, /Other users can write to it/);
+    chmodSync(file, 0o600);
+    assert.deepEqual(listed(), ["Work (ECDSA)"]);
+    writeFileSync(file, "{ nonsense");
+    assert.deepEqual(listed(), []);
+    rmSync(file);
+    assert.equal(listed().length, 3);
+  });
+
+  test("one key for one host: a public key file and an ssh_config entry that ssh accepts", async () => {
+    const prefs = await windowMatching(app, (u) => u.endsWith("/renderer/settings.html"));
+    await prefs.click("#activity-clear").catch(() => {});
+    await prefs.waitForSelector("#host-key option", { state: "attached" });
+    await prefs.selectOption("#host-key", { label: "Old server (RSA)" });
+    await prefs.fill("#host", "bad host");
+    await prefs.click("#host-form button");
+    await prefs.waitForSelector("#host-error:not([hidden])");
+    await prefs.fill("#host", "127.0.0.1");
+    await prefs.click("#host-form button");
+    await prefs.waitForSelector("#host-snippet-box:not([hidden])");
+    const snippet = (await prefs.textContent("#host-snippet"))!;
+    assert.match(snippet, /^Host 127\.0\.0\.1\n  IdentityAgent .*\n  IdentityFile .*old-server-rsa-.*\.pub\n  IdentitiesOnly yes\n$/);
+    const pubFile = /IdentityFile "?([^"\n]+)"?/.exec(snippet)![1];
+    assert.equal(readFileSync(pubFile, "utf8").trim(), readFileSync(`${keys.rsa}.pub`, "utf8").split(" ").slice(0, 2).join(" "));
+    if (sshdPort) {
+      const config = path.join(work, "ssh_config");
+      writeFileSync(config, snippet, { mode: 0o600 });
+      await app.evaluate(() => void (process.env.OPENPASSWORD_DESKTOP_TEST_SSH_APPROVAL = "approve"));
+      const r = run("ssh", ["-F", config, "-p", sshdPort, "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "BatchMode=yes", "-o", "LogLevel=ERROR", `${os.userInfo().username}@127.0.0.1`, "echo one-key"]);
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stdout.trim(), "one-key");
+      const log = await hook<{ key: string }[]>(app, "sshActivity");
+      assert.deepEqual([...new Set(log.map((x) => x.key))], ["Old server (RSA)"], "only that key was offered and used");
+    }
   });
 
   test("turning it off removes the socket", async () => {

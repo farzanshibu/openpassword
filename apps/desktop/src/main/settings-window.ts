@@ -9,7 +9,9 @@ import { pageEvents, vaultState } from "./page-bridge.ts";
 import { preloadPath } from "./paths.ts";
 import { shortcutRegistered } from "./quick-access.ts";
 import { patchSettings, settings, settingsEvents } from "./settings.ts";
-import { sshKeys, sshStatus } from "./ssh.ts";
+import { cliUnlockStatus } from "./cli-unlock.ts";
+import { createAgentConfig, revealAgentConfig, savePublicKey, sshKeys, sshStatus } from "./ssh.ts";
+import { activityEvents, clearSshActivity, sshActivity } from "./ssh-activity.ts";
 import { checkForUpdates, updateEvents, updateStatus } from "./updater.ts";
 import { t } from "@openpassword/core/i18n/index";
 
@@ -39,6 +41,7 @@ export async function prefsView() {
     shortcutRegistered: shortcutRegistered(),
     accessibility: await accessibilityStatus(),
     ssh: sshStatus(),
+    cli: cliUnlockStatus(),
     update: updateStatus(),
     vault: vaultState().phase,
     homeDir: app.getPath("home"),
@@ -84,6 +87,11 @@ export function registerSettingsWindow(changeServer: () => void) {
     return prefsView();
   });
   handle(CH.prefsSshKeys, () => sshKeys());
+  handle(CH.prefsSshActivity, () => sshActivity());
+  handle(CH.prefsSshActivityClear, () => clearSshActivity());
+  handle(CH.prefsSshConfigCreate, () => createAgentConfig());
+  handle(CH.prefsSshConfigReveal, () => revealAgentConfig());
+  handle(CH.prefsSshPublicKey, (itemId) => savePublicKey(itemId));
   handle(CH.prefsCheckUpdates, () => checkForUpdates(true));
   handle(CH.prefsCopy, (text) => {
     // configuration snippets and public keys only — nothing secret goes through here
@@ -92,6 +100,8 @@ export function registerSettingsWindow(changeServer: () => void) {
   handle(CH.prefsOpenAccessibility, () => openAccessibilitySettings());
   handle(CH.prefsChangeServer, () => onChangeServer?.());
   settingsEvents.on("change", notify);
+  settingsEvents.on("cli-unlock-status", notify);
   updateEvents.on("status", notify);
+  activityEvents.on("change", notify);
   pageEvents.on("state", (s: { phase: string }, prev: { phase: string }) => s.phase !== prev.phase && notify());
 }

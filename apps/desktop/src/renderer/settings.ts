@@ -1,6 +1,8 @@
 import { rich } from "./i18n.ts";
 import { t } from "@openpassword/core/i18n/index";
 import type { DesktopSettings } from "../shared/settings.ts";
+import type { SshActivity } from "../shared/ssh-activity.ts";
+import { hostConfigSnippet, isHostPattern } from "../shared/ssh-config.ts";
 
 interface PrefsView {
   settings: DesktopSettings;
@@ -9,16 +11,27 @@ interface PrefsView {
   launchAtLoginSupported: boolean;
   shortcutRegistered: boolean;
   accessibility: { ready: boolean | null; message?: string; canOpenSettings?: boolean };
-  ssh: { enabled: boolean; running: boolean; socketPath: string; error: string | null; pageSupport: boolean | null; approval: "app" | "always" };
+  ssh: { enabled: boolean; running: boolean; socketPath: string; error: string | null; pageSupport: boolean | null; approval: "app" | "always"; config: SshKeyList["config"] };
   update: { state: string; version?: string; percent?: number; message?: string; reason?: string };
+  cli: { supported: boolean; enabled: boolean; running: boolean; socketPath: string; error: string | null };
   vault: string;
   homeDir: string;
+}
+
+interface SshKeyList {
+  keys: { itemId: string; title: string; vault?: string; publicKey: string }[];
+  config: { path: string; state: "none" | "ok" | "error"; error: string | null; total: number; offered: number; unmatched: string[] };
 }
 
 interface PrefsApi {
   get(): Promise<PrefsView>;
   set(patch: Partial<DesktopSettings>): Promise<PrefsView>;
-  sshKeys(): Promise<{ title: string; publicKey: string }[]>;
+  sshKeys(): Promise<SshKeyList>;
+  sshActivity(): Promise<SshActivity[]>;
+  clearSshActivity(): Promise<void>;
+  createSshConfig(): Promise<void>;
+  revealSshConfig(): Promise<void>;
+  savePublicKey(itemId: string): Promise<string>;
   checkForUpdates(): Promise<PrefsView["update"]>;
   copy(text: string): Promise<void>;
   openAccessibilitySettings(): Promise<void>;
@@ -35,6 +48,7 @@ const api = window.prefs;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 let view: PrefsView | null = null;
 const mac = () => view?.platform === "darwin";
+const errorText = (e: unknown) => String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { className?: string } = {}, ...children: (Node | string)[]) {
   const n = Object.assign(document.createElement(tag), props);
@@ -56,12 +70,12 @@ async function update(patch: Partial<DesktopSettings>) {
     view = await api.set(patch);
     render();
   } catch (e) {
-    toast(String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""));
+    toast(errorText(e));
     await load();
   }
 }
 
-for (const key of ["launchAtLogin", "startInTray", "fillPressEnter", "sshAgent", "autoUpdate"] as const) {
+for (const key of ["launchAtLogin", "startInTray", "fillPressEnter", "sshAgent", "cliUnlock", "autoUpdate"] as const) {
   $(key).addEventListener("click", () => view && void update({ [key]: !view.settings[key] }));
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-approval]")) {
@@ -70,6 +84,40 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("[data-approval]"))
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
   b.addEventListener("click", () => void api.copy($(b.dataset.copy!).textContent ?? "").then(() => toast(t("Copied"))));
 }
+$("activity-clear").addEventListener("click", () => void api.clearSshActivity().then(load));
+$("ssh-config-create").addEventListener("click", async () => {
+  try {
+    if (view?.ssh.config.state === "none") await api.createSshConfig();
+    else await api.revealSshConfig();
+    await load();
+  } catch (e) {
+    toast(errorText(e));
+  }
+});
+$<HTMLFormElement>("host-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!view) return;
+  const err = $("host-error");
+  const box = $("host-snippet-box");
+  err.hidden = box.hidden = true;
+  const host = $<HTMLInputElement>("host").value.trim();
+  if (!isHostPattern(host)) {
+    err.textContent = t("Enter a host name, like example.com.");
+    err.hidden = false;
+    return;
+  }
+  try {
+    const file = await api.savePublicKey($<HTMLSelectElement>("host-key").value);
+    const snippet = hostConfigSnippet({ host, identityFile: tilde(file), socket: view.platform === "win32" ? null : tilde(view.ssh.socketPath) });
+    $("host-snippet").textContent = snippet;
+    box.hidden = false;
+    await api.copy(snippet);
+    toast(t("Copied — add it to ~/.ssh/config"));
+  } catch (ex) {
+    err.textContent = errorText(ex);
+    err.hidden = false;
+  }
+});
 $("access-open").addEventListener("click", () => void api.openAccessibilitySettings());
 $("change-server").addEventListener("click", () => void api.changeServer());
 $("check-now").addEventListener("click", async () => {
@@ -86,7 +134,7 @@ $<HTMLFormElement>("feed-form").addEventListener("submit", async (e) => {
     render();
     toast(t("Update address saved"));
   } catch (ex) {
-    err.textContent = String((ex as Error).message ?? ex).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+    err.textContent = errorText(ex);
     err.hidden = false;
   }
 });
@@ -150,13 +198,72 @@ function updateText(u: PrefsView["update"]): [string, string] {
   }
 }
 
+function renderConfig(c: SshKeyList["config"]) {
+  $("ssh-config-file").textContent = tilde(c.path);
+  const state = $("ssh-config-state");
+  state.className = c.state === "error" ? "d err" : "d";
+  state.textContent =
+    c.state === "error"
+      ? t("No keys are offered: {reason}", { reason: c.error ?? "" })
+      : c.state === "none"
+        ? t("Not used: every key is offered.")
+        : [c.total ? t("Offering {count} of {total} keys, in the file's order.", { count: c.offered, total: c.total }) : t("In use."), c.unmatched.length ? t("Entries that match no key: {names}", { names: c.unmatched.join(", ") }) : ""].filter(Boolean).join(" ");
+  $("ssh-config-create").textContent = c.state === "none" ? t("Create File") : t("Show File");
+}
+
+async function renderActivity() {
+  const log = await api.sshActivity();
+  $<HTMLButtonElement>("activity-clear").disabled = !log.length;
+  if (!log.length) return $("activity").replaceChildren(el("p", { className: "d" }, t("Nothing yet.")));
+  const when = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { dateStyle: "short", timeStyle: "medium" });
+  $("activity").replaceChildren(
+    ...log
+      .slice(-100)
+      .reverse()
+      .map((a) => {
+        const who = a.app ? `${a.client} (${a.app})` : a.client;
+        const result = a.result === "allowed" ? (a.remembered ? t("Allowed (approved earlier)") : t("Allowed")) : a.result === "denied" ? t("Denied") : t("Failed");
+        return el(
+          "div",
+          { className: "entry" },
+          el("div", { className: "t" }, `${who} — ${a.key}`),
+          el("div", { className: "d" }, `${a.purpose} · ${a.fingerprint}`),
+          el("div", { className: a.result === "allowed" ? "d ok" : "d err" }, `${result} · ${when.format(a.at)}`),
+        );
+      }),
+  );
+}
+
 async function renderKeys() {
   const box = $("ssh-keys");
   if (!view?.settings.sshAgent) return;
-  if (view.vault !== "unlocked") return box.replaceChildren(el("p", { className: "d" }, t("Unlock OpenPassword to see your SSH keys.")));
-  const keys = await api.sshKeys().catch(() => []);
+  const locked = view.vault !== "unlocked";
+  renderConfig(view.ssh.config);
+  if (locked) {
+    // only hidden when there's nothing to choose: hiding it on every redraw would take the focus out of its field
+    $("ssh-host-block").hidden = true;
+    return box.replaceChildren(el("p", { className: "d" }, t("Unlock OpenPassword to see your SSH keys.")));
+  }
+  const list = await api.sshKeys().catch(() => null);
+  const keys = list?.keys ?? [];
+  if (list) renderConfig(list.config);
+  const select = $<HTMLSelectElement>("host-key");
+  const chosen = select.value;
+  select.replaceChildren(...keys.map((k) => el("option", { value: k.itemId }, k.title)));
+  if (keys.some((k) => k.itemId === chosen)) select.value = chosen;
+  $("ssh-host-block").hidden = !keys.length;
   if (!keys.length) {
-    return box.replaceChildren(el("p", { className: "d" }, view.ssh.pageSupport === false ? t("This server's OpenPassword web app doesn't offer SSH keys to the desktop app yet — update the server.") : t("No SSH Key items in your vaults yet. Add one in OpenPassword (New Item → SSH Key).")));
+    return box.replaceChildren(
+      el(
+        "p",
+        { className: "d" },
+        view.ssh.pageSupport === false
+          ? t("This server's OpenPassword web app doesn't offer SSH keys to the desktop app yet — update the server.")
+          : list?.config.total
+            ? t("The configuration file offers none of your keys.")
+            : t("No SSH Key items in your vaults yet. Add one in OpenPassword (New Item → SSH Key)."),
+      ),
+    );
   }
   box.replaceChildren(
     ...keys.map((k) => {
@@ -166,7 +273,7 @@ async function renderKeys() {
       const gitText = `git config --global gpg.format ssh\ngit config --global user.signingkey "key::${k.publicKey.split(" ").slice(0, 2).join(" ")}"\ngit config --global commit.gpgsign true`;
       git.title = gitText;
       git.addEventListener("click", () => void api.copy(gitText).then(() => toast(t("Git commands copied"))));
-      return el("div", { className: "key" }, el("div", { className: "key-head" }, el("div", { className: "t" }, k.title), copyPub, git), el("div", { className: "mono" }, k.publicKey));
+      return el("div", { className: "key" }, el("div", { className: "key-head" }, el("div", { className: "t" }, k.vault ? `${k.title} · ${k.vault}` : k.title), copyPub, git), el("div", { className: "mono" }, k.publicKey));
     }),
   );
 }
@@ -205,6 +312,14 @@ function render() {
     $("ssh-env").textContent = `export SSH_AUTH_SOCK="${sock.replace(/^~/, "$HOME")}"`;
   }
   void renderKeys();
+  if (s.sshAgent) void renderActivity();
+
+  setSwitch("cliUnlock", s.cliUnlock && view.cli.supported, !view.cli.supported);
+  const cli = $("cli-status");
+  cli.className = view.cli.error ? "d err" : "d";
+  cli.textContent = !view.cli.supported
+    ? t("Not available on Windows: OpenPassword can't check which program is asking there.")
+    : (view.cli.error ?? (view.cli.running ? t("Running at {path}", { path: tilde(view.cli.socketPath) }) : ""));
 
   setSwitch("autoUpdate", s.autoUpdate);
   const feed = $<HTMLInputElement>("feed");

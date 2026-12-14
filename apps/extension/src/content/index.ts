@@ -8,6 +8,7 @@ import { send, type Command, type ContentState, type FillData, type PromptInfo, 
 import { classify, fillOtp, findTarget, isNewPasswordField, isVisible, passwordFields, setValue, standaloneUsername, usernameFor, type FieldKind } from "./fields.ts";
 import { captureForm, fillForm, formFieldKind, formScope, formsHere } from "./forms.ts";
 import { PasskeyBridge } from "./passkeys.ts";
+import { isSshKeyBox, sshKeyPage } from "../shared/sshpages.ts";
 import { providerFromHints, providerIconDomain, socialProvider } from "@openpassword/core/social-login";
 import type { SocialEntry } from "../shared/messages.ts";
 import { accountFromClick, accountFromForm, loginUiVisible, providerButtons, providerOfClick, providerPage, waitSignedIn } from "./social.ts";
@@ -80,7 +81,22 @@ function main() {
     return a instanceof HTMLInputElement && classify(a) ? a : null;
   };
 
-  type Target = { login: FieldKind } | { form: FormKind };
+  type Target = { login: FieldKind } | { form: FormKind } | { ssh: true };
+
+  /** the public key box on a code host's SSH key page (top frame only) */
+  const sshBox = (el: Element) =>
+    isTop &&
+    el instanceof HTMLTextAreaElement &&
+    !el.disabled &&
+    !el.readOnly &&
+    sshKeyPage(location.href) &&
+    isSshKeyBox({
+      name: el.name,
+      id: el.id,
+      placeholder: el.placeholder,
+      ariaLabel: el.getAttribute("aria-label") ?? "",
+      label: Array.from(el.labels ?? [], (l) => l.textContent ?? "").join(" ").slice(0, 200),
+    });
 
   /**
    * What a field is for: a login field, or a card / address field. A username-looking field (email,
@@ -89,6 +105,7 @@ function main() {
    */
   function targetOf(el: Element | null): Target | null {
     if (!el || !(el instanceof HTMLElement)) return null;
+    if (sshBox(el)) return { ssh: true };
     const login = classify(el);
     if (login && login !== "username") return { login };
     const form = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? formFieldKind(el) : null;
@@ -165,6 +182,7 @@ function main() {
   async function openMenuFor(field: HTMLElement, t: Target, auto: boolean) {
     try {
       if ("form" in t) await buildFormMenu(field, t.form, auto);
+      else if ("ssh" in t) await buildSshMenu(field, auto);
       else if (field instanceof HTMLInputElement) await buildMenu(field, t.login, auto);
     } catch {
       /* extension reloaded or unavailable */
@@ -206,6 +224,35 @@ function main() {
     const rows: MenuRow[] = items.map((it) => ({ kind, title: it.title, subtitle: it.subtitle, itemId: it.id, onChoose: () => void fillFormItem(it.id) }));
     if (auto && (!rows.length || focused !== field || Date.now() < suppressMenuUntil)) return;
     ui.openMenu(field, rows, { host: h, emptyText: kind === "card" ? t("No credit cards saved in OpenPassword") : t("No identities saved in OpenPassword") });
+  }
+
+  /** the vault's SSH keys, to put a public key into the box */
+  async function buildSshMenu(field: HTMLElement, auto: boolean) {
+    const st = await refreshState();
+    if (!st || !st.inlineMenu || (auto && focused !== field)) return;
+    const h = host();
+    if (st.phase !== "unlocked") {
+      if (auto) return;
+      const openPopup = () => void send("cs:openPopup").catch(() => {});
+      return ui.openMenu(field, [{ kind: "unlock", title: st.phase === "setup" ? t("Sign in to OpenPassword") : t("Unlock OpenPassword"), subtitle: t("to add an SSH public key on {host}", { host: h }), onChoose: openPopup }], { host: h });
+    }
+    const { keys } = await send("cs:sshKeys");
+    const rows: MenuRow[] = keys.map((k) => ({ kind: "sshKey", title: k.title, subtitle: `${t("Public key")} · ${k.keyType} · ${k.fingerprint.slice(0, 19)}…`, onChoose: () => void fillSshKey(k.itemId, field) }));
+    if (auto && (!rows.length || focused !== field || Date.now() < suppressMenuUntil)) return;
+    ui.openMenu(field, rows, { host: h, emptyText: t("No SSH keys saved in OpenPassword") });
+  }
+
+  async function fillSshKey(itemId: string, field: HTMLElement) {
+    suppressMenuUntil = Date.now() + 1500;
+    ui.closeMenu();
+    try {
+      const { publicKey } = await send("cs:sshPublicKey", { itemId });
+      if (!(field instanceof HTMLTextAreaElement) || !field.isConnected || !sshKeyPage(location.href)) return;
+      whileFilling(() => setValue(field, publicKey));
+      ui.flash(field);
+    } catch (e) {
+      ui.toast(e instanceof Error ? e.message : t("Couldn't fill"));
+    }
   }
 
   async function buildMenu(field: HTMLInputElement, kind: FieldKind, auto: boolean) {
@@ -472,7 +519,8 @@ function main() {
         opening.keys.push(e.key);
         return;
       }
-      if (e.key === "ArrowDown" && f === focused && focused && focusedKind && !ui.menuOpen && state?.inlineMenu) {
+      // (in a key box with text in it, the arrows move the cursor)
+      if (e.key === "ArrowDown" && f === focused && focused && focusedKind && !ui.menuOpen && state?.inlineMenu && !(focused instanceof HTMLTextAreaElement && focused.value)) {
         e.preventDefault();
         opening = { field: focused, keys: ["ArrowDown"] };
         void openMenuFor(focused, focusedKind, false);
@@ -500,6 +548,7 @@ function main() {
       return;
     }
     const target = targetOf(deepActive());
+    if (target && "ssh" in target) return void openMenuFor(deepActive() as HTMLElement, target, false);
     const formKind: FormKind | null = command === "fill-card" ? "card" : command === "fill-identity" ? "identity" : target && "form" in target ? target.form : null;
     if (formKind) {
       if (formKind === "card" && !window.isSecureContext) return ui.toast(t("OpenPassword only fills cards on secure (HTTPS) pages."));

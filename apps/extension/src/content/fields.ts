@@ -114,11 +114,12 @@ export function isNewPasswordField(el: HTMLInputElement): boolean {
 // ───────────────────────────── filling ─────────────────────────────
 
 const nativeValueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+const nativeTextAreaSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
 
-export function setValue(el: HTMLInputElement, value: string) {
+export function setValue(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
   el.focus({ preventScroll: true });
   el.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, composed: true, key: "Unidentified" }));
-  nativeValueSetter.call(el, value);
+  (el instanceof HTMLTextAreaElement ? nativeTextAreaSetter : nativeValueSetter).call(el, value);
   el.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, inputType: "insertReplacementText", data: value }));
   el.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, composed: true, key: "Unidentified" }));
   el.dispatchEvent(new Event("change", { bubbles: true }));

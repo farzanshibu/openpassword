@@ -91,6 +91,7 @@ function avatar(row: UiRow): HTMLElement {
   if (row.kind === "generate") return h("div", { class: "avatar accent" }, icon("wand"));
   if (row.kind === "unlock") return h("div", { class: "avatar accent" }, icon("lock"));
   if (row.kind === "card") return h("div", { class: "avatar" }, icon("card"));
+  if (row.kind === "sshKey") return h("div", { class: "avatar" }, icon("key"));
   if (row.kind === "identity") return h("div", { class: "avatar" }, icon("home"));
   const av = h("div", { class: row.color ? "avatar brand" : "avatar" }, letter);
   if (row.color && /^#[0-9a-f]{3,8}$/i.test(row.color)) av.style.background = row.color;

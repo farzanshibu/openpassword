@@ -382,5 +382,9 @@
   "company": "entreprise",
   "birth date": "date de naissance",
   "OpenPassword didn't respond. Try again.": "OpenPassword n’a pas répondu. Réessayez.",
-  "Item": "Élément"
+  "Item": "Élément",
+  "OpenPassword doesn't fill SSH keys on this page.": "OpenPassword ne remplit pas de clés SSH sur cette page.",
+  "to add an SSH public key on {host}": "pour ajouter une clé publique SSH sur {host}",
+  "Public key": "Clé publique",
+  "No SSH keys saved in OpenPassword": "Aucune clé SSH enregistrée dans OpenPassword"
 }

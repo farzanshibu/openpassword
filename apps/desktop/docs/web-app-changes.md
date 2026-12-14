@@ -71,6 +71,24 @@ A row linking to the app's own window, where the SSH agent and updates are set:
 )}
 ```
 
-How it's verified on the desktop side today: `tests/ssh.e2e.ts` (with test-only keys standing in for the vault page's
-answers) and `tests/quick-access-icons.e2e.ts` (canned search results with sign-in methods). Once the web change is in,
-the SSH test can create an SSH Key item via the API instead.
+## 4. SSH vault names and `opw` unlock
+
+Also in `apps/web/src/lib/desktop.ts` / `components/desktop/integration.ts`:
+
+```ts
+// DesktopRequest: add
+  | { type: "cli-unlock-key"; userId: string }
+
+// sshKeys(): each entry also says which vault it's in (the agent's configuration file can choose by vault)
+    out.push({ itemId: it.id, title: it.title || info.keyType, publicKey: info.publicKey, vaultId: it.vaultId, vault: vaultName });
+
+// handle(): the account key, for an `opw signin` the person just approved in the desktop app
+    case "cli-unlock-key":
+      return accountKey(req.userId);   // toB64(await rawSymKey(keys)) while unlocked and signed in as that user, else null
+```
+
+Without them the app still works: vault entries in the agent's configuration file are reported as unusable, and
+unlocking `opw` says the server's web app is too old.
+
+`tests/ssh.e2e.ts` and `tests/cli-unlock.e2e.ts` use the real web app's answers; `OPENPASSWORD_TEST_OLD_WEB=1` runs
+them against a server build that predates this section.

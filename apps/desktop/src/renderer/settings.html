@@ -55,7 +55,39 @@
             <div class="t">Keys</div>
             <div id="ssh-keys" class="keys"><p class="d">Unlock OpenPassword to see your SSH keys.</p></div>
           </div>
+          <div class="block" id="ssh-host-block">
+            <div class="t">One key for one host</div>
+            <p class="d">Saves the key's public half and copies an ssh_config entry that offers only that key to the host.</p>
+            <form class="inline" id="host-form">
+              <input id="host" class="mono" placeholder="example.com" aria-label="Host name" spellcheck="false" autocomplete="off" />
+              <select id="host-key" aria-label="Key"></select>
+              <button type="submit">Copy</button>
+            </form>
+            <p id="host-error" class="alert" hidden></p>
+            <div class="snippet" id="host-snippet-box" hidden><pre id="host-snippet" class="mono"></pre></div>
+          </div>
+          <div class="row">
+            <div class="texts">
+              <div class="t">Which keys, in what order</div>
+              <div class="d">Servers count every key offered as a login attempt. A configuration file can limit the keys and order them.</div>
+              <div class="d mono" id="ssh-config-file"></div>
+              <div class="d" id="ssh-config-state"></div>
+            </div>
+            <button id="ssh-config-create">Create File</button>
+          </div>
+          <div class="block">
+            <div class="head"><div class="t">Activity</div><button id="activity-clear" class="sm" type="button">Clear</button></div>
+            <p class="d">Signature requests, kept on this computer only.</p>
+            <div id="activity" class="activity"></div>
+          </div>
         </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Command line</h2>
+      <div class="card group">
+        <div class="row"><div class="texts"><div class="t">Unlock opw with OpenPassword</div><div class="d">While OpenPassword is unlocked, approve opw signin here instead of typing your password. Every request names the program asking, and approving it gives that program access to your vaults.</div><div class="d" id="cli-status"></div></div><button class="switch" role="switch" id="cliUnlock" aria-label="Unlock opw with OpenPassword"></button></div>
       </div>
     </section>
 

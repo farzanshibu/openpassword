@@ -378,5 +378,9 @@
   "company": "公司",
   "birth date": "出生日期",
   "OpenPassword didn't respond. Try again.": "OpenPassword 未响应。请重试。",
-  "Item": "项目"
+  "Item": "项目",
+  "OpenPassword doesn't fill SSH keys on this page.": "OpenPassword 不会在此页面填写 SSH 密钥。",
+  "to add an SSH public key on {host}": "以便在 {host} 上添加 SSH 公钥",
+  "Public key": "公钥",
+  "No SSH keys saved in OpenPassword": "OpenPassword 中未保存 SSH 密钥"
 }

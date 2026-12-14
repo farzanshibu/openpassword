@@ -14,6 +14,7 @@ import { createMenus, listenMenus } from "./menus.ts";
 import { siteShown, socialAccount, socialEntriesFor, socialIntent, socialSignInTab } from "./social.ts";
 import { confirmDone, confirmGet as uiConfirmGet, uiClose, uiGet, uiOpen, uiResult, uiSize, uiUpdate } from "./uiframes.ts";
 import { beginCreate, beginGet, cancelRequest, confirmCreate, confirmGet } from "./passkeys.ts";
+import { sshKeyChoices, sshPublicKey } from "./sshfill.ts";
 import { approveCheck, approveStart, approveStop, denyDevice, pendingDevices, ssoCancel, ssoLinkPoll, ssoLinkSubmit, ssoStart, ssoTabRemoved, ssoTabUpdated } from "./sso.ts";
 import {
   S,
@@ -201,6 +202,14 @@ const fromContent: Partial<Record<MsgType, Handler>> = {
     if (phase() !== "unlocked") throw new ExtError(t("OpenPassword is locked."), "locked");
     return fillForSender(s, (m as Msg<"cs:fill">).itemId);
   },
+  "cs:sshKeys": (_m, s) => {
+    if (phase() !== "unlocked") throw new ExtError(t("OpenPassword is locked."), "locked");
+    return sshKeyChoices(s);
+  },
+  "cs:sshPublicKey": (m, s) => {
+    if (phase() !== "unlocked") throw new ExtError(t("OpenPassword is locked."), "locked");
+    return sshPublicKey(s, (m as Msg<"cs:sshPublicKey">).itemId);
+  },
   "cs:captured": async (m, s) => ({ prompt: await captured(s, m as Msg<"cs:captured">) }),
   "cs:formItems": async (m) => ({ items: await formItems((m as Msg<"cs:formItems">).kind) }),
   "cs:fillForm": async (m, s) => {
@@ -299,7 +308,7 @@ const NO_ITEMS = new Set<MsgType>([
   "ui:confirmGet",
 ]);
 /** requests that mean someone is using OpenPassword (for auto-lock where there's no idle API) */
-const ACTIVITY = new Set<MsgType>(["state", "items", "fillTab", "fillPassword", "cs:fill", "cs:fillForm", "cs:promptAction", "pk:createConfirm", "pk:getConfirm", "socialSignIn", "saveLoginFromTab", "cs:socialUsed"]);
+const ACTIVITY = new Set<MsgType>(["state", "items", "fillTab", "fillPassword", "cs:fill", "cs:fillForm", "cs:promptAction", "pk:createConfirm", "pk:getConfirm", "socialSignIn", "saveLoginFromTab", "cs:socialUsed", "cs:sshPublicKey"]);
 
 async function handle(msg: Msg, sender: chrome.runtime.MessageSender): Promise<unknown> {
   await ready;

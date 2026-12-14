@@ -33,6 +33,7 @@ What it does, in every browser:
 - **Setup codes** — on the sign-in screen, "Paste a setup code" (or paste `openpassword://setup?…` anywhere in the
   form) fills the server, email and Secret Key. You get the code in OpenPassword on a signed-in device under
   Settings → Devices → Set up another device.
+- **SSH public keys** on code hosts' key pages — see [SSH public keys](#ssh-public-keys).
 - Auto-lock, offline mode (an encrypted copy of the vault in `storage.local`), clipboard clearing after 90 s.
 - **Vault permissions** (the twelve of `docs/vault-permissions.md`, via `vaultCan` from `@openpassword/core`):
   - new logins, cards, addresses, passkeys and sign-in methods go to the **first vault with Create items**
@@ -62,6 +63,23 @@ What it does, in every browser:
   offline copy, the session, its encrypted preferences and the stored Secret Key, and shows the sign-in screen with
   the reason (server address and email kept). Other ended sessions (signed out elsewhere, password changed) show
   the server's reason on the lock screen; unlocking signs in again.
+
+## SSH public keys
+
+On the "add SSH key" and deploy key pages of **github.com, gitlab.com, bitbucket.org, codeberg.org, gitea.com,
+meta.sr.ht and dev.azure.com**, the key box gets the OpenPassword badge and a menu of your SSH Key items (title, type,
+fingerprint). Clicking one puts its **public** key into the box — without the key's comment, and nothing else is filled
+or submitted. Keyboard: ArrowDown in the empty box, or the fill shortcut.
+
+- The **exact host over https** and a key page on it (`src/shared/sshpages.ts`): no subdomains, look-alikes, other
+  ports or self-hosted instances. GPG key boxes on the same pages are left alone.
+- The background checks the page again from the URL the browser reports (top frame only), reads the public half of the
+  stored key itself and sends only that. Private keys never leave the background.
+- Public keys aren't secrets, so this also works in vaults shared without *View and copy passwords*.
+- Archived and deleted items aren't offered; nor are keys stored as PEM, whose public half isn't read (use an OpenSSH
+  format key).
+- *The pages were tested with copies of their key boxes served locally, not with the real sites*: a site that renames
+  its box, especially a modal built at run time (Bitbucket, Azure DevOps), may not be recognised.
 
 ## Build
 

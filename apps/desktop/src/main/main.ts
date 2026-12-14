@@ -7,6 +7,7 @@ import { initLocale, localeEvents, setPageLocale } from "./i18n.ts";
 import { appWindow, createAppWindow, setQuitting, showAppWindow } from "./app-window.ts";
 import { lastPlanForTests, openAccessibilitySettings } from "./autotype.ts";
 import { clearOnQuit } from "./clipboard.ts";
+import { cliUnlockLog, cliUnlockStatus, forgetCliGrants, initCliUnlock, setCliTestKey, shutdownCliUnlock } from "./cli-unlock.ts";
 import { isTestMode } from "./env.ts";
 import { applyLoginItem, launchedAtLogin } from "./login-item.ts";
 import { buildAppMenu } from "./menu.ts";
@@ -26,6 +27,7 @@ import { checkSession, initSessionWatch } from "./session-watch.ts";
 import { registerSettingsWindow, reloadSettingsWindow, showSettingsWindow } from "./settings-window.ts";
 import { initSsh, setSshTestKeys, shutdownSsh, sshStatus } from "./ssh.ts";
 import { approvalLog } from "./ssh-agent.ts";
+import { sshActivity } from "./ssh-activity.ts";
 import { checkForUpdates, initUpdater, updateStatus } from "./updater.ts";
 import { stubQuickAccess } from "./quick-access.ts";
 import { t } from "@openpassword/core/i18n/index";
@@ -56,6 +58,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   hardenApp(() => settings().serverUrl);
   app.on("will-quit", () => void shutdownSsh());
+  app.on("will-quit", () => shutdownCliUnlock());
   app.on("before-quit", () => {
     setQuitting();
     clearOnQuit();
@@ -113,6 +116,8 @@ async function handleDeepLink(url: string) {
 }
 
 function lockNow(reason: LockReason) {
+  // at once, not only when the page has locked
+  forgetCliGrants();
   if (vaultState().phase === "unlocked") lockVault();
   if (reason !== "idle") hideQuickAccess();
 }
@@ -146,6 +151,7 @@ function start() {
   initIcons();
   initSessionWatch();
   initSsh();
+  initCliUnlock();
   initUpdater();
   initPowerLock(lockNow);
   initQuickAccess();
@@ -184,6 +190,10 @@ function start() {
       checkSession,
       iconCacheSize,
       sshStatus,
+      sshActivity,
+      cliUnlockStatus,
+      cliUnlockRequests: () => cliUnlockLog,
+      setCliTestKey,
       sshApprovals: () => approvalLog.map((a) => ({ client: a.client.name, app: a.client.app, key: a.key.title, purpose: a.purpose })),
       stubQuickAccess,
       showSettingsWindow,

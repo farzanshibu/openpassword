@@ -3,8 +3,8 @@
 The OpenPassword desktop app for macOS, Windows and Linux (Electron). It opens **your own OpenPassword server** in its
 window — the vault UI and its API stay same-origin and always match the server's version — and adds what a browser
 tab can't: Touch ID unlock, locking with the computer, a menu-bar/tray icon, **Quick Access** (a global search
-window), **filling sign-in forms in other apps**, an **SSH agent** (with Git commit signing), self-hosted
-**auto-update**, and (macOS) a system-wide **AutoFill credential provider**.
+window), **filling sign-in forms in other apps**, an **SSH agent** (with Git commit signing), approving
+`opw signin` with Touch ID, self-hosted **auto-update**, and (macOS) a system-wide **AutoFill credential provider**.
 
 ```
 apps/desktop
@@ -71,6 +71,7 @@ setup code into the sign-in page's email or Secret Key field does the same.
 | **Website logos** | Quick Access shows each site's logo from the server's icon service (`GET /api/icons?domain=…`). The main process fetches them with the app window's session cookie, accepts only raster images whose bytes match their type (≤ 200 KB), and hands Quick Access `data:` URLs (the local page can't reach the server); cached in memory (cleared on sign-out / server change) and by Chromium's HTTP cache. A 403 (the account turned icons off) or 404 keeps the letter tile. |
 | **Sign-in methods** | Quick Access lists an item's "Sign in with Google · me@gmail.com" methods with the provider's logo, and opens the linked provider login. The vault page sends them once the web app includes them (`docs/web-app-changes.md`). |
 | **SSH agent** | See "SSH agent" below. |
+| **Unlocking opw** (macOS, Linux) | Off by default. See "Unlocking opw" below. |
 | **Updates** | electron-updater with your own feed (generic provider), off by default; see "Updates". |
 | **Desktop Settings** | The app's own window (*OpenPassword → Desktop Settings…*, ⌘⌥, / Ctrl+Alt+,; also in the tray): start-up, Quick Access, SSH agent, updates. A local page — the server's web app can open it (bridge `openDesktopSettings`) but can't change what's in it. |
 | **SSO** | Single sign-on runs in a separate window without the bridge; when the identity provider sends you back to the server, that window closes and the app window continues. (Not tested against a real identity provider.) |
@@ -165,6 +166,13 @@ skipped — the vault already encrypts them) to anything that speaks the agent p
   Authentication Agent* service first) — **untested, built on macOS**;
 * `~/.ssh/config`: `Host *` / `IdentityAgent "~/.openpassword/agent.sock"`, or `export SSH_AUTH_SOCK=…` (Desktop
   Settings shows both, with Copy buttons);
+* **which keys, in what order**: an optional `~/.openpassword/ssh-agent.json` (create it from Desktop Settings), so
+  servers that limit authentication attempts get the right key first. A file another user owns or could write, or one
+  with a mistake, offers **no** keys;
+* **one key for one host**: Desktop Settings saves a key's public half to `~/.openpassword/keys/` and copies the
+  `ssh_config` entry (`IdentityFile` + `IdentitiesOnly yes`);
+* **activity log**: every signature request (time, program, key, what for, allowed or denied), on this computer only,
+  clearable;
 * **Git commit signing**: `git config --global gpg.format ssh`, `user.signingkey "key::ssh-ed25519 AAAA…"`,
   `commit.gpgsign true` (Desktop Settings → *Copy Git signing setup* per key). Git runs `ssh-keygen -Y sign`, which
   signs through the agent.
@@ -177,10 +185,56 @@ socket's peer (`lsof` on macOS, `ss -xp` on Linux, from the `iproute2` package; 
 is locked, a request brings the app window forward and waits (up to a minute) for an unlock; otherwise no keys are
 listed. The agent is read-only (no adding/removing keys, no agent locking).
 
+The configuration file, per-host setup, WSL and the rest: [docs/ssh.md](../../docs/ssh.md).
+
 **Keys never live in the main process.** Listing asks the vault page for public keys; each approved signature asks
 for that one private key, signs with Node's crypto and drops it. This needs the web app to answer `ssh-keys` /
 `ssh-private-key` (see `docs/web-app-changes.md`); until then the agent reports that the server's web app doesn't
 offer SSH keys yet.
+
+## Unlocking opw
+
+*Desktop Settings → Command line → Unlock opw with OpenPassword* (macOS and Linux; **off by default**). While the app
+is unlocked, `opw signin` at a terminal asks the app, which shows who is asking — Touch ID on Macs that have it, else a
+dialog whose default is *Deny* — and on approval the CLI is signed in without the password:
+
+```sh
+eval $(opw signin)              # asks the app first when it offers this; --no-desktop types the password instead
+```
+
+It works for an account `opw` has already signed in to **with password and two-factor** on this computer and whose
+server session it still holds (encrypted); it never signs `opw` in to a new account and creates no server session.
+After `opw signout` the next sign-in needs the password again. The server's web app has to answer the desktop bridge's
+`cli-unlock-key` request.
+
+### Threat model
+
+**What is handed over.** The account key: the key that opens the account's private key and, through it, every vault.
+That is what typing the password gives `opw`, and approving is exactly as serious. Nothing else is sent — no password,
+Secret Key, server session or item. `opw` can't work with less: it decrypts your vaults itself.
+
+**Who can ask.** Only programs running as you (or as root): the socket `~/.openpassword/desktop.sock` is 0600 in a
+0700 folder. So the thing to defend against is *another program of yours* asking.
+
+| Threat | What stops it, and what doesn't |
+|---|---|
+| Another user on the computer | File permissions. |
+| A program asking behind your back | Every request needs your approval; nothing is remembered. While locked, requests are refused without any prompt. |
+| A program that pretends to be `opw` | **Nothing can verify it**: `opw` is a script or unsigned binary, so there is no signature to check. The prompt names the executable the kernel reports (`/proc/<pid>/exe`, `lsof`), not what the program says about itself — but for a Node.js `opw` that is `node`, which other scripts run in too. **Approve only a request you just made.** |
+| Prompt bombing, or clicking through | One prompt at a time, none queued; after *Deny*, silence for 30 s (10 minutes after three in a row). Return and Escape deny. |
+| Hiding behind another process | Refused when the caller can't be identified, or when more than one process holds the connection (a fork); identified again after you approve, and refused if it changed. |
+| The app locking while the prompt is up | The approval is void. |
+| Something else listening on the socket path | It learns the server address, email and account id `opw` sends, nothing secret, and what it sends back must open the account's keyset. |
+| Theft of the session file and session variable later | A desktop session is sealed with the session secret **and** a second secret held only in the app's memory, given out only while unlocked. Lock, sign-out, quit or turning the setting off destroys it: `opw` (and the SDK) can't open the session any more. |
+| **A program you approved by mistake** | **Not recoverable by locking.** It has the account key and can keep it. Treat it like a leaked password, and replace the Secret Key / recover the account. |
+| Malware running as you with accessibility control, or a debugger | Out of scope, as for typing the password: it could click the dialog (Touch ID can't be clicked), read `opw`'s memory or capture your keystrokes. |
+
+**Limits.** `opw` asks the app for the second secret on each command without a prompt; on its own that secret opens
+nothing. Locking ends the sessions `opw` holds; it can't take back a key a program already copied. The prompt can't say
+*which* script an interpreter is running (the command line is the program's own to rewrite, so it isn't shown).
+
+**Windows** isn't supported: Node.js can neither restrict a named pipe to your user nor tell who is on the other end,
+so the setting is disabled there.
 
 ## Updates
 
@@ -225,10 +279,11 @@ Quick Access and first-run handlers only answer their own local page. Through it
   Copy/Type/Fill in Quick Access, lock/unlock, saving a new login;
 * turn Touch ID unlock on/off for the signed-in user, and receive the account key after a successful Touch ID prompt;
 * read/change desktop settings (shortcut, login item, start in tray, press Return) — **not** the server address,
-  the update feed or the SSH agent, which only change in the app's own windows;
+  the update feed, the SSH agent or unlocking opw, which only change in the app's own windows;
 * check/open the Accessibility settings, open Quick Access and the Desktop Settings window;
-* answer `ssh-keys` (public keys) and, after the person approved a signature in the app, `ssh-private-key` for that
-  one key.
+* answer `ssh-keys` (public keys and their vaults) and, after the person approved a signature in the app,
+  `ssh-private-key` for that one key;
+* answer `cli-unlock-key` with the account key after the person approved an `opw signin` in the app.
 
 The page can't type into other apps, read the clipboard, open files or run programs: auto-type only happens on a
 Quick Access user action, in the main process.
@@ -249,6 +304,9 @@ Quick Access user action, in the main process.
   as you could ask Windows Hello to sign with the same credential (Windows doesn't bind it to one unpackaged app), so
   only approve Hello prompts you started.
 * `window-state.json` — window position.
+* `ssh-activity.json` — the SSH agent's activity log (key titles and public fingerprints, program names; no keys).
+  Cleared from Desktop Settings and when Travel Mode turns on.
+* Nothing for unlocking opw: its second secrets exist only in memory.
 * AutoFill (only if turned on): `~/Library/Group Containers/<group>/autofill-v1.json` — the encrypted index, K wrapped
   with the account key, the keyset's encrypted account key, KDF parameters, email and **Secret Key** (like the web
   app's offline copy: useless without the password), and `pending/*.json` (passkeys queued by the extension,
@@ -269,7 +327,8 @@ validation, load only from the ASAR, no extra `file://` privileges.
 **Test hooks** (`src/main/env.ts`) exist only when `app.isPackaged` is false **and** `OPENPASSWORD_DESKTOP_TEST=1`:
 `OPENPASSWORD_DESKTOP_TEST_BIOMETRICS=approve|deny` replaces the Touch ID prompt (on Linux also standing in a keychain),
 `OPENPASSWORD_DESKTOP_TEST_HELLO=<script>` runs `tests/fake-hello.mjs` in place of the Windows Hello helper, and `OPENPASSWORD_DESKTOP_TEST_SSH_APPROVAL`
-the SSH approval prompt; also a separate data folder, socket path and AutoFill folder, fake idle time, in-memory SSH
+the SSH approval prompt and `OPENPASSWORD_DESKTOP_TEST_CLI_APPROVAL` the `opw signin` one; also a separate data folder,
+socket paths, `~/.openpassword` (`OPENPASSWORD_DESKTOP_TEST_HOME`) and AutoFill folder, fake idle time, in-memory SSH
 keys, canned Quick Access results, and `globalThis.__openPasswordTest` for Playwright. A packaged app ignores them all (and the inspect fuse prevents
 attaching a debugger).
 
@@ -303,7 +362,11 @@ password, TOTP, passkey assertion and registration, the pending queue).
 keys, `ssh-keygen -Y sign` signatures (Ed25519, RSA, ECDSA) verify with `ssh-keygen -Y verify`, `git commit -S`
 with `gpg.format ssh` verifies with `git verify-commit`, an SSH login to a throwaway non-root `sshd` on a high port
 works, approvals are asked once per app and forgotten on lock, denied approvals fail, a locked vault lists no keys,
-and turning it off removes the socket. `tests/updates.e2e.ts`: off by default, a local feed with a newer / older
+the activity log, the configuration file (order, selection, refusal when others can write it), a per-host public key
+that `ssh` accepts, and turning it off removes the socket. `tests/cli-unlock.e2e.ts`: the real CLI against the app's
+socket — off by default, approval without a password, the session ending on lock / setting off, refusals (locked, other
+account, a forked client), and the back-off after a denial. With a server built before the web app's `cli-unlock-key`
+and vault names, set `OPENPASSWORD_TEST_OLD_WEB=1`. `tests/updates.e2e.ts`: off by default, a local feed with a newer / older
 version, invalid addresses refused, and the vault page can't change the feed or turn on the agent.
 `tests/quick-access-icons.e2e.ts`: real logos from `/api/icons` (needs a network connection), letter tiles for sites
 without one, sign-in methods, and the 403 fallback when the account turns icons off.
