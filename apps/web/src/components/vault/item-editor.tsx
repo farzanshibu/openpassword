@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
   ChevronDown,
@@ -52,6 +52,7 @@ import { navigate } from "@/lib/router";
 import { markStartHere } from "@/lib/prefs";
 import { moveItems, saveItem, uploadAttachment, useVault } from "@/lib/vault";
 import { RelatedFieldInput } from "./related-items";
+import { EnvironmentEditor, cleanVariables, isVariableField, variableProblems } from "./environment";
 import { formatBytes, useTotp } from "./field-view";
 import { GeneratorPopover } from "./generator";
 import { ui } from "./ui-store";
@@ -644,15 +645,20 @@ export function ItemEditor({ item: initial, mode, onBack }: { item: Item; mode: 
   const save = async () => {
     if (saving) return;
     setSaving(true);
+    if (item.category === "ENVIRONMENT" && variableProblems(item).size) {
+      setSaving(false);
+      toast(t("Fix the variable names marked in red first."), { icon: "error" });
+      return;
+    }
     const title =
       item.title.trim() ||
       (item.websites[0]?.url ? hostname(item.websites[0].url) : "") ||
       `Untitled ${def.name}`;
     const cleaned: Item = {
-      ...item,
+      ...(item.category === "ENVIRONMENT" ? cleanVariables(item) : item),
       title,
       websites: item.websites.filter((w) => w.url.trim()).map((w) => ({ ...w, url: normalizeUrl(w.url) })),
-      sections: item.sections.filter((s, i) => i === 0 || s.fields.length || s.title.trim()),
+      sections: (item.category === "ENVIRONMENT" ? cleanVariables(item) : item).sections.filter((s, i) => i === 0 || s.fields.length || s.title.trim()),
       updatedAt: Date.now(),
       updatedBy: me.id,
     };
@@ -746,110 +752,137 @@ export function ItemEditor({ item: initial, mode, onBack }: { item: Item; mode: 
             />
           </div>
 
-          {main.fields.length > 0 && (
-            <div className="mt-5 rounded-xl bg-card ring-1 ring-line">
-              <div className="divide-y divide-line">
-                <SectionFields section={main} item={item} onChange={setSection} removable={(f) => !templateLabels.has(f.label) || !!f.file || f.type === "otp"} />
+          {item.category === "ENVIRONMENT" ? (
+            <>
+              <EnvironmentEditor item={item} onChange={setItem} />
+              {/* anything else kept on the item, like an attached file */}
+              {item.sections.some((sec) => sec.fields.some((f) => !isVariableField(f))) && (
+                <div className="mt-3 divide-y divide-line rounded-xl bg-card ring-1 ring-line">
+                  {item.sections.map((sec) => (
+                    <Fragment key={sec.id}>
+                      {sec.fields.filter((f) => !isVariableField(f)).map((f) => (
+                        <FieldRow
+                          key={f.id}
+                          field={f}
+                          item={item}
+                          drag={{ dragging: false, onDragStart: () => {}, onDragEnter: () => {}, onDragEnd: () => {} }}
+                          onChange={(next) => setSection({ ...sec, fields: sec.fields.map((x) => (x.id === f.id ? next : x)) })}
+                          onRemove={() => setSection({ ...sec, fields: sec.fields.filter((x) => x.id !== f.id) })}
+                        />
+                      ))}
+                    </Fragment>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+            {main.fields.length > 0 && (
+              <div className="mt-5 rounded-xl bg-card ring-1 ring-line">
+                <div className="divide-y divide-line">
+                  <SectionFields section={main} item={item} onChange={setSection} removable={(f) => !templateLabels.has(f.label) || !!f.file || f.type === "otp"} />
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {item.category === "LOGIN" && mode === "new" && !hasSignIn && !main.fields.some((f) => f.purpose === "PASSWORD" && f.value) && (
-            <SignInWithChooser onChoose={(provider) => setSignIn({ provider, replacePassword: true })} />
-          )}
-          {item.category === "LOGIN" && (hasSignIn || mode === "edit") && (
-            <button type="button" onClick={() => setSignIn({ provider: null, replacePassword: false })} className="mt-2 flex items-center gap-1.5 px-1 text-[13px] font-medium text-link hover:underline">
-              <Plus size={14} /> {" "}{t("add sign-in method")}
-            </button>
-          )}
-          <AddSignInMethodDialog
-            open={!!signIn}
-            item={item}
-            initialProvider={signIn?.provider}
-            onClose={() => setSignIn(null)}
-            onAdd={(next) => {
-              const replace = signIn?.replacePassword;
-              setItem(
-                replace
-                  ? { ...next, sections: next.sections.map((sec, n) => (n === 0 ? { ...sec, fields: sec.fields.filter((f) => !(f.purpose === "PASSWORD" && !f.value)) } : sec)) }
-                  : next,
-              );
-              setSignIn(null);
-            }}
-          />
-
-          {(item.websites.length > 0 || def.website) && <WebsiteRows websites={item.websites} onChange={(websites) => update({ websites })} />}
-          {item.websites.length === 0 && !def.website && (
-            <button type="button" onClick={() => update({ websites: [newWebsite()] })} className="mt-3 flex items-center gap-1.5 px-1 text-[13px] font-medium text-link hover:underline">
-              <Plus size={14} /> {" "}{t("add website")}
-            </button>
-          )}
-
-          <Menu
-            width={300}
-            trigger={(
-              <button
-                type="button"
-               
-                className={cx("mt-3 flex h-9 w-full items-center gap-1.5 rounded-lg bg-addmore px-4 text-[13px] font-medium text-link ring-1 ring-accent/20 hover:brightness-110", "aria-expanded:ring-accent/50")}
-              >
-                <Plus size={15} /> {" "}{t("add more")}
-                <ChevronDown size={15} className="ml-auto" />
+            {item.category === "LOGIN" && mode === "new" && !hasSignIn && !main.fields.some((f) => f.purpose === "PASSWORD" && f.value) && (
+              <SignInWithChooser onChoose={(provider) => setSignIn({ provider, replacePassword: true })} />
+            )}
+            {item.category === "LOGIN" && (hasSignIn || mode === "edit") && (
+              <button type="button" onClick={() => setSignIn({ provider: null, replacePassword: false })} className="mt-2 flex items-center gap-1.5 px-1 text-[13px] font-medium text-link hover:underline">
+                <Plus size={14} /> {" "}{t("add sign-in method")}
               </button>
             )}
-            entries={addMore}
-          />
-          <input
-            ref={fileRef}
-            type="file"
-            hidden
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (!f) return;
-              try {
-                const ref = await uploadAttachment(item.vaultId, f, item.id);
-                addToMain({ ...makeField("file", "file", f.name), file: ref });
-                toast(t("Attached {name}", { name: f.name }));
-              } catch (err) {
-                toastError(err);
-              }
-            }}
-          />
+            <AddSignInMethodDialog
+              open={!!signIn}
+              item={item}
+              initialProvider={signIn?.provider}
+              onClose={() => setSignIn(null)}
+              onAdd={(next) => {
+                const replace = signIn?.replacePassword;
+                setItem(
+                  replace
+                    ? { ...next, sections: next.sections.map((sec, n) => (n === 0 ? { ...sec, fields: sec.fields.filter((f) => !(f.purpose === "PASSWORD" && !f.value)) } : sec)) }
+                    : next,
+                );
+                setSignIn(null);
+              }}
+            />
 
-          {item.sections.slice(1).map((s) => (
-            <div key={s.id} className="mt-4">
-              <div className="mb-1.5 flex items-center gap-2 px-1">
-                <TemplateInput
-                  aria-label={t("Section title")}
-                  className="flex-1 bg-transparent text-[12px] font-semibold uppercase tracking-wide text-fg2 outline-none placeholder:text-fg3"
-                  placeholder={t("Section title")}
-                  value={s.title}
-                  onChange={(e) => setSection({ ...s, title: e.target.value })}
-                />
-                <button type="button" className="text-[12px] text-danger hover:underline" onClick={() => setItem((i) => ({ ...i, sections: i.sections.filter((x) => x.id !== s.id) }))}>
-                  {t("Remove section")}
+            {(item.websites.length > 0 || def.website) && <WebsiteRows websites={item.websites} onChange={(websites) => update({ websites })} />}
+            {item.websites.length === 0 && !def.website && (
+              <button type="button" onClick={() => update({ websites: [newWebsite()] })} className="mt-3 flex items-center gap-1.5 px-1 text-[13px] font-medium text-link hover:underline">
+                <Plus size={14} /> {" "}{t("add website")}
+              </button>
+            )}
+
+            <Menu
+              width={300}
+              trigger={(
+                <button
+                  type="button"
+               
+                  className={cx("mt-3 flex h-9 w-full items-center gap-1.5 rounded-lg bg-addmore px-4 text-[13px] font-medium text-link ring-1 ring-accent/20 hover:brightness-110", "aria-expanded:ring-accent/50")}
+                >
+                  <Plus size={15} /> {" "}{t("add more")}
+                  <ChevronDown size={15} className="ml-auto" />
                 </button>
-              </div>
-              <div className="rounded-xl bg-card ring-1 ring-line">
-                <div className="divide-y divide-line">
-                  <SectionFields section={s} item={item} onChange={setSection} removable={() => true} />
+              )}
+              entries={addMore}
+            />
+            <input
+              ref={fileRef}
+              type="file"
+              hidden
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (!f) return;
+                try {
+                  const ref = await uploadAttachment(item.vaultId, f, item.id);
+                  addToMain({ ...makeField("file", "file", f.name), file: ref });
+                  toast(t("Attached {name}", { name: f.name }));
+                } catch (err) {
+                  toastError(err);
+                }
+              }}
+            />
+
+            {item.sections.slice(1).map((s) => (
+              <div key={s.id} className="mt-4">
+                <div className="mb-1.5 flex items-center gap-2 px-1">
+                  <TemplateInput
+                    aria-label={t("Section title")}
+                    className="flex-1 bg-transparent text-[12px] font-semibold uppercase tracking-wide text-fg2 outline-none placeholder:text-fg3"
+                    placeholder={t("Section title")}
+                    value={s.title}
+                    onChange={(e) => setSection({ ...s, title: e.target.value })}
+                  />
+                  <button type="button" className="text-[12px] text-danger hover:underline" onClick={() => setItem((i) => ({ ...i, sections: i.sections.filter((x) => x.id !== s.id) }))}>
+                    {t("Remove section")}
+                  </button>
                 </div>
-                <Menu
-                  width={220}
-                  trigger={(
-                    <button type="button" className="flex w-full items-center gap-1.5 border-t border-line px-4 py-2.5 text-[13px] font-medium text-link hover:bg-hover/60">
-                      <Plus size={14} /> {" "}{t("add field")}
-                    </button>
-                  )}
-                  entries={Object.entries(NEW_FIELD).map(([label, spec]) => ({
-                    label: t(label),
-                    onSelect: () => setSection({ ...s, fields: [...s.fields, makeField(spec.type, spec.label)] }),
-                  }))}
-                />
+                <div className="rounded-xl bg-card ring-1 ring-line">
+                  <div className="divide-y divide-line">
+                    <SectionFields section={s} item={item} onChange={setSection} removable={() => true} />
+                  </div>
+                  <Menu
+                    width={220}
+                    trigger={(
+                      <button type="button" className="flex w-full items-center gap-1.5 border-t border-line px-4 py-2.5 text-[13px] font-medium text-link hover:bg-hover/60">
+                        <Plus size={14} /> {" "}{t("add field")}
+                      </button>
+                    )}
+                    entries={Object.entries(NEW_FIELD).map(([label, spec]) => ({
+                      label: t(label),
+                      onSelect: () => setSection({ ...s, fields: [...s.fields, makeField(spec.type, spec.label)] }),
+                    }))}
+                  />
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+            </>
+          )}
 
           <div className="relative mt-3 rounded-xl bg-card px-4 py-2.5 ring-1 ring-line transition-shadow focus-within:ring-accent/60">
             <div className="text-[12px] font-medium text-label">{t("notes")}</div>

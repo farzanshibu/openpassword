@@ -6,6 +6,7 @@ export type View =
   | { kind: "all" }
   | { kind: "favorites" }
   | { kind: "watchtower"; issue?: WatchtowerKind }
+  | { kind: "environments" }
   | { kind: "vault"; id: string }
   | { kind: "tag"; path: string }
   | { kind: "archive" }
@@ -21,6 +22,7 @@ const VIEW_PATHS: Record<string, View["kind"]> = {
   AllItems: "all",
   Favorites: "favorites",
   Watchtower: "watchtower",
+  Environments: "environments",
   Vault: "vault",
   Tag: "tag",
   Archive: "archive",
@@ -46,6 +48,7 @@ export function routeToHash(r: Route): string {
   const path =
     v.kind === "all" ? "AllItems"
     : v.kind === "favorites" ? "Favorites"
+    : v.kind === "environments" ? "Environments"
     : v.kind === "watchtower" ? `Watchtower${v.issue ? "/" + v.issue : ""}`
     : v.kind === "vault" ? `Vault/${v.id}`
     : v.kind === "tag" ? `Tag/${v.path.split("/").map(encodeURIComponent).join("/")}`

@@ -7,6 +7,7 @@ import { Modal, confirmDialog } from "@/components/ui/modal";
 import { CategoryIcon } from "@/components/icons/category-icon";
 import { personalVault, useVault } from "@/lib/vault";
 import { getRoute } from "@/lib/router";
+import { variableField } from "./environment";
 import { ItemEditor } from "./item-editor";
 import { ui, useUI } from "./ui-store";
 import { t } from "@openpassword/core";
@@ -95,6 +96,8 @@ export function NewItemModal() {
     const item = newItem(state.category, vaultId!, me.id);
     if (route.view.kind === "tag") item.tags = [route.view.path];
     if (route.view.kind === "favorites") item.favorite = true;
+    // an environment starts with a row to type the first variable into
+    if (item.category === "ENVIRONMENT") item.sections[0].fields.push(variableField());
     return item;
     // a new draft each time the category changes
     // eslint-disable-next-line react-hooks/exhaustive-deps

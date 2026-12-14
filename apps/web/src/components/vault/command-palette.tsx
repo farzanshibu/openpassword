@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, KeyRound, Keyboard, LayoutGrid, Lock, Moon, Plus, Settings, ShieldCheck, Star, Sun, Trash2, UserCog, type LucideIcon } from "lucide-react";
+import { Archive, KeyRound, Keyboard, LayoutGrid, Lock, Moon, Plus, Settings, ShieldCheck, Star, Sun, Trash2, UserCog, Variable, type LucideIcon } from "lucide-react";
 import { CATEGORY_MAP, getUsername, itemSubtitle, matchesQuery, primaryUrl, type Item, categoryName } from "@openpassword/core";
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command";
 import { modKey } from "@/components/ui";
@@ -11,6 +11,7 @@ import { setPrefs, usePrefs } from "@/lib/prefs";
 import { navigate } from "@/lib/router";
 import { canOpenAdmin, lock, useVault } from "@/lib/vault";
 import { toast } from "@/components/ui/toast";
+import { variableCount } from "./environment";
 import { signInSearchText, signInSummary } from "./social-login";
 import { ui, useUI } from "./ui-store";
 import { t } from "@openpassword/core";
@@ -28,6 +29,7 @@ interface Action {
 const MAX_ITEMS = 40;
 
 function subtitle(item: Item, items: Record<string, Item>) {
+  if (item.category === "ENVIRONMENT") return variableCount(item);
   if (item.category === "LOGIN" && !getUsername(item)) return signInSummary(item, items) ?? itemSubtitle(item);
   return itemSubtitle(item) || categoryName(CATEGORY_MAP[item.category]);
 }
@@ -61,9 +63,11 @@ export function CommandPalette() {
     const list: Action[] = [
       { id: "new", label: t("New Item…"), icon: Plus, shortcut: `${modKey()}N`, keywords: ["create", "add"], run: () => ui.openNewItem() },
       { id: "new-login", label: t("New Login"), icon: Plus, keywords: ["create", "password", "website"], run: () => ui.openNewItem("LOGIN") },
+      { id: "new-environment", label: t("New Environment"), icon: Plus, keywords: ["create", "env", "dotenv", "variables"], run: () => ui.openNewItem("ENVIRONMENT") },
       { id: "generator", label: t("Password Generator"), icon: KeyRound, shortcut: `${modKey()}G`, keywords: ["random", "generate"], run: () => ui.set({ generatorOpen: true }) },
       { id: "all", label: t("All Items"), icon: LayoutGrid, run: () => navigate({ view: { kind: "all" }, itemId: null, category: null }) },
       { id: "favorites", label: t("Favorites"), icon: Star, run: () => navigate({ view: { kind: "favorites" }, itemId: null, category: null }) },
+      { id: "environments", label: t("Environments"), icon: Variable, keywords: ["env", "dotenv", "variables", "developer"], run: () => navigate({ view: { kind: "environments" }, itemId: null, category: null }) },
       { id: "watchtower", label: t("Watchtower"), icon: ShieldCheck, keywords: ["security", "weak", "reused", "breach"], run: () => navigate({ view: { kind: "watchtower" }, itemId: null, category: null }) },
       { id: "archive", label: t("Archive"), icon: Archive, run: () => navigate({ view: { kind: "archive" }, itemId: null, category: null }) },
       { id: "trash", label: t("Recently Deleted"), icon: Trash2, keywords: ["trash", "bin"], run: () => navigate({ view: { kind: "trash" }, itemId: null, category: null }) },
@@ -93,7 +97,7 @@ export function CommandPalette() {
       .sort((a, b) => Number(!a.title.toLowerCase().startsWith(q)) - Number(!b.title.toLowerCase().startsWith(q)) || a.title.localeCompare(b.title))
       .slice(0, MAX_ITEMS);
   }, [items, q]);
-  const matchedActions = q ? actions.filter((a) => a.label.toLowerCase().includes(q) || a.keywords?.some((k) => k.includes(q))) : actions.slice(0, 6);
+  const matchedActions = q ? actions.filter((a) => a.label.toLowerCase().includes(q) || a.keywords?.some((k) => k.includes(q))) : actions.slice(0, 7);
   const matchedVaults = q ? vaults.filter((v) => v.name.toLowerCase().includes(q)) : [];
 
   return (

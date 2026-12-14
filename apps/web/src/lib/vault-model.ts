@@ -54,6 +54,8 @@ export const canAll = (items: Pick<Item, "vaultId">[], name: VaultPermissionName
 /** Reactive `can` for components. */
 export function useCan(vaultId: string | undefined | null, name: VaultPermissionName): boolean {
   return useVault((s) => {
+    // a share link's snapshot (share-view.tsx) is in no vault: whoever has the link may read what's in it
+    if (vaultId === "") return name === "view_and_copy_passwords";
     if (WRITES.has(name) && s.offline) return false;
     return vaultCan(vaultId ? s.vaults.find((x) => x.id === vaultId) : undefined, name);
   });

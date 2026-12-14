@@ -69,7 +69,9 @@ export type DesktopRequest =
   /** the SSH agent's key list (public keys only) */
   | { type: "ssh-keys" }
   /** one private key, for a signature the person just approved in the desktop app (never cached there) */
-  | { type: "ssh-private-key"; itemId: string };
+  | { type: "ssh-private-key"; itemId: string }
+  /** the account key (base64), for an `opw signin` the person just approved in the desktop app */
+  | { type: "cli-unlock-key"; userId: string };
 
 export interface BiometricStatus {
   available: boolean;

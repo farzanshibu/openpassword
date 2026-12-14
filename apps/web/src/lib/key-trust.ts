@@ -42,8 +42,8 @@ export function keyTrust({ userId, keys }: Truster): KeyTrust {
 }
 
 const CHANGED_KEY_TEXT = [
-  msg("This isn't the key this browser has marked as verified. Keys change after an account recovery or reset. They can also change because someone who controls the server is trying to receive what you share. Ask them for their fingerprint some other way (in person or by phone) before continuing. Now: {now}. Before: {before}."),
-  msg("This isn't the key this browser saw before. Keys change after an account recovery or reset. They can also change because someone who controls the server is trying to receive what you share. Ask them for their fingerprint some other way (in person or by phone) before continuing. Now: {now}. Before: {before}."),
+  msg("This isn't the key this browser has marked as verified. Keys change after an account recovery or reset, or when a service account token is rotated. They can also change because someone who controls the server is trying to receive what you share. Ask them for their fingerprint some other way (in person or by phone) before continuing. Now: {now}. Before: {before}."),
+  msg("This isn't the key this browser saw before. Keys change after an account recovery or reset, or when a service account token is rotated. They can also change because someone who controls the server is trying to receive what you share. Ask them for their fingerprint some other way (in person or by phone) before continuing. Now: {now}. Before: {before}."),
 ] as const;
 
 const askAboutChange = (c: KeyChange) =>

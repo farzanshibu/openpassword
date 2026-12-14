@@ -61,7 +61,7 @@ export const ACTION_FILTERS: { value: string; label: string }[] = [
   { value: "user.", label: msg("Profile & password changes") },
   { value: "session.", label: msg("Devices") },
   { value: "file.", label: msg("Attachments") },
-  { value: "events.", label: msg("Events API tokens") },
+  { value: "events.", label: msg("API tokens") },
   { value: "emergency.", label: msg("Emergency access") },
   { value: "account_reset.", label: msg("Starting over") },
   { value: "signout", label: msg("Sign-outs") },
@@ -153,6 +153,7 @@ export function describeActivity(e: ActivityEntry, ctx: ActivityContext): ReactN
       if (d.method === "passkey") return device ? say(t("{actor} signed in with a passkey on {device}"), { device }) : say(t("{actor} signed in with a passkey"));
       return device ? say(t("{actor} signed in on {device}"), { device }) : say(t("{actor} signed in"));
     case "signin.failed":
+      if (d.reason === "expired") return say(t("Sign-in with the expired token of {actor} was refused"));
       return device ? say(t("Failed sign-in attempt for {actor} on {device}"), { device }) : say(t("Failed sign-in attempt for {actor}"));
     case "signout":
       return say(t("{actor} signed out"));
@@ -180,8 +181,10 @@ export function describeActivity(e: ActivityEntry, ctx: ActivityContext): ReactN
       return from && to ? say(t("{actor} changed {target}'s role from {from} to <b>{to}</b>"), { from, to }) : say(t("{actor} changed {target}'s role"));
     }
     case "member.suspend":
+      if (d.via === "users_api") return say(t("{target} was suspended with the API token <b>{name}</b>"), { name: str(d.name) || t("unnamed") });
       return say(t("{actor} suspended {target}"));
     case "member.reactivate":
+      if (d.via === "users_api") return say(t("{target} was reactivated with the API token <b>{name}</b>"), { name: str(d.name) || t("unnamed") });
       return say(t("{actor} reactivated {target}"));
     case "member.remove":
       return say(t("{actor} removed {who} from the account"), { who: <B>{str(d.email) || t("a person")}</B> });
@@ -221,9 +224,9 @@ export function describeActivity(e: ActivityEntry, ctx: ActivityContext): ReactN
     case "item.import":
       return inVault(t("{actor} imported an item"), t("{actor} imported an item into {vault}"));
     case "events.token_create":
-      return say(t("{actor} created the Events API token <b>{name}</b>"), { name: str(d.name) || t("unnamed") });
+      return say(t("{actor} created the API token <b>{name}</b>"), { name: str(d.name) || t("unnamed") });
     case "events.token_revoke":
-      return say(t("{actor} revoked the Events API token <b>{name}</b>"), { name: str(d.name) || t("unnamed") });
+      return say(t("{actor} revoked the API token <b>{name}</b>"), { name: str(d.name) || t("unnamed") });
     case "vault.create":
       return d.vaultType === "everyone" ? say(t("{actor} created the everyone vault {vault}")) : say(t("{actor} created the vault {vault}"));
     case "vault.update":
@@ -339,7 +342,15 @@ export function describeActivity(e: ActivityEntry, ctx: ActivityContext): ReactN
     case "service_account.create":
       return say(t("{actor} created the service account <b>{name}</b>"), { name: str(d.name) || t("Untitled") });
     case "service_account.delete":
-      return say(t("{actor} deleted a service account"));
+      return str(d.name) ? say(t("{actor} deleted the service account <b>{name}</b>"), { name: str(d.name) }) : say(t("{actor} deleted a service account"));
+    case "service_account.rotate":
+      return say(t("{actor} rotated the token of the service account <b>{name}</b>"), { name: str(d.name) || t("Untitled") });
+    case "service_account.rotate_self":
+      return say(t("The service account <b>{name}</b> replaced its own token"), { name: str(d.name) || t("Untitled") });
+    case "service_account.expiry":
+      return typeof d.expiresAt === "number"
+        ? say(t("{actor} set the token of the service account <b>{name}</b> to expire on {date}"), { name: str(d.name) || t("Untitled"), date: fullTime(d.expiresAt) })
+        : say(t("{actor} removed the expiry date of the service account <b>{name}</b>"), { name: str(d.name) || t("Untitled") });
     case "scim.user.invite":
       return say(t("Your identity provider invited {email}"), { email });
     case "scim.user.invite_revoke":

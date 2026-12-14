@@ -4,6 +4,7 @@ import { one, run } from "@/server/db";
 import { HttpError, appUrl, body, json, logActivity, noContent, route } from "@/server/http";
 import { sendMail } from "@/server/mail";
 import { DELAY_CHOICES, recoveryCodeStatus, recoveryCodesAllowed } from "@/server/recovery-code";
+import { refuseServiceAccount } from "@/server/service-accounts";
 import { msg } from "@openpassword/core";
 
 const blob = (b: EncBlob | undefined): EncBlob => {
@@ -19,6 +20,7 @@ export const GET = route(async (req) => {
 /** Create or replace the recovery code. Needs the account password, since it's a new way into the account. */
 export const PUT = route(async (req) => {
   const { user, account } = requireUser(req, { mfaExempt: true });
+  refuseServiceAccount(user);
   if (!recoveryCodesAllowed(user, account)) throw new HttpError(403, "not_available", msg("Recovery codes are for individual and family accounts. In a team account, ask an administrator to recover your account."));
   throttle(`rc-set:${user.id}`, 10, 3600_000);
   const b = await body<{ proof: SrpProof; codeId: string; verifier: string; encSymKey: EncBlob; encCodeBackup: EncBlob; delayHours: number }>(req);

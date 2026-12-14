@@ -17,6 +17,8 @@ export function filterByView(items: Item[], view: View, alerts?: Record<string, 
       return items.filter(isActive);
     case "favorites":
       return items.filter((i) => isActive(i) && i.favorite);
+    case "environments":
+      return items.filter((i) => isActive(i) && i.category === "ENVIRONMENT");
     case "vault":
       return items.filter((i) => isActive(i) && i.vaultId === view.id);
     case "tag":

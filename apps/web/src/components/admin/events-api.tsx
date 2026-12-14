@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Activity, Ban, KeyRound, Plus } from "lucide-react";
-import { EVENT_STREAMS, EVENT_STREAM_LABEL, type EventStream, type EventTokenInfo } from "@openpassword/core";
+import { API_SCOPE_LABEL, EVENT_STREAMS, USERS_API_SCOPES, type ApiTokenScope, type EventTokenInfo } from "@openpassword/core";
 import { Button, Input } from "@/components/ui";
 import { Modal, confirmDialog } from "@/components/ui/modal";
 import { toast, toastError } from "@/components/ui/toast";
@@ -13,12 +13,17 @@ import { rich } from "@/lib/i18n-rich";
 import { inSentence } from "@/lib/locale";
 
 /**
- * Admin console → Integrations → Events API: tokens for SIEM tools (Splunk, Elastic, Sentinel…) to read sign-in
- * attempts, item usage and the activity log. Each token is scoped to some streams, expires (or not), can be
- * revoked, and is shown once (the server stores its hash). Docs: docs/events-api.md.
+ * Admin console → Integrations → Events and Users API: tokens for SIEM tools (Splunk, Elastic, Sentinel…) to read
+ * sign-in attempts, item usage and the activity log, and for scripts that list, suspend and reactivate people. Each
+ * token is limited to some scopes, expires (or not), can be revoked, and is shown once (the server stores its hash).
+ * Docs: docs/events-api.md, docs/users-api.md.
  */
 
 const loadTokens = () => api.eventTokens();
+
+const scopeList = (scopes: ApiTokenScope[]) => scopes.map((s) => t(API_SCOPE_LABEL[s])).join(", ");
+const isUsersScope = (s: ApiTokenScope) => (USERS_API_SCOPES as readonly string[]).includes(s);
+const examplePath = (s: ApiTokenScope) => (isUsersScope(s) ? "/api/users" : `/api/events/${s}`);
 
 const EXPIRY: { value: string; label: string; days: number | null }[] = [
   { value: "30", label: msg("30 days"), days: 30 },
@@ -43,7 +48,7 @@ export function EventsApiPanel() {
   const base = typeof window === "undefined" ? "" : window.location.origin;
 
   const revoke = async (t_: EventTokenInfo) => {
-    if (!(await confirmDialog({ title: t("Revoke “{name}”?", { name: t_.name }), message: t("Tools using this token stop receiving events at once. This can't be undone."), confirmLabel: t("Revoke"), danger: true }))) return;
+    if (!(await confirmDialog({ title: t("Revoke “{name}”?", { name: t_.name }), message: t("Tools and scripts using this token stop working at once. This can't be undone."), confirmLabel: t("Revoke"), danger: true }))) return;
     try {
       await api.revokeEventToken(t_.id);
       tokens.mutate((l) => l.map((x) => (x.id === t_.id ? { ...x, revokedAt: Date.now() } : x)));
@@ -58,10 +63,10 @@ export function EventsApiPanel() {
       flush
       title={
         <div className="flex items-center gap-2 text-[14px] font-semibold">
-          <Activity size={16} className="text-fg2" /> {" "}{t("Events API")}
+          <Activity size={16} className="text-fg2" /> {" "}{t("Events and Users API")}
         </div>
       }
-      description={t("Let a SIEM tool read sign-in attempts, item usage and the activity log, page by page with cursors.")}
+      description={t("Tokens for tools that read sign-in attempts, item usage and the activity log, and for scripts that manage users.")}
       actions={
         <Button size="sm" variant="primary" icon={<Plus size={13} />} onClick={() => setCreating(true)}>
           {t("New Token")}
@@ -69,10 +74,10 @@ export function EventsApiPanel() {
       }
     >
       {!tokens.data ? (
-        <Pending error={tokens.error} onRetry={tokens.reload} what={t("Events API tokens")} />
+        <Pending error={tokens.error} onRetry={tokens.reload} what={t("API tokens")} />
       ) : tokens.data.length === 0 ? (
         <EmptyState icon={KeyRound} title={t("No tokens yet")}>
-          {t("Create a token for each tool that reads events, with only the events it needs.")}
+          {t("Create a token for each tool or script, with only what it needs.")}
         </EmptyState>
       ) : (
         <ul>
@@ -88,7 +93,7 @@ export function EventsApiPanel() {
                     {t_.name} <Badge tone={st.tone}>{t(st.label)}</Badge>
                   </div>
                   <div className="truncate text-[11.5px] text-fg2">
-                    {t_.scopes.map((s) => t(EVENT_STREAM_LABEL[s])).join(", ")} · {t_.createdBy ? t("created {date} by {name}", { date: fmtDate(t_.createdAt, now), name: t_.createdBy }) : t("created {date}", { date: fmtDate(t_.createdAt, now) })} ·{" "}
+                    {scopeList(t_.scopes)} · {t_.createdBy ? t("created {date} by {name}", { date: fmtDate(t_.createdAt, now), name: t_.createdBy }) : t("created {date}", { date: fmtDate(t_.createdAt, now) })} ·{" "}
                       {t_.expiresAt ? (t_.expiresAt > now ? t("expires {date}", { date: fmtDate(t_.expiresAt, now) }) : t("expired {date}", { date: fmtDate(t_.expiresAt, now) })) : t("never expires")} ·{" "}
                       <span title={t_.lastUsedAt ? fullTime(t_.lastUsedAt) : undefined}>{t("last used {when}", { when: inSentence(relTime(t_.lastUsedAt, now)) })}</span>
                   </div>
@@ -112,6 +117,9 @@ export function EventsApiPanel() {
           </span>
         ))}
         {rich(t(". Responses are <code>{ items, cursor, has_more }</code>: pass <code2>?cursor=</code2> back to get newer events. Item titles and vault names are end-to-end encrypted, so events carry ids only."), { code: (c) => <code className="font-mono">{c}</code>, code2: (c) => <code className="font-mono">{c}</code> })}
+        <p className="mt-1.5">
+          {rich(t("Users API: <code>GET {base}/api/users</code> lists people, and <code2>POST {base}/api/users/<id>/suspend</code2> or <code3>/reactivate</code3> changes them. Owners are never affected."), { code: (c) => <code className="break-all font-mono">{c}</code>, code2: (c) => <code className="break-all font-mono">{c}</code>, code3: (c) => <code className="font-mono">{c}</code> }, { base })}
+        </p>
       </div>
       {creating && (
         <CreateTokenModal
@@ -141,9 +149,9 @@ export function EventsApiPanel() {
             </Callout>
             <CopyField value={created.token} label={t("token")} sensitive />
             <p className="text-[12.5px] text-fg2">
-              {created.expiresAt ? t("Can read: {list}. Expires {date}.", { list: created.scopes.map((s) => t(EVENT_STREAM_LABEL[s])).join(", "), date: fullTime(created.expiresAt) }) : t("Can read: {list}. Doesn't expire.", { list: created.scopes.map((s) => t(EVENT_STREAM_LABEL[s])).join(", ") })}
+              {created.expiresAt ? t("Allows: {list}. Expires {date}.", { list: scopeList(created.scopes), date: fullTime(created.expiresAt) }) : t("Allows: {list}. Doesn't expire.", { list: scopeList(created.scopes) })}
             </p>
-            <CopyField value={`curl -H "Authorization: Bearer ${created.token}" ${base}/api/events/${created.scopes[0]}`} label={t("example request")} sensitive />
+            <CopyField value={`curl -H "Authorization: Bearer ${created.token}" ${base}${examplePath(created.scopes[0])}`} label={t("example request")} sensitive />
           </div>
         </Modal>
       )}
@@ -153,7 +161,7 @@ export function EventsApiPanel() {
 
 function CreateTokenModal({ onClose, onCreated }: { onClose: () => void; onCreated: (t_: EventTokenInfo & { token: string }) => void }) {
   const [name, setName] = useState("");
-  const [scopes, setScopes] = useState<EventStream[]>([...EVENT_STREAMS]);
+  const [scopes, setScopes] = useState<ApiTokenScope[]>([]); // nothing until chosen: a token gets only what was asked for
   const [expiry, setExpiry] = useState("90");
   const [busy, setBusy] = useState(false);
   const create = async () => {
@@ -170,7 +178,7 @@ function CreateTokenModal({ onClose, onCreated }: { onClose: () => void; onCreat
     <Modal
       open
       onClose={onClose}
-      title={t("New Events API token")}
+      title={t("New API token")}
       width={460}
       footer={
         <>
@@ -185,18 +193,23 @@ function CreateTokenModal({ onClose, onCreated }: { onClose: () => void; onCreat
         <Field label={t("Name")} htmlFor="event-token-name" hint={t("Which tool uses it, e.g. “Splunk”.")}>
           <Input id="event-token-name" autoFocus value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <div>
-          <div className="mb-1.5 text-[12px] font-medium text-fg2">{t("Events it can read")}</div>
-          <div className="space-y-2">
-            {EVENT_STREAMS.map((s) => (
-              <label key={s} className="flex items-center gap-2.5 text-[13.5px]">
-                <Checkbox label={t(EVENT_STREAM_LABEL[s])} checked={scopes.includes(s)} onChange={(on) => setScopes((l) => (on ? [...l, s] : l.filter((x) => x !== s)))} />
-                {t(EVENT_STREAM_LABEL[s])}
-                <code className="font-mono text-[11.5px] text-fg3">{s}</code>
-              </label>
-            ))}
-          </div>
-        </div>
+        {[
+          { title: t("Events it can read"), group: EVENT_STREAMS as readonly ApiTokenScope[] },
+          { title: t("Users it can manage"), group: USERS_API_SCOPES as readonly ApiTokenScope[] },
+        ].map(({ title, group }) => (
+          <fieldset key={title}>
+            <legend className="mb-1.5 text-[12px] font-medium text-fg2">{title}</legend>
+            <div className="space-y-2">
+              {group.map((s) => (
+                <label key={s} className="flex items-center gap-2.5 text-[13.5px]">
+                  <Checkbox label={t(API_SCOPE_LABEL[s])} checked={scopes.includes(s)} onChange={(on) => setScopes((l) => (on ? [...l, s] : l.filter((x) => x !== s)))} />
+                  {t(API_SCOPE_LABEL[s])}
+                  <code className="font-mono text-[11.5px] text-fg3">{s}</code>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ))}
         <Field label={t("Expires after")} htmlFor="event-token-expiry">
           <Select id="event-token-expiry" value={expiry} onChange={(e) => setExpiry(e.target.value)}>
             {EXPIRY.map((e) => (

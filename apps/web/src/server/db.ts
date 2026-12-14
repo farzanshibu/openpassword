@@ -19,7 +19,7 @@ export const DB_FILE = path.join(DATA_DIR, "openpassword.db");
 
 // Schema versions (PRAGMA user_version). Keep each `const …_VERSION = N` on one line: scripts/lib/backup-lib.mjs
 // reads them from this file to check backups and to know which databases this version can open or upgrade.
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 /** Oldest schema that can still be upgraded. Earlier development databases used a different sign-in protocol. */
 export const MIN_SCHEMA_VERSION = 2;
 
@@ -585,6 +585,16 @@ const MIGRATIONS: Migration[] = [
           expires_at INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS account_resets_user ON account_resets(user_id);
+      `),
+  },
+  {
+    version: 9,
+    description: "service account token expiry and rotation",
+    up: (db) =>
+      db.exec(`
+        -- service accounts: an optional time after which the token stops working, and when it was last replaced
+        ALTER TABLE users ADD COLUMN token_expires_at INTEGER;
+        ALTER TABLE users ADD COLUMN token_rotated_at INTEGER;
       `),
   },
 ];

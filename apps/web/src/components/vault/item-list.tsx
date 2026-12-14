@@ -18,6 +18,7 @@ import {
   CopyPlus,
   ChevronDown,
   Plus,
+  Variable,
 } from "lucide-react";
 import { CATEGORIES, CATEGORY_MAP, getOtpField, getPassword, getUsername, itemSubtitle, parseOtp, primaryUrl, totp, normalizeUrl, type Item, type SortKey, tn, categoryPlural, categoryName } from "@openpassword/core";
 import { Button, IconButton, cx } from "@/components/ui";
@@ -37,6 +38,7 @@ import { ui, useUI } from "./ui-store";
 import { useVisibleItems } from "./use-items";
 import { WATCHTOWER_META } from "@openpassword/core";
 import { signInSummary } from "./social-login";
+import { copyDotenv, variableCount } from "./environment";
 import { msg, t } from "@openpassword/core";
 import { inSentence } from "@/lib/locale";
 
@@ -114,6 +116,7 @@ export function itemMenu(item: Item, ids: string[] = [item.id]): MenuEntry[] {
         },
       });
     }
+    if (item.category === "ENVIRONMENT" && passwords) entries.push({ label: t("Copy as .env"), icon: <Copy size={14} />, onSelect: () => void copyDotenv(item) });
     if (url) entries.push({ label: t("Open & Fill"), description: t("Opens the website in a new tab"), icon: <ExternalLink size={14} />, onSelect: () => window.open(normalizeUrl(url), "_blank", "noopener,noreferrer") });
     if (entries.length) entries.push("separator");
     if (editable && !item.archivedAt) entries.push({ label: t("Edit"), icon: <Pencil size={14} />, shortcut: "⌘E", onSelect: () => (navigate({ itemId: item.id }), ui.set({ editingId: item.id })) });
@@ -176,6 +179,7 @@ function openRowMenu(e: React.MouseEvent | React.KeyboardEvent, item: Item) {
 
 /** The second line of a row: the username, or "Sign in with Google" for a login without one. */
 function rowSubtitle(item: Item): string {
+  if (item.category === "ENVIRONMENT") return variableCount(item);
   if (item.category === "LOGIN" && !getUsername(item)) {
     const social = signInSummary(item, useVault.getState().items);
     if (social) return social;
@@ -238,6 +242,7 @@ function headerTitle(view: ReturnType<typeof useRoute>["view"], query: string): 
   if (query) return t("Search Results");
   if (view.kind === "archive") return t("Archive");
   if (view.kind === "trash") return t("Recently Deleted");
+  if (view.kind === "environments") return t("Environments");
   if (view.kind === "watchtower" && view.issue) return t(WATCHTOWER_META[view.issue].title);
   return null;
 }
@@ -397,6 +402,10 @@ function EmptyList() {
   } else if (route.category) {
     title = t("No {category}", { category: inSentence(categoryPlural(CATEGORY_MAP[route.category])) });
     text = t("There's nothing in this category here yet.");
+  } else if (route.view.kind === "environments") {
+    title = t("No environments yet");
+    text = t("Keep the variables your programs need here, import them from a .env file, and share them through a vault.");
+    icon = <Variable />;
   } else if (route.view.kind === "favorites") {
     title = t("No favorites yet");
     text = t("Items you mark as favorites will show up here.");
@@ -423,6 +432,13 @@ function EmptyList() {
         <EmptyTitle>{title}</EmptyTitle>
         <EmptyDescription className="max-w-[240px]">{text}</EmptyDescription>
       </EmptyHeader>
+      {!query && route.view.kind === "environments" && (
+        <EmptyContent>
+          <Button size="sm" variant="primary" icon={<Plus size={14} />} onClick={() => ui.openNewItem("ENVIRONMENT")}>
+            {t("New Environment")}
+          </Button>
+        </EmptyContent>
+      )}
       {!query && (route.view.kind === "all" || route.view.kind === "vault") && (
         <EmptyContent>
           <Button size="sm" variant="primary" icon={<Plus size={14} />} onClick={() => ui.openNewItem(null, route.view.kind === "vault" ? route.view.id : undefined)}>

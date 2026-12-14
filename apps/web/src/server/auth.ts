@@ -5,7 +5,7 @@ import { credentialChangeSince, credentialStamp, revocationOf, revokedError } fr
 import { one, run } from "./db";
 import { duoRequired } from "./duo";
 import { noteRequestUser } from "./log";
-import { HttpError, clientIp, newId, openSecret, policiesOf, serverSecret, sha256hex, toAccount, toUser, type AccountRow, type UserRow } from "./http";
+import { HttpError, clientIp, logActivity, newId, openSecret, policiesOf, serverSecret, sha256hex, toAccount, toUser, type AccountRow, type UserRow } from "./http";
 import { needPublicKey } from "./keys";
 import { isPublicKeyJwk } from "@openpassword/core";
 import { msg } from "@openpassword/core";
@@ -100,6 +100,9 @@ export async function verifySrp(proof: SrpProof): Promise<SrpResult> {
   const r = await srpServerVerify(h.verifier, h, String(proof.A), String(proof.M1)).catch(() => null);
   if (!r) return { user: null, failedUserId: h.userId };
   const user = one<UserRow>("SELECT * FROM users WHERE id = ?", h.userId);
+  // The credentials may have been replaced since the handshake started (password change, rotated service account
+  // token): a proof made with the old ones no longer counts.
+  if (user && user.srp_verifier !== h.verifier) return { user: null, failedUserId: h.userId };
   return user ? { user, M2: r.M2 } : { user: null, failedUserId: null };
 }
 
@@ -161,7 +164,16 @@ export function createMfaChallenge(userId: string, deviceName: string, purpose: 
 
 // ───────────────────────────── sessions ─────────────────────────────
 
+/** A service account whose token has passed its expiry date. */
+export const tokenExpired = (user: Pick<UserRow, "token_expires_at">, now = Date.now()) => !!user.token_expires_at && user.token_expires_at <= now;
+
 export function createSession(req: Request, userId: string, deviceName: string, deviceId: string | null = null): string {
+  // Only reached with valid credentials, so saying that the token expired tells nothing to anyone else.
+  const who = one<{ account_id: string; token_expires_at: number | null }>("SELECT account_id, token_expires_at FROM users WHERE id = ?", userId);
+  if (who && tokenExpired(who)) {
+    logActivity(req, who.account_id, userId, "signin.failed", { type: "user", id: userId }, { device: String(deviceName).slice(0, 120), reason: "expired" });
+    throw new HttpError(403, "token_expired", msg("This service account token has expired. An owner or administrator can rotate it or change its expiry date."));
+  }
   const token = crypto.randomBytes(32).toString("base64url");
   const now = Date.now();
   run(
@@ -214,7 +226,7 @@ export function currentSession(req: Request): Ctx | null {
   const now = Date.now();
   if (!s || s.expires_at < now) return null;
   const user = one<UserRow>("SELECT * FROM users WHERE id = ?", s.user_id);
-  if (!user || (user.state !== "active" && user.state !== "invited")) return null;
+  if (!user || (user.state !== "active" && user.state !== "invited") || tokenExpired(user, now)) return null;
   const account = one<AccountRow>("SELECT * FROM accounts WHERE id = ?", user.account_id);
   if (!account) return null;
   if (now - s.last_seen_at > 60_000) run("UPDATE sessions SET last_seen_at = ?, ip = ? WHERE id = ?", now, clientIp(req), s.id);

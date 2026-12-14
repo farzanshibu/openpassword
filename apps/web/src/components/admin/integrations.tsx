@@ -39,7 +39,7 @@ const EVENTS: { prefix: string; label: string; examples: string }[] = [
   { prefix: "sso.", label: msg("Single sign-on settings"), examples: "sso.update" },
   { prefix: "passkey.", label: msg("Passkeys"), examples: "passkey.add, passkey.remove, passkey.clone_warning" },
   { prefix: "duo.", label: msg("Duo settings"), examples: "duo.update" },
-  { prefix: "service_account.", label: msg("Service accounts"), examples: "service_account.create, service_account.delete" },
+  { prefix: "service_account.", label: msg("Service accounts"), examples: "service_account.create, service_account.rotate, service_account.delete" },
   { prefix: "user.", label: msg("Profile & password changes"), examples: "user.update, user.password_change" },
   { prefix: "session.", label: msg("Devices"), examples: "session.revoke" },
   { prefix: "file.", label: msg("Attachments"), examples: "file.upload" },

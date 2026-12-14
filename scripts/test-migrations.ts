@@ -10,6 +10,7 @@
  *    remaining schema is checked against the frozen v2 schema in db.ts). Starting the server upgrades it:
  *    every v2 table's rows are unchanged, a pre-migration snapshot with the v2 data sits next to it, the new
  *    indexes exist, and the account signs in, syncs, decrypts its items and its attachment.
+ *    A v8 database (before service account expiry and rotation, v9) upgrades with its service account still working.
  * 3. Two servers starting at once on a v2 database: one migrates, both come up, one snapshot.
  * 4. A v2 backup (scripts/backup.mjs) restores with scripts/restore.mjs and is upgraded when the server starts.
  * 5. A database from a newer version (v4+) and one from before v2 are refused: the server exits with a clear
@@ -190,6 +191,7 @@ const secretKey = generateSecretKey();
 const titles = Array.from({ length: 25 }, (_, i) => `Item ${i}`);
 const attachment = new Uint8Array(crypto.randomBytes(5000));
 let fileId = "";
+const service = { email: `svc-migrate-${Date.now().toString(36)}@service.openpassword.local`, password: "migration service token password 9", secretKey: generateSecretKey() };
 
 await step(`a new server creates a v${SCHEMA_VERSION} database; account, ${titles.length} items and an attachment added`, async () => {
   const s = start(A);
@@ -218,6 +220,8 @@ await step(`a new server creates a v${SCHEMA_VERSION} database; account, ${title
     }
     const enc = await encryptFile(personal.key, attachment);
     fileId = (await api.uploadFile(personal.record.id, enc)).id;
+    const sa = await createAccountMaterial(service.email, service.password, service.secretKey);
+    await api.createServiceAccount({ name: "Migrations CI", email: service.email, salt: sa.salt, iterations: sa.iterations, verifier: sa.verifier, keyset: sa.keyset });
   } finally {
     await stop(s);
   }
@@ -290,6 +294,32 @@ await step("restarting an upgraded server migrates nothing and takes no new snap
     await healthy(s);
     assert.doesNotMatch(s.out(), /database upgraded/);
     assert.equal(snapshots(B).length, 1);
+  } finally {
+    await stop(s);
+  }
+});
+
+await step("v9: a v8 database gains service account expiry and rotation times; existing tokens keep working", async () => {
+  const N = path.join(WORK, "n");
+  copyDir(B, N);
+  for (const f of snapshots(N)) fs.rmSync(path.join(N, f));
+  const d = open(N);
+  d.exec("ALTER TABLE users DROP COLUMN token_expires_at");
+  d.exec("ALTER TABLE users DROP COLUMN token_rotated_at");
+  d.exec("PRAGMA user_version = 8");
+  d.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  d.close();
+  const s = start(N);
+  try {
+    assert.equal((await healthy(s)).schemaVersion, SCHEMA_VERSION);
+    assert.match(s.out(), /database upgraded/);
+    assert.match(snapshots(N)[0], /^openpassword-v8-pre-migration-/);
+    const r = await login(new ApiClient({ baseUrl: `http://127.0.0.1:${PORT}` }), service, "migrations service");
+    assert.ok(r.session.token, "the service account signs in");
+    const c = open(N);
+    const row = c.prepare("SELECT token_expires_at, token_rotated_at FROM users WHERE email = ?").get(service.email) as { token_expires_at: number | null; token_rotated_at: number | null };
+    c.close();
+    assert.deepEqual({ ...row }, { token_expires_at: null, token_rotated_at: null }, "no expiry date until someone sets one");
   } finally {
     await stop(s);
   }

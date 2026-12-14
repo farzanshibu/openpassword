@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Ban, Bot, KeyRound, Plus, Trash2, Users } from "lucide-react";
+import { Ban, Bot, KeyRound, Plus, Trash2, Users, RefreshCw } from "lucide-react";
 import {
   DEFAULT_GENERATOR,
   createAccountMaterial,
@@ -20,6 +20,7 @@ import { toast, toastError } from "@/components/ui/toast";
 import { api } from "@/lib/client";
 import { fmtDate, fullTime, keyContext, relTime, useLoad, useMe, useNow } from "./data";
 import { Badge, Callout, CopyField, Field, Panel, Pending, Select } from "./kit";
+import { RotateToken } from "./service-accounts";
 import { myGroupKey, shareGroupKey } from "./keys";
 import { msg, t } from "@openpassword/core";
 import { rich } from "@/lib/i18n-rich";
@@ -82,6 +83,7 @@ function ScimBody({ info, reload, mutate }: { info: ScimAdminInfo; reload: () =>
   const [token, setToken] = useState<{ title: string; hint: string; value: string } | null>(null);
   const [settings, setSettings] = useState<ScimSettings>(info.settings);
   const [busy, setBusy] = useState<"token" | "settings" | "bridge" | "keys" | null>(null);
+  const [rotating, setRotating] = useState<ScimBridgeInfo | null>(null);
   const dirty = JSON.stringify(settings) !== JSON.stringify(info.settings);
   const activeTokens = info.tokens.filter((t_) => !t_.revokedAt && !(t_.expiresAt && t_.expiresAt <= now));
 
@@ -209,6 +211,11 @@ function ScimBody({ info, reload, mutate }: { info: ScimAdminInfo; reload: () =>
             <Button size="sm" loading={busy === "keys"} onClick={() => share(b)}>
               {t("Share group keys")}
             </Button>
+            {me.role === "owner" && (
+              <IconButton label={t("Rotate {name}'s token", { name: b.name })} onClick={() => setRotating(b)}>
+                <RefreshCw size={15} />
+              </IconButton>
+            )}
             <IconButton label={t("Delete {name}", { name: b.name })} onClick={() => removeBridge(b)} className="hover:text-danger">
               <Trash2 size={15} />
             </IconButton>
@@ -256,6 +263,8 @@ function ScimBody({ info, reload, mutate }: { info: ScimAdminInfo; reload: () =>
           </Button>
         )}
       </section>
+
+      {rotating && <RotateToken sa={{ ...rotating, provisioner: true }} onClose={() => setRotating(null)} onRotated={() => reload()} />}
 
       {token && (
         <Modal

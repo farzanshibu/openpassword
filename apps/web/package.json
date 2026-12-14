@@ -11,7 +11,9 @@
     "test": "node --test ../../scripts/lib/s3.test.mjs",
     "test:e2e": "node --experimental-strip-types --no-warnings tests/api.e2e.ts",
     "test:e2e:recovery": "node --experimental-strip-types --no-warnings tests/recovery.e2e.ts",
-    "test:e2e:scim": "node --experimental-strip-types --no-warnings tests/scim.e2e.ts"
+    "test:e2e:scim": "node --experimental-strip-types --no-warnings tests/scim.e2e.ts",
+    "test:e2e:service-accounts": "node --experimental-strip-types --no-warnings tests/service-accounts.e2e.ts",
+    "test:e2e:users-api": "node --experimental-strip-types --no-warnings tests/users-api.e2e.ts"
   },
   "dependencies": {
     "@openpassword/core": "*",

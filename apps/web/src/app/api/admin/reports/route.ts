@@ -50,12 +50,14 @@ export const GET = route(async (req) => {
         GROUP BY item_id, vault_id ORDER BY n DESC, last DESC LIMIT 20`,
     ) as { item_id: string; vault_id: string; n: number; last: number }[]
   ).map((r) => ({ itemId: r.item_id, vaultId: r.vault_id, count: r.n, lastAt: r.last }));
+  // service accounts read items too (opw, the SDK): they aren't in the member list, so name them here
   const byMember = (
     usage(
-      `SELECT user_id, COUNT(*) n, MAX(created_at) last FROM item_usage WHERE account_id = ? AND created_at >= ? AND user_id IS NOT NULL
-        GROUP BY user_id ORDER BY n DESC LIMIT 50`,
-    ) as { user_id: string; n: number; last: number }[]
-  ).map((r) => ({ userId: r.user_id, count: r.n, lastAt: r.last }));
+      `SELECT i.user_id, COUNT(*) n, MAX(i.created_at) last, MAX(CASE WHEN u.kind = 'service' THEN u.name END) service_name
+        FROM item_usage i LEFT JOIN users u ON u.id = i.user_id WHERE i.account_id = ? AND i.created_at >= ? AND i.user_id IS NOT NULL
+        GROUP BY i.user_id ORDER BY n DESC LIMIT 50`,
+    ) as { user_id: string; n: number; last: number; service_name: string | null }[]
+  ).map((r) => ({ userId: r.user_id, count: r.n, lastAt: r.last, ...(r.service_name !== null ? { serviceAccount: r.service_name } : {}) }));
   const report: AdminReports = {
     signins: days.map((d) => ({ day: d.day, count: d.ok, failed: d.failed })),
     members: members.map((m) => ({ id: m.id, name: m.name, email: m.email, role: m.role as never, state: m.state as never, lastAuthAt: m.last_auth_at, vaults: m.vaults, sessions: m.sessions })),

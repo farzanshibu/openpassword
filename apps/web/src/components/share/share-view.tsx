@@ -8,6 +8,7 @@ import { CategoryIcon } from "@/components/icons/category-icon";
 import { Logo } from "@/components/icons/logo";
 import { AppHosts } from "@/components/auth/auth-gate";
 import { FieldShell, FieldView, Markdown } from "@/components/vault/field-view";
+import { EnvironmentVariables, isVariableField } from "@/components/vault/environment";
 import { api } from "@/lib/client";
 import { copyText } from "@/lib/clipboard";
 import { t } from "@openpassword/core";
@@ -173,8 +174,9 @@ export function ShareView({ id }: { id?: string }) {
                   <CategoryIcon category={item.category} size={56} url={item.websites[0]?.url} title={item.title} />
                   <h1 className="min-w-0 break-words text-[24px] font-bold">{item.title}</h1>
                 </div>
+                {item.category === "ENVIRONMENT" && <EnvironmentVariables item={fake} readOnly />}
                 {item.sections.map((s) => {
-                  const fields = s.fields.filter((f) => !isEmptyField(f));
+                  const fields = s.fields.filter((f) => !isEmptyField(f) && !(item.category === "ENVIRONMENT" && isVariableField(f)));
                   if (!fields.length) return null;
                   return (
                     <section key={s.id} className="mt-4">

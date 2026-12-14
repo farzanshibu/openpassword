@@ -18,6 +18,7 @@ import {
   CreditCard,
   Server,
   ShieldCheck,
+  Variable,
   SquareTerminal,
   Wallet,
   Wifi,
@@ -50,6 +51,7 @@ export const CATEGORY_STYLE: Record<CategoryId, { icon: LucideIcon; from: string
   SERVER: { icon: Server, from: "#b6c0cc", to: "#76818e" },
   SOCIAL_SECURITY_NUMBER: { icon: ShieldCheck, from: "#3f86e8", to: "#1c4fae" },
   SOFTWARE_LICENSE: { icon: AppWindow, from: "#3f7af0", to: "#1d45b8" },
+  ENVIRONMENT: { icon: Variable, from: "#4fd1a5", to: "#14795b" },
   WIRELESS_ROUTER: { icon: Wifi, from: "#e9edf2", to: "#b7c0cc", fg: "#2f62e6" },
 };
 

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Activity, ArrowDown, ArrowUp, ChartColumn, Eye, KeySquare, Link2, Lock, Plane, Share2, ShieldCheck } from "lucide-react";
+import { Bot, Activity, ArrowDown, ArrowUp, ChartColumn, Eye, KeySquare, Link2, Lock, Plane, Share2, ShieldCheck } from "lucide-react";
 import type { AdminReports, ItemUsageAction, MemberInfo } from "@openpassword/core";
 import { useVault } from "@/lib/vault";
 import { Avatar, Button, cx } from "@/components/ui";
@@ -424,7 +424,7 @@ function VaultsReport({ vaults }: { vaults: AdminReports["vaults"] }) {
 
 // ───────────────────────────── item usage ─────────────────────────────
 
-const USAGE_LABEL: Record<ItemUsageAction, string> = { open: msg("Opened"), reveal: msg("Revealed"), copy: msg("Copied"), fill: msg("Filled"), share: msg("Shared"), export: msg("Exported"), print: msg("Printed") };
+export const USAGE_LABEL: Record<ItemUsageAction, string> = { open: msg("Opened"), reveal: msg("Revealed"), copy: msg("Copied"), fill: msg("Filled"), share: msg("Shared"), export: msg("Exported"), print: msg("Printed") };
 
 /**
  * Item usage reported by the apps (last 30 days). Titles are end-to-end encrypted: they're shown for items this
@@ -483,12 +483,13 @@ function ItemUsageReport({ usage, people }: { usage: NonNullable<AdminReports["i
             <div>
               <h4 className="mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-fg2">{t("By person")}</h4>
               <ul className="divide-y divide-line overflow-hidden rounded-lg ring-1 ring-line">
-                {usage.byMember.map((m) => {
+                {(usage.byMember as ((typeof usage.byMember)[number] & { serviceAccount?: string })[]).map((m) => {
                   const p = byId.get(m.userId);
                   return (
                     <li key={m.userId} className="flex items-center gap-2.5 px-3 py-2 text-[13px]">
                       {p && <Avatar name={p.name} color={p.avatarColor} size={22} />}
-                      <span className="min-w-0 flex-1 truncate">{p?.name ?? t("Someone who left")}</span>
+                      {m.serviceAccount !== undefined && <Bot size={14} className="shrink-0 text-fg2" aria-label={t("Service account")} />}
+                      <span className="min-w-0 flex-1 truncate">{p?.name ?? m.serviceAccount ?? t("Someone who left")}</span>
                       <span className="text-[12px] text-fg2" title={fullTime(m.lastAt)}>
                         {m.count.toLocaleString(uiLocale())} · {relTime(m.lastAt, now)}
                       </span>

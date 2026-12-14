@@ -19,6 +19,7 @@ import { can, canAll, canShareLinks, reportUsage } from "@/lib/vault-model";
 import { needs } from "./permissions";
 import { confirmDeleteForever, confirmTrash, itemMenu } from "./item-list";
 import { ItemEditor } from "./item-editor";
+import { EnvironmentVariables, isVariableField } from "./environment";
 import { ui, useUI } from "./ui-store";
 import { useWatchtower } from "./use-watchtower";
 import { t } from "@openpassword/core";
@@ -142,6 +143,9 @@ function ItemView({ item }: { item: Item }) {
   const websites = item.websites.filter((w) => w.url);
   const sections = visible.slice(1).map((s) => ({ ...s, fields: s.fields.filter((f) => !isEmptyField(f)) })).filter((s) => s.fields.length);
   const canHistory = can(item.vaultId, "view_item_history");
+  // an environment's variables have their own view; only what isn't one is left for the cards below
+  const environment = item.category === "ENVIRONMENT";
+  const others = environment ? visible.flatMap((s) => s.fields.filter((f) => !isVariableField(f) && !isEmptyField(f))) : [];
   useEffect(() => reportUsage(item, "open"), [item.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
@@ -198,7 +202,16 @@ function ItemView({ item }: { item: Item }) {
         </IconButton>
       </div>
 
-      {mainFields.length > 0 && (
+      {environment && <EnvironmentVariables key={item.id} item={item} />}
+      {others.length > 0 && (
+        <Card>
+          {others.map((f) => (
+            <FieldView key={f.id} field={f} item={item} />
+          ))}
+        </Card>
+      )}
+
+      {!environment && mainFields.length > 0 && (
         <Card>
           {mainFields.map((f) => (
             <FieldView key={f.id} field={f} item={item} />
@@ -228,7 +241,7 @@ function ItemView({ item }: { item: Item }) {
         </Card>
       )}
 
-      {sections.map((s) => (
+      {!environment && sections.map((s) => (
         <Card key={s.id} title={s.title ? templateText(s.title) : undefined}>
           {s.fields.map((f) => (
             <FieldView key={f.id} field={f} item={item} />

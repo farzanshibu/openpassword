@@ -17,6 +17,7 @@ import { createVault, deleteVault, grantVault, grantVaultGroup, moveItems, revok
 import { can, canAll } from "@/lib/vault-model";
 import { EnforcementLegend, PermissionDialog, PermissionPicker, PermissionSummary, needs } from "./permissions";
 import { FieldView, PasswordChars, Markdown } from "./field-view";
+import { EnvironmentVariables, isVariableField } from "./environment";
 import { ui, useUI } from "./ui-store";
 import { KeyFingerprint } from "@/components/vault/key-fingerprint";
 import { pinSubject } from "@openpassword/core";
@@ -173,7 +174,7 @@ export function HistoryDialog() {
   };
   return (
     <Modal open={!!id} onClose={close} title={t("Item History")} width={820}>
-      <div className="flex justify-center border-b border-line p-3">
+      <div className={cx("flex justify-center border-b border-line p-3", item.category === "ENVIRONMENT" && "hidden")}>
         <SegmentedControl
           value={tab}
           onChange={setTab}
@@ -223,8 +224,9 @@ export function HistoryDialog() {
                     {t("Restore")}
                   </Button>
                 </div>
+                {v.snapshot.category === "ENVIRONMENT" && <EnvironmentVariables key={sel} item={{ ...item, ...v.snapshot } as Item} readOnly />}
                 <div className="mt-4 divide-y divide-line overflow-hidden rounded-xl bg-card ring-1 ring-line">
-                  {v.snapshot.sections.flatMap((s) => s.fields.filter((f) => !isEmptyField(f))).map((f) => (
+                  {v.snapshot.sections.flatMap((s) => s.fields.filter((f) => !isEmptyField(f) && !(v.snapshot.category === "ENVIRONMENT" && isVariableField(f)))).map((f) => (
                     <FieldView key={f.id} field={f} item={{ ...item, ...v.snapshot } as Item} />
                   ))}
                   {v.snapshot.websites.filter((w) => w.url).map((w) => (

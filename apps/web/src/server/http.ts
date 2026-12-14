@@ -199,6 +199,10 @@ export interface UserRow {
   credential_stamp?: string | null;
   /** JSON list of earlier stamps (sha256) with what changed (schema v6) */
   credential_history?: string;
+  /** service accounts: the token stops working at this time (schema v9); null: never */
+  token_expires_at?: number | null;
+  /** service accounts: when the token was last rotated (schema v9) */
+  token_rotated_at?: number | null;
   created_at: number;
   last_auth_at: number | null;
 }

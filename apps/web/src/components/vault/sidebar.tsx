@@ -22,6 +22,7 @@ import {
   Pencil,
   Trash2,
   Share2,
+  Variable,
   RefreshCw,
   Plane,
   Layers,
@@ -311,6 +312,7 @@ export function Sidebar() {
     return {
       all: active.length,
       fav: active.filter((i) => i.favorite).length,
+      environments: active.filter((i) => i.category === "ENVIRONMENT").length,
       archive: Object.values(items).filter((i) => i.archivedAt && !i.trashedAt).length,
       trash: Object.values(items).filter((i) => i.trashedAt).length,
       byVault,
@@ -329,6 +331,7 @@ export function Sidebar() {
         <div className="mt-2 space-y-px">
           <Row view={{ kind: "all" }} icon={<LayoutGrid size={17} className="text-fg2" />} label={t("All Items")} count={counts.all} />
           <Row view={{ kind: "favorites" }} icon={<Star size={17} fill="#f76b15" color="#f76b15" />} label={t("Favorites")} count={counts.fav} />
+          <Row view={{ kind: "environments" }} icon={<Variable size={17} className="text-fg2" />} label={t("Environments")} count={counts.environments} />
           <Row view={{ kind: "watchtower" }} icon={<ShieldCheck size={17} className="text-fg2" />} label={t("Watchtower")} />
         </div>
 

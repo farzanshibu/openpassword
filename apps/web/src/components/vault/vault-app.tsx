@@ -138,7 +138,7 @@ function useTitle() {
   useEffect(() => {
     const v = route.view;
     const name =
-      v.kind === "all" ? t("All Items") : v.kind === "favorites" ? t("Favorites") : v.kind === "watchtower" ? "Watchtower" : v.kind === "vault" ? (vault?.name ?? t("Vault")) : v.kind === "tag" ? v.path : v.kind === "archive" ? t("Archive") : t("Recently Deleted");
+      v.kind === "all" ? t("All Items") : v.kind === "environments" ? t("Environments") : v.kind === "favorites" ? t("Favorites") : v.kind === "watchtower" ? "Watchtower" : v.kind === "vault" ? (vault?.name ?? t("Vault")) : v.kind === "tag" ? v.path : v.kind === "archive" ? t("Archive") : t("Recently Deleted");
     document.title = `${item ? item.title + " — " : ""}${name} — OpenPassword`;
   }, [route, item, vault]);
 }

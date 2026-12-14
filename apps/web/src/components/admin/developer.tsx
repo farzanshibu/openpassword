@@ -1,38 +1,30 @@
 "use client";
 import { useState } from "react";
-import { Bot, Check, Copy, KeyRound, Plus, ShieldAlert, Trash2, Vault as VaultGlyph } from "lucide-react";
-import {
-  DEFAULT_GENERATOR,
-  createAccountMaterial,
-  generatePassword,
-  generateSecretKey,
-  randomInt,
-  toB64Url,
-  utf8,
-  type ServiceAccountInfo,
-  type VaultPermission,
-  tn,
-} from "@openpassword/core";
+import { Bot, KeyRound, Plus, RefreshCw, ShieldAlert, Trash2, Vault as VaultGlyph } from "lucide-react";
+import { createAccountMaterial, randomInt, type VaultPermission, tn } from "@openpassword/core";
 import { Button, IconButton, Input, SegmentedControl } from "@/components/ui";
 import { Modal, confirmDialog } from "@/components/ui/modal";
 import { toast, toastError } from "@/components/ui/toast";
 import { VaultIcon } from "@/components/icons/vault-icon";
 import { api } from "@/lib/client";
-import { copyText } from "@/lib/clipboard";
+import { createServiceAccount, serviceAccounts } from "@/lib/service-account-api";
+import type { ServiceAccount } from "@/lib/service-account-types";
 import { grantVault, useVault } from "@/lib/vault";
 import { fmtDate, fullTime, relTime, useLoad, useNow } from "./data";
-import { Callout, Checkbox, EmptyState, Field, LinkButton, PageHeader, Panel, Pending, Table, Td, Th, Tr, errorMessage, onEnter } from "./kit";
+import { Callout, Checkbox, EmptyState, Field, LinkButton, PageHeader, Panel, Pending, Select, Table, Td, Th, Tr, errorMessage, onEnter } from "./kit";
+import { ExpiryBadge, RotateToken, ServiceAccountDetails, TOKEN_LIFETIMES, TokenReveal, expiryFor, newTokenSecrets, serviceToken } from "./service-accounts";
 import { t } from "@openpassword/core";
 import { rich } from "@/lib/i18n-rich";
 
-const loadServiceAccounts = () => api.serviceAccounts();
-
 export function DeveloperPage() {
-  const { data, error, reload, mutate } = useLoad(loadServiceAccounts);
+  const { data, error, reload, mutate } = useLoad(serviceAccounts);
   const now = useNow();
   const [creating, setCreating] = useState(false);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const [rotating, setRotating] = useState<ServiceAccount | null>(null);
+  const replace = (next: ServiceAccount) => mutate((l) => l.map((x) => (x.id === next.id ? next : x)));
 
-  const remove = async (sa: ServiceAccountInfo) => {
+  const remove = async (sa: ServiceAccount) => {
     const ok = await confirmDialog({
       title: t("Delete {name}?", { name: sa.name }),
       message: t("Its token stops working immediately and it loses access to every vault. Anything using the token will fail. This can't be undone."),
@@ -77,6 +69,7 @@ export function DeveloperPage() {
                   <Th align="right">{t("Vaults")}</Th>
                   <Th className="hidden sm:table-cell">{t("Created")}</Th>
                   <Th className="hidden md:table-cell">{t("Last used")}</Th>
+                  <Th className="hidden lg:table-cell">{t("Expires")}</Th>
                   <Th>
                     <span className="sr-only">{t("Actions")}</span>
                   </Th>
@@ -86,24 +79,33 @@ export function DeveloperPage() {
                 {data.map((sa) => (
                   <Tr key={sa.id}>
                     <Td className="max-w-[340px]">
-                      <div className="flex items-center gap-3">
+                      <button type="button" onClick={() => setViewing(sa.id)} className="flex w-full items-center gap-3 rounded-md text-left" aria-label={t("Details of {name}", { name: sa.name })}>
                         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-card text-fg2 ring-1 ring-line">
                           <Bot size={16} />
                         </span>
-                        <div className="min-w-0">
-                          <div className="truncate font-medium">{sa.name}</div>
-                          <div className="truncate font-mono text-[11.5px] text-fg3">{sa.email}</div>
-                        </div>
-                      </div>
+                        <span className="min-w-0">
+                          <span className="flex items-center gap-1.5">
+                            <span className="truncate font-medium hover:underline">{sa.name}</span>
+                            <ExpiryBadge at={sa.expiresAt} now={now} />
+                          </span>
+                          <span className="block truncate font-mono text-[11.5px] text-fg3">{sa.email}</span>
+                        </span>
+                      </button>
                     </Td>
                     <Td align="right">{sa.vaults}</Td>
                     <Td className="hidden whitespace-nowrap text-fg2 sm:table-cell">
                       <span title={fullTime(sa.createdAt)}>{fmtDate(sa.createdAt, now)}</span>
                     </Td>
                     <Td className="hidden whitespace-nowrap text-fg2 md:table-cell">
-                      <span title={sa.lastAuthAt ? fullTime(sa.lastAuthAt) : undefined}>{relTime(sa.lastAuthAt, now)}</span>
+                      <span title={sa.lastUsedAt ? fullTime(sa.lastUsedAt) : undefined}>{relTime(sa.lastUsedAt, now)}</span>
                     </Td>
-                    <Td align="right" className="w-px">
+                    <Td className="hidden whitespace-nowrap text-fg2 lg:table-cell">
+                      <span title={sa.expiresAt ? fullTime(sa.expiresAt) : undefined}>{sa.expiresAt ? fmtDate(sa.expiresAt, now) : t("Never")}</span>
+                    </Td>
+                    <Td align="right" className="w-px whitespace-nowrap">
+                      <IconButton label={t("Rotate {name}'s token", { name: sa.name })} onClick={() => setRotating(sa)}>
+                        <RefreshCw size={15} />
+                      </IconButton>
                       <IconButton label={t("Delete {name}", { name: sa.name })} onClick={() => remove(sa)} className="hover:text-danger">
                         <Trash2 size={15} />
                       </IconButton>
@@ -122,7 +124,8 @@ export function DeveloperPage() {
             </li>
             <li>{t("Its keys are created here in your browser. The server never sees the token, so it can't be shown again or recovered — only replaced.")}</li>
             <li>{t("A service account can only decrypt the vaults it's been given. Change its access from the vault's page in Vaults.")}</li>
-            <li>{t("To rotate a token, create a new service account, switch your tools over, then delete the old one.")}</li>
+            <li>{t("Rotate a token when someone who knew it leaves, or if it may have leaked. Rotating here makes new keys, so you need the same vault access as the service account. The old token stops working at once.")}</li>
+            <li>{rich(t("Whoever holds a token can also replace it with <code>opw service-account rotate</code>, which keeps the same keys and expiry date."), { code: (c) => <code className="font-mono text-[12px]">{c}</code> })}</li>
             <li>
               {rich(t("With the <code>opw</code> command-line tool, put the token in the <code2>OPENPASSWORD_SERVICE_ACCOUNT_TOKEN</code2> environment variable; then <code3>opw read opw://Vault/Item/field</code3>, <code4>opw inject</code4> and <code5>opw run -- your-command</code5> work without signing in."), { code: (c) => <code className="font-mono text-[12px]">{c}</code>, code2: (c) => <code className="font-mono text-[12px]">{c}</code>, code3: (c) => <code className="font-mono text-[12px]">{c}</code>, code4: (c) => <code className="font-mono text-[12px]">{c}</code>, code5: (c) => <code className="font-mono text-[12px]">{c}</code> })}
             </li>
@@ -135,6 +138,8 @@ export function DeveloperPage() {
         </Panel>
       </div>
 
+      {viewing && <ServiceAccountDetails id={viewing} onClose={() => setViewing(null)} onChanged={replace} onRotate={(sa) => (setViewing(null), setRotating(sa))} />}
+      {rotating && <RotateToken sa={rotating} onClose={() => setRotating(null)} onRotated={replace} />}
       {creating && (
         <CreateServiceAccount
           onClose={() => setCreating(false)}
@@ -160,15 +165,15 @@ function serviceEmail(name: string) {
   return `svc-${slug}-${suffix}@service.openpassword.local`;
 }
 
-function CreateServiceAccount({ onClose, onCreated }: { onClose: () => void; onCreated: (sa: ServiceAccountInfo) => void }) {
+function CreateServiceAccount({ onClose, onCreated }: { onClose: () => void; onCreated: (sa: ServiceAccount) => void }) {
   const vaults = useVault((s) => s.vaults).filter((v) => v.type !== "personal" && v.permission === "manage");
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [permission, setPermission] = useState<Extract<VaultPermission, "view" | "edit">>("view");
+  const [lifetime, setLifetime] = useState("never");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ name: string; token: string; failed: string[] } | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const toggle = (id: string, on: boolean) =>
     setPicked((s) => {
@@ -184,14 +189,13 @@ function CreateServiceAccount({ onClose, onCreated }: { onClose: () => void; onC
     try {
       setBusy(t("Creating keys…"));
       const email = serviceEmail(name);
-      const secretKey = generateSecretKey();
-      const password = generatePassword({ ...DEFAULT_GENERATOR, mode: "random", length: 40, digits: true, symbols: true });
+      const { secretKey, password } = newTokenSecrets();
       // Same material as a sign-up: the server stores an SRP verifier, never anything it could sign in with.
       const m = await createAccountMaterial(email, password, secretKey);
       const keyset = m.keyset;
 
       setBusy(t("Creating service account…"));
-      const created = await api.createServiceAccount({ name: name.trim(), email, salt: m.salt, iterations: m.iterations, verifier: m.verifier, keyset });
+      const created = await createServiceAccount({ name: name.trim(), email, salt: m.salt, iterations: m.iterations, verifier: m.verifier, keyset, expiresAt: expiryFor(lifetime) });
 
       setBusy(t("Sharing vaults…"));
       const failed: string[] = [];
@@ -204,7 +208,7 @@ function CreateServiceAccount({ onClose, onCreated }: { onClose: () => void; onC
           failed.push(v.name);
         }
       }
-      const token = "opw_sa_" + toB64Url(utf8(JSON.stringify({ v: 1, url: window.location.origin, email, secretKey, password })));
+      const token = serviceToken(email, secretKey, password);
       setResult({ name: created.name, token, failed });
       onCreated({ ...created, vaults: granted });
     } catch (err) {
@@ -214,65 +218,26 @@ function CreateServiceAccount({ onClose, onCreated }: { onClose: () => void; onC
     }
   };
 
-  const copy = async () => {
-    if (!result) return;
-    await copyText(result.token, t("Token copied"), { sensitive: true });
-    setCopied(true);
-  };
-
-  const done = async () => {
-    if (!copied) {
-      const ok = await confirmDialog({
-        title: t("Close without copying the token?"),
-        message: t("You won't be able to see this token again. If you lose it, delete the service account and create a new one."),
-        confirmLabel: t("Close"),
-        danger: true,
-      });
-      if (!ok) return;
-    }
-    onClose();
-  };
-
   if (result) {
     return (
-      <Modal
-        open
-        onClose={done}
-        dismissable={false}
+      <TokenReveal
         title={t("Save your service account token")}
-        width={560}
-        footer={
-          <Button variant="primary" onClick={done}>
-            {t("Done")}
-          </Button>
-        }
+        intro={rich(t("<b>{name}</b> is ready. Copy its token now and store it somewhere safe."), { b: (c) => <b className="text-fg">{c}</b> }, { name: result.name })}
+        token={result.token}
+        onClose={onClose}
       >
-        <div className="space-y-4 p-5">
-          <p className="text-[13.5px] leading-relaxed text-fg2">
-            {rich(t("<b>{name}</b> is ready. Copy its token now and store it somewhere safe."), { b: (c) => <b className="text-fg">{c}</b> }, { name: result.name })}
-          </p>
-          <div className="relative rounded-lg bg-input p-3 pr-12 ring-1 ring-line">
-            <code className="block max-h-32 overflow-y-auto break-all font-mono text-[12px] leading-relaxed text-fg">{result.token}</code>
-            <IconButton label={t("Copy token")} className="absolute right-2 top-2" onClick={copy}>
-              {copied ? <Check size={15} className="text-success" /> : <Copy size={15} />}
-            </IconButton>
-          </div>
-          <Button variant="primary" className="w-full" icon={copied ? <Check size={14} /> : <Copy size={14} />} onClick={copy}>
-            {copied ? t("Copied") : t("Copy token")}
-          </Button>
-          <p className="text-[12.5px] leading-relaxed text-fg2">
-            {rich(t("To use it with the <code>opw</code> command-line tool, set it as <code2>OPENPASSWORD_SERVICE_ACCOUNT_TOKEN</code2> in your CI's secret store, then read secrets with <code3>opw read opw://Vault/Item/field</code3>."), { code: (c) => <code className="font-mono text-[12px]">{c}</code>, code2: (c) => <code className="font-mono text-[12px]">{c}</code>, code3: (c) => <code className="font-mono text-[12px]">{c}</code> })}
-          </p>
-          <Callout tone="danger" icon={ShieldAlert}>
-            {rich(permission === "edit" ? t("<b>This is the only time the token is shown.</b> OpenPassword can't recover it. Anyone who has it can read and change the items in the vaults you chose.") : t("<b>This is the only time the token is shown.</b> OpenPassword can't recover it. Anyone who has it can read the items in the vaults you chose."), { b: (c) => <b>{c}</b> })}
+        <p className="text-[12.5px] leading-relaxed text-fg2">
+          {rich(t("To use it with the <code>opw</code> command-line tool, set it as <code2>OPENPASSWORD_SERVICE_ACCOUNT_TOKEN</code2> in your CI's secret store, then read secrets with <code3>opw read opw://Vault/Item/field</code3>."), { code: (c) => <code className="font-mono text-[12px]">{c}</code>, code2: (c) => <code className="font-mono text-[12px]">{c}</code>, code3: (c) => <code className="font-mono text-[12px]">{c}</code> })}
+        </p>
+        <Callout tone="danger" icon={ShieldAlert}>
+          {rich(permission === "edit" ? t("<b>This is the only time the token is shown.</b> OpenPassword can't recover it. Anyone who has it can read and change the items in the vaults you chose.") : t("<b>This is the only time the token is shown.</b> OpenPassword can't recover it. Anyone who has it can read the items in the vaults you chose."), { b: (c) => <b>{c}</b> })}
+        </Callout>
+        {result.failed.length > 0 && (
+          <Callout tone="warn" icon={VaultGlyph}>
+            {t("Couldn't share these vaults with the service account: {names}. Add it from each vault's page in Vaults.", { names: result.failed.join(", ") })}
           </Callout>
-          {result.failed.length > 0 && (
-            <Callout tone="warn" icon={VaultGlyph}>
-              {t("Couldn't share these vaults with the service account: {names}. Add it from each vault's page in Vaults.", { names: result.failed.join(", ") })}
-            </Callout>
-          )}
-        </div>
-      </Modal>
+        )}
+      </TokenReveal>
     );
   }
 
@@ -325,6 +290,16 @@ function CreateServiceAccount({ onClose, onCreated }: { onClose: () => void; onC
             ]}
           />
         </div>
+
+        <Field label={t("Token expiry")} htmlFor="sa-expiry-new" hint={t("After this date the token stops working until it's rotated or the date is changed.")}>
+          <Select id="sa-expiry-new" value={lifetime} onChange={(e) => setLifetime(e.target.value)} disabled={!!busy}>
+            {TOKEN_LIFETIMES.map((x) => (
+              <option key={x.value} value={x.value}>
+                {t(x.label)}
+              </option>
+            ))}
+          </Select>
+        </Field>
 
         {error && <p className="rounded-md bg-danger/10 px-3 py-2 text-[13px] text-danger">{error}</p>}
 

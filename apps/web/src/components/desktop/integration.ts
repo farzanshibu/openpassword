@@ -17,6 +17,8 @@ import {
   normalizeUrl,
   parseOtp,
   primaryUrl,
+  rawSymKey,
+  toB64,
   totp,
   type Field,
   type Item,
@@ -161,6 +163,8 @@ async function handle(req: DesktopRequest): Promise<unknown> {
       return unlocked() ? sshKeys() : [];
     case "ssh-private-key":
       return sshPrivateKey(req.itemId);
+    case "cli-unlock-key":
+      return accountKey(req.userId);
     case "unlock-biometric": {
       if (unlocked()) return { ok: true };
       const r = await biometricUnlock();
@@ -233,14 +237,16 @@ function toQuickItem(item: Item, vaultNames: Map<string, string>): QuickAccessIt
 
 /** The SSH agent's key list: public keys only (inspectSshKey reads them without exposing anything else). */
 async function sshKeys() {
-  const out: { itemId: string; title: string; publicKey: string }[] = [];
-  for (const it of Object.values(useVault.getState().items)) {
+  const out: { itemId: string; title: string; publicKey: string; vaultId: string; vault: string }[] = [];
+  const { items, vaults } = useVault.getState();
+  for (const it of Object.values(items)) {
     // a key is "copied" out of the vault to sign with it: only with "View and copy passwords", and not hidden by Travel Mode
     if (!visibleItem(it) || it.archivedAt || it.category !== "SSH_KEY" || !canCopySecrets(it)) continue;
     const f = allFields(it).find((x) => x.type === "sshKey" && x.value);
     const info = f ? await inspectSshKey(f.value).catch(() => null) : null;
     if (!info?.publicKey || info.encrypted) continue;
-    out.push({ itemId: it.id, title: it.title || info.keyType, publicKey: info.publicKey });
+    // the vault: the agent's configuration file can choose keys by it
+    out.push({ itemId: it.id, title: it.title || info.keyType, publicKey: info.publicKey, vaultId: it.vaultId, vault: vaults.find((v) => v.id === it.vaultId)?.name ?? "" });
   }
   return out;
 }
@@ -250,6 +256,15 @@ function sshPrivateKey(itemId: string): string | null {
   const it = liveItem(itemId);
   if (it.category !== "SSH_KEY" || !canCopySecrets(it)) return null;
   return allFields(it).find((x) => x.type === "sshKey")?.value ?? null;
+}
+
+// ── opw ────────────────────────────────────────────────
+
+/** The account key, for an `opw signin` the person just approved in the desktop app (it isn't stored there). */
+async function accountKey(userId: string): Promise<string | null> {
+  const { keys, me } = useVault.getState();
+  if (!unlocked() || !keys || me?.id !== userId) return null;
+  return toB64(await rawSymKey(keys));
 }
 
 function search(query: string): QuickAccessItem[] {

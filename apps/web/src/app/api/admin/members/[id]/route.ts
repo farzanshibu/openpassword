@@ -42,6 +42,8 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   if (b.state && b.state !== "active" && b.state !== "suspended") throw new HttpError(400, "invalid", "Invalid state");
   if (b.role && b.role !== u.role) {
     if (isProvisioner(u)) throw new HttpError(409, "provisioner", msg("The bridge account's role can't be changed. Delete it and create another account instead."));
+    // its token is made by whoever created it: a role would be theirs to use
+    if (u.kind === "service") throw new HttpError(409, "service_account", msg("Service accounts can't be given a role."));
     if (!ROLES.includes(b.role)) throw new HttpError(400, "invalid", msg("Invalid role"));
     // Guests have no Personal vault and use one shared vault: they're invited as guests and stay guests.
     if (b.role === "guest" || u.role === "guest") {
