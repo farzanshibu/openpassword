@@ -15,6 +15,7 @@
 backups
 docs
 coverage
+integrations
 apps/extension/dist
 apps/web/tests
 Dockerfile

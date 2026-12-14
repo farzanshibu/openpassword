@@ -56,6 +56,27 @@ do_checks() {
   step "translations are complete"
   node scripts/i18n-check.mjs packages/core/src packages/core/src/i18n/locales
   node scripts/i18n-check.mjs apps/web/src apps/web/src/locales
+  step "CI integrations: types, unit tests, committed GitHub Action dist"
+  npx tsc --noEmit -p integrations/github-action
+  node --experimental-strip-types --no-warnings --test integrations/github-action/test/*.test.ts integrations/jenkins/test/*.test.ts
+  node integrations/github-action/build.mjs --check
+  node --experimental-strip-types --no-warnings --test integrations/vscode/test/unit.test.ts
+  if python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+    step "Python client unit tests"
+    (cd integrations/python && PYTHONPATH=src PYTHONPYCACHEPREFIX="$WORK/pycache" python3 -m unittest discover -s tests)
+  else
+    echo "skipped: the Python client tests need Python 3.10+"
+  fi
+  if command -v go >/dev/null; then
+    step "Go client, Terraform provider and Kubernetes operator"
+    local m
+    for m in go terraform-provider kubernetes; do
+      (cd "integrations/$m" && test -z "$(gofmt -l .)" && go vet ./... && go test ./...)
+    done
+    if command -v helm >/dev/null; then helm lint integrations/kubernetes/chart/openpassword --set connect.serviceAccount.existingSecret=x; fi
+  else
+    echo "skipped: Go isn't installed"
+  fi
   ok checks
 }
 
@@ -99,6 +120,9 @@ do_e2e() {
   step "API end-to-end test"
   npm run test:e2e -- "http://127.0.0.1:$PORT" "$data"
 
+  step "GitHub Action end-to-end test"
+  node --experimental-strip-types --no-warnings integrations/github-action/test/action.e2e.ts --server "http://127.0.0.1:$PORT" --data "$data"
+
   step "load test (small)"
   node --experimental-strip-types --no-warnings scripts/load-test.ts "http://127.0.0.1:$PORT" --items 300 --data-dir "$data"
 
@@ -130,7 +154,52 @@ do_e2e() {
   cleanup; SERVER_PID=
   step "migration tests"
   node --experimental-strip-types --no-warnings scripts/test-migrations.ts "$WORK/server" --port $((PORT + 10)) ${CI_FIXTURE:+--fixture "$CI_FIXTURE"}
+  do_suites
   ok e2e
+}
+
+# The other end-to-end suites, each against a fresh server: they create accounts, and sign-ups are rate-limited.
+# with_server <name> <script>: the script sees $URL and $DATA.
+with_server() {
+  local log="$WORK/server-$1.log"
+  DATA="$WORK/data-$1"; URL="http://127.0.0.1:$PORT"
+  rm -rf "$DATA"; mkdir -p "$DATA"
+  PORT=$PORT HOSTNAME=127.0.0.1 OPENPASSWORD_DATA_DIR=$DATA NODE_ENV=production SECURITY_CONTACT=security@vault.test SMTP_URL='' \
+    node "$WORK/server/apps/web/server.js" >"$log" 2>&1 &
+  SERVER_PID=$!
+  wait_healthy "$log"
+  step "$1"
+  eval "$2"
+  cleanup; SERVER_PID=
+}
+
+suite() { node --experimental-strip-types --no-warnings "$@"; }
+
+do_suites() {
+  npm run build -w @openpassword/sdk -w @openpassword/cli
+  local t
+  for t in vault-model recovery scim service-accounts users-api; do
+    with_server "web-$t" "suite apps/web/tests/$t.e2e.ts \"\$URL\" \"\$DATA\""
+  done
+  for t in e2e environments.e2e admin.e2e mcp.e2e workload-usage.e2e; do
+    with_server "cli-${t%.e2e}" "suite apps/cli/test/$t.ts --server \"\$URL\" --data \"\$DATA\""
+  done
+  with_server sdk 'suite packages/sdk/test/sdk.e2e.ts --server "$URL" --data "$DATA" --cli apps/cli/dist/opw.mjs'
+  if python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+    local connect='suite integrations/python/tests/with_connect.ts --server "$URL" --data "$DATA" --tmp "$WORK/connect" --'
+    with_server python-client "PYTHONPYCACHEPREFIX=\"$WORK/pycache\" $connect python3 integrations/python/tests/e2e.py"
+    if command -v ansible-playbook >/dev/null; then
+      with_server ansible "$connect python3 integrations/ansible/tests/run.py"
+    fi
+  fi
+  if command -v go >/dev/null; then
+    local withgo='suite integrations/go/e2e/with-connect.ts --server "$URL" --data "$DATA" --tmp "$WORK" --'
+    with_server go-client "$withgo go test -C integrations/go -count=1 ./..."
+    local tf; tf=$(command -v tofu || command -v terraform || true)
+    if [ -n "$tf" ]; then
+      with_server terraform "TF_BINARY=\"$tf\" $withgo go test -C integrations/terraform-provider -count=1 ./..."
+    fi
+  fi
 }
 
 do_docker() {
