@@ -44,6 +44,10 @@ do_install() {
 }
 
 do_checks() {
+  step "no signing keys in the repository"
+  if git ls-files 2>/dev/null | grep -iE '\.(jks|keystore|p12|pfx|p8|key|mobileprovision|provisionprofile)$'; then
+    echo "signing material must never be committed (docs/CODE_SIGNING.md)" >&2; return 1
+  fi
   step "typecheck (all workspaces)"
   npm run typecheck
   step "lint"

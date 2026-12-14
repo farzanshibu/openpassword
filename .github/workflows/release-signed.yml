@@ -1,0 +1,287 @@
+# Signed builds of a version that's already released, published next to it as vX.Y.Z-signed. See docs/CODE_SIGNING.md.
+#
+#   git tag vX.Y.Z-signed && git push origin vX.Y.Z-signed
+#
+# Android (APK, AAB) with our own keystore, Windows (installer, CLI) with our self-signed certificate. iOS can't be
+# signed here (a free Apple account can't automate it): the job builds an unsigned IPA, clearly named.
+# "Run workflow" by hand is a dry run: builds, signs and verifies everything, publishes nothing.
+#
+# Signing keys are only ever in the steps that sign. The Android build runs in a job of its own without them.
+# The workflow runs for tags and by hand only, never for pull requests.
+name: Signed release
+
+on:
+  push:
+    tags: ["v*.*.*-signed"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  verify:
+    name: Check the version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - id: v
+        run: |
+          version=$(node -p 'require("./apps/web/package.json").version')
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" != "v$version-signed" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match v$version-signed"; exit 1
+          fi
+          for f in apps/mobile/package.json apps/desktop/package.json apps/cli/package.json; do
+            v=$(node -p "require('./$f').version")
+            [ "$v" = "$version" ] || { echo "::error::$f is $v, expected $version"; exit 1; }
+          done
+          grep -q "version: \"$version\"" apps/mobile/app.config.ts || { echo "::error::apps/mobile/app.config.ts isn't $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  android-build:
+    name: Android build (no signing key)
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install and check the mobile app
+        run: |
+          # the shared package's dependencies (type checks and tests resolve them from the repository root)
+          npm ci --workspace @openpassword/core --no-audit --no-fund
+          cd apps/mobile
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+      - name: Build the unsigned APK and AAB
+        working-directory: apps/mobile
+        run: |
+          CI=1 npx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew --no-daemon assembleRelease bundleRelease
+          mkdir "$GITHUB_WORKSPACE/unsigned"
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$GITHUB_WORKSPACE/unsigned/app.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "$GITHUB_WORKSPACE/unsigned/app.aab"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-unsigned
+          path: unsigned/
+          retention-days: 1
+          if-no-files-found: error
+
+  android-sign:
+    name: Android sign and verify
+    needs: [verify, android-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: android-unsigned
+          path: unsigned
+      - name: Sign and verify
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          [ -n "$ANDROID_KEYSTORE_BASE64" ] || { echo "::error::The ANDROID_* secrets aren't set (docs/CODE_SIGNING.md)"; exit 1; }
+          umask 077
+          ANDROID_KEYSTORE="$RUNNER_TEMP/release.p12"
+          export ANDROID_KEYSTORE
+          trap 'rm -f "${RUNNER_TEMP:?}/release.p12"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE"
+          unset ANDROID_KEYSTORE_BASE64
+          scripts/signing/sign-android.sh unsigned/app.apk unsigned/app.aab signed "app-v$VERSION-signed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: signed-android
+          path: signed/
+          retention-days: 1
+          if-no-files-found: error
+
+  windows:
+    name: Windows build, sign and verify
+    needs: verify
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: ""
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Build (no signing key)
+        run: |
+          npm ci --no-audit --no-fund
+          node apps/desktop/build.mjs
+          npm run build:bin -w @openpassword/cli -- windows-x64
+
+      - name: Load the certificate
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:WINDOWS_CERTIFICATE_BASE64) { throw "The WINDOWS_* secrets aren't set (docs/CODE_SIGNING.md)" }
+          $expected = (Select-String -Path signing/identities.env -Pattern '^WINDOWS_CERT_SHA1=(.+)$').Matches[0].Groups[1].Value.Trim()
+          $pfx = Join-Path $env:RUNNER_TEMP 'codesign.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
+            $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+            $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          } finally {
+            Remove-Item -Force -ErrorAction SilentlyContinue $pfx
+          }
+          "CERT_SHA1=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+          if ($cert.Thumbprint -ne $expected) { throw "The secret holds another certificate than signing/identities.env names" }
+
+      - name: Package and sign
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location apps/desktop
+          npx electron-builder --config electron-builder.yml --win "-c.win.signtoolOptions.certificateSha1=$env:CERT_SHA1" "-c.win.signtoolOptions.signingHashAlgorithms=sha256" "-c.nsis.artifactName=app-v$env:VERSION-signed.`${ext}"
+          if ($LASTEXITCODE -ne 0) { throw "electron-builder failed" }
+          Pop-Location
+          $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
+          New-Item -ItemType Directory signed | Out-Null
+          Copy-Item "apps/desktop/release/app-v$env:VERSION-signed.exe" signed/
+          Copy-Item apps/cli/dist/bin/opw-windows-x64.exe "signed/opw-v$env:VERSION-signed.exe"
+          & $signtool sign /sha1 $env:CERT_SHA1 /fd sha256 /tr http://timestamp.digicert.com /td sha256 /d OpenPassword "signed/opw-v$env:VERSION-signed.exe"
+          if ($LASTEXITCODE -ne 0) { throw "signing the CLI failed" }
+          "SIGNTOOL=$signtool" >> $env:GITHUB_ENV
+
+      - name: Remove the certificate
+        if: always()
+        shell: pwsh
+        run: |
+          if ($env:CERT_SHA1) { Remove-Item -Force -DeleteKey -ErrorAction SilentlyContinue "Cert:\CurrentUser\My\$env:CERT_SHA1" }
+
+      - name: Verify the signatures and try the signed files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The certificate is self-signed: trust the committed public copy on this throwaway runner, so that
+          # SignTool can check the whole chain. Nobody else's computer trusts it until they import it.
+          $cer = Resolve-Path signing/windows-signing-certificate.cer
+          $root = Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\Root
+          function Assert-Signed($file) {
+            & $env:SIGNTOOL verify /pa /all /tw $file
+            if ($LASTEXITCODE -ne 0) { throw "signtool rejected $file" }
+            $s = Get-AuthenticodeSignature $file
+            if ($s.Status -ne 'Valid') { throw "$file : $($s.Status) $($s.StatusMessage)" }
+            if ($s.SignerCertificate.Thumbprint -ne $root.Thumbprint) { throw "$file is signed by another certificate" }
+            if (-not $s.TimeStamperCertificate) { throw "$file has no timestamp" }
+            Write-Host "verified: $file"
+          }
+          try {
+            Assert-Signed "signed/app-v$env:VERSION-signed.exe"
+            Assert-Signed "signed/opw-v$env:VERSION-signed.exe"
+            foreach ($app in Get-ChildItem apps/desktop/release/win*unpacked/OpenPassword.exe) { Assert-Signed $app.FullName }
+            # the signed files still work: the CLI runs, the installer installs a signed app
+            $v = & "./signed/opw-v$env:VERSION-signed.exe" version
+            if ($v -ne $env:VERSION) { throw "the signed CLI printed '$v'" }
+            $dir = Join-Path $env:RUNNER_TEMP 'installed'
+            $p = Start-Process -FilePath "signed/app-v$env:VERSION-signed.exe" -ArgumentList '/S', "/D=$dir" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "the installer exited with $($p.ExitCode)" }
+            Assert-Signed (Join-Path $dir 'OpenPassword.exe')
+          } finally {
+            Remove-Item -Force "Cert:\LocalMachine\Root\$($root.Thumbprint)"
+          }
+          Copy-Item $cer signed/windows-signing-certificate.cer
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: signed-windows
+          path: signed/
+          retention-days: 1
+          if-no-files-found: error
+
+  ios:
+    name: iOS build (unsigned)
+    needs: verify
+    runs-on: macos-26
+    timeout-minutes: 75
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .nvmrc
+      - name: Build for device without signing
+        working-directory: apps/mobile
+        run: |
+          npm ci --no-audit --no-fund
+          CI=1 npx expo prebuild --platform ios
+          mkdir -p .build-ios
+          xcodebuild -workspace ios/OpenPassword.xcworkspace -scheme OpenPassword -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath .build-ios/derived \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= build > .build-ios/xcodebuild.log 2>&1 \
+            || { grep -E "error:" .build-ios/xcodebuild.log | sort -u | head -20; exit 1; }
+      - name: Package as an unsigned IPA
+        working-directory: apps/mobile
+        run: |
+          app=.build-ios/derived/Build/Products/Release-iphoneos/OpenPassword.app
+          [ ! -e "$app/embedded.mobileprovision" ] || { echo "::error::expected an unsigned build"; exit 1; }
+          mkdir -p "$GITHUB_WORKSPACE/signed" stage/Payload
+          cp -R "$app" stage/Payload/
+          (cd stage && zip -qry "$GITHUB_WORKSPACE/signed/app-v$VERSION-unsigned.ipa" Payload)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: signed-ios
+          path: signed/
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Publish vX.Y.Z-signed
+    if: github.event_name == 'push'
+    needs: [verify, android-sign, windows, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: signed-*
+          path: assets
+          merge-multiple: true
+      - name: Create the release next to the unsigned one
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd assets && sha256sum -- * > SHA256SUMS-signed.txt)
+          repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          sed -e "s#{VERSION}#$VERSION#g" -e "s#{REPO}#$repo#g" signing/release-notes.md > notes.md
+          grep -E '^[A-Z0-9_]+=' signing/identities.env | sed 's/^/    /' >> notes.md
+          # not "latest": vX.Y.Z stays the main release
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false \
+            --title "OpenPassword $VERSION (signed builds)" --notes-file notes.md assets/*
