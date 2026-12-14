@@ -76,7 +76,39 @@ names or ids, `$VAR` / `${VAR}` from the environment in `inject` (or the `env` y
 ```ts
 await tp.vaults.list();            // Vault[]: id, name, type, permission, …
 await tp.vaults.get("Production"); // by name or id
+
+// managing shared vaults (as `opw vault`): needs "Manage vault", or an account allowed to create vaults
+const vault = await tp.vaults.create({ name: "Staging", description: "…", icon: "cloud", color: "#30a46c" });
+await tp.vaults.update("Staging", { name: "QA", travelSafe: false });
+await tp.vaults.grant("QA", { user: "alice@example.com", permission: "edit" });   // or { group: "Developers" }; view|edit|manage
+await tp.vaults.access("QA");                                                    // { users, groups }
+await tp.vaults.revoke("QA", { user: "alice@example.com" });
+await tp.vaults.delete("QA");                                                    // and every item in it
 ```
+
+`grant` encrypts the vault key to the recipient's public key and returns its `fingerprint`. As in the CLI, public keys
+are remembered the first time they are seen (`create` does the same for the account's recovery key); one that changed
+is refused (`forbidden`, `serverCode: "key_changed"`) unless you pass `acceptChangedKey: true` after comparing the
+fingerprint. The memory is the CLI's (encrypted, in its config directory). Where the disk doesn't persist, such as CI,
+pass `keyPins: { read, write }` to `createClient`, or every key counts as new each run.
+
+### `tp.environments`
+
+[Environments](../../docs/environments.md) are named variables for programs.
+
+```ts
+await tp.environments.list({ vault: "Production" });   // { id, name, vault, variables: [names] }[]
+const env = await tp.environments.get("API");          // … plus notes, variables: [{ name, value, secret }], values
+Object.assign(process.env, await tp.environments.values({ vault: "Production", environment: "API" }));
+
+await tp.environments.create({ name: "Worker", vault: "Production", variables: { TOKEN: "…", LOG_LEVEL: { value: "info", secret: false } } });
+await tp.environments.set("Worker", { TOKEN: "rotated" });           // others stay; { replace: true } drops them
+await tp.environments.unset("Worker", ["LOG_LEVEL"]);
+await tp.environments.delete("Worker");                              // to Recently Deleted; { permanent: true }
+```
+
+New variables are secret unless given `secret: false`. Values are used as stored: `opw://` references in them aren't
+followed. `parseDotenv` and `formatDotenv` are exported for `.env` files.
 
 ### `tp.items`
 
@@ -106,6 +138,12 @@ await tp.items.update("Main DB", { fields: [{ label: "password", value: "rotated
 await tp.items.update("Main DB", (item) => ({ ...item, title: "Main database" }));    // or full control
 await tp.items.delete("Main DB");                       // to Recently Deleted; { archive: true }; { permanent: true }
 await tp.items.restore("Main DB");
+
+// share links, as `opw item share`: end-to-end encrypted, the key is only in the URL; no files or passkeys
+const link = await tp.items.share("Main DB", { expiresIn: "1d", viewOnce: true, emails: ["alice@example.com"] });
+link.url;                                               // send this; the account's sharing policy applies
+await tp.items.shares("Main DB");                       // active links, with view counts
+await tp.items.unshare("Main DB", link.id);             // or "all"
 ```
 
 Field types: `text`, `concealed` (or `password`), `email`, `url`, `phone`, `date` (YYYY-MM-DD), `monthYear`,
@@ -166,6 +204,14 @@ try {
 
 Messages never contain secret values.
 
+## Item usage
+
+When the account has **Report item usage** on, the client reports which items it read (`secrets.resolve`/`inject`,
+`items.get`, `environments.get`/`values`, `documents.get`, `items.share`), so those reads show up in usage reports and
+the [Events API](../../docs/events-api.md). Only item and vault ids, the action and the kind of field are sent, never
+names or values. It's best effort: batched, sent in the background and dropped if it fails; `close()` waits for it for
+under a second.
+
 ## Security notes
 
 - Keys and decrypted items live only in memory for the client's lifetime; `close()` drops them (and signs out).
@@ -178,7 +224,7 @@ Messages never contain secret values.
 ## Tests
 
 ```sh
-npm test -w @openpassword/sdk          # unit tests: errors, tokens, "sign in with", templates, reusing a CLI session
+npm test -w @openpassword/sdk          # unit tests: errors, tokens, "sign in with", templates, environments, reusing a CLI session
 node --experimental-strip-types --no-warnings packages/sdk/test/sdk.e2e.ts \
   --server http://127.0.0.1:3410 --data <server data dir> [--dist] [--cli apps/cli/dist/opw.mjs]
 ```

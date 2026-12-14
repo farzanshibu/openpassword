@@ -76,6 +76,8 @@ export interface ResolveDeps {
   data: Data;
   /** downloads and decrypts a file field's attachment */
   readFile?: (item: Item, field: Field) => Promise<Uint8Array>;
+  /** told about every reference that was resolved (item usage reporting) */
+  used?: (item: Item, field: Field | null, attribute: string, name: string) => void;
 }
 
 const eq = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -106,6 +108,12 @@ function pick(item: Item, ref: SecretRef): Field | null {
 }
 
 export async function resolveRef(deps: ResolveDeps, ref: SecretRef): Promise<Resolved> {
+  const r = await lookupRef(deps, ref);
+  deps.used?.(r.item, r.field, ref.attribute, ref.field);
+  return r;
+}
+
+async function lookupRef(deps: ResolveDeps, ref: SecretRef): Promise<Resolved> {
   const vault = findVault(deps.data, ref.vault);
   const item = findItem(deps.data, ref.item, { vault, includeArchived: true });
   const field = pick(item, ref);

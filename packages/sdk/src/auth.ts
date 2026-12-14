@@ -76,7 +76,7 @@ export async function signInWithToken(token: string, deviceName: string, fetchOp
     return asSession(t.url, await login(newApi(t.url, null, fetchOptions), { email: t.email, secretKey: t.secretKey, password: t.password }, deviceName), "service");
   } catch (e) {
     if (e instanceof MfaRequiredError) throw new OpenPasswordError("auth", "This service account asks for two-factor authentication, which service accounts can't use.");
-    if (e instanceof ApiError && e.status === 401) throw new OpenPasswordError("auth", "The service account token was rejected: the service account may have been deleted.", { status: 401, serverCode: "bad_token" });
+    if (e instanceof ApiError && e.status === 401) throw new OpenPasswordError("auth", "The service account token was rejected: the service account may have been deleted, or its token rotated or expired.", { status: 401, serverCode: "bad_token" });
     throw signinFailure(e, t.url);
   }
 }

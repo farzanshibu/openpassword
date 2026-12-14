@@ -105,7 +105,7 @@ export function parseAssignment(s: string): Assignment {
       sawEq = true;
       break;
     }
-    if (type !== null) throw invalid(`Invalid assignment "${s}": the [type] must come right before "="`);
+    if (type !== null) throw invalid(`Invalid assignment "${nameOf(s)}": the [type] must come right before "="`);
     if (ch === ".") {
       parts.push(cur);
       cur = "";
@@ -114,7 +114,7 @@ export function parseAssignment(s: string): Assignment {
     }
     if (ch === "[") {
       const end = s.indexOf("]", i);
-      if (end === -1) throw invalid(`Invalid assignment "${s}": missing "]"`);
+      if (end === -1) throw invalid(`Invalid assignment "${nameOf(s)}": missing "]"`);
       type = s.slice(i + 1, end).trim();
       i = end + 1;
       continue;
@@ -123,12 +123,15 @@ export function parseAssignment(s: string): Assignment {
     i++;
   }
   parts.push(cur);
-  if (!sawEq && type?.toLowerCase() !== "delete") throw invalid(`Invalid assignment "${s}": expected <field>=<value>`, `For example: username=alice  'password[password]=…'  'Section.field[text]=…'`);
-  if (parts.length > 2) throw invalid(`Invalid assignment "${s}": use <section>.<field>, and escape other dots as "\\."`);
+  if (!sawEq && type?.toLowerCase() !== "delete") throw invalid(`Invalid assignment "${nameOf(s)}": expected <field>=<value>`, `For example: username=alice  'password[password]=…'  'Section.field[text]=…'`);
+  if (parts.length > 2) throw invalid(`Invalid assignment "${nameOf(s)}": use <section>.<field>, and escape other dots as "\\."`);
   const [section, label] = parts.length === 2 ? [parts[0].trim(), parts[1].trim()] : [null, parts[0].trim()];
-  if (!label) throw invalid(`Invalid assignment "${s}": missing field name`);
+  if (!label) throw invalid(`Invalid assignment "${nameOf(s)}": missing field name`);
   return { section, label, type: type || null, value: sawEq ? s.slice(i + 1) : "", raw: s };
 }
+
+/** the part of an assignment before its value, for error messages */
+const nameOf = (assignment: string) => (assignment.includes("=") ? `${assignment.slice(0, assignment.indexOf("="))}=…` : assignment);
 
 export interface ApplyHooks {
   /** uploads a file (a path, or whatever the caller understands) encrypted with the item's vault key */
@@ -141,7 +144,7 @@ const eq = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLower
 
 export function parseAddress(v: string): Address {
   const p = v.split(",").map((x) => x.trim());
-  if (p.length > 5) throw invalid(`Invalid address "${v}"`, `Use "street, city, state, zip, country"`);
+  if (p.length > 5) throw invalid("Invalid address", `Use "street, city, state, zip, country"`);
   return { street: p[0] ?? "", city: p[1] ?? "", state: p[2] ?? "", zip: p[3] ?? "", country: p[4] ?? "" };
 }
 
@@ -152,7 +155,7 @@ export function normalizeMonthYear(v: string): string {
   if (m) return `${m[1]}-${m[2].padStart(2, "0")}`;
   m = /^(\d{1,2})\s*\/\s*(\d{2}|\d{4})$/.exec(t);
   if (m) return `${m[2].length === 2 ? "20" + m[2] : m[2]}-${m[1].padStart(2, "0")}`;
-  throw invalid(`Invalid month "${v}"`, "Use YYYY-MM or MM/YYYY.");
+  throw invalid("Invalid month", "Use YYYY-MM or MM/YYYY.");
 }
 
 function checkValue(type: FieldType, value: string, label: string): string {
@@ -162,12 +165,12 @@ function checkValue(type: FieldType, value: string, label: string): string {
       if (!parseOtp(value)) throw invalid(`"${label}" needs an otpauth://totp/… URI or a base32 secret.`);
       return value.trim();
     case "date":
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(value.trim()) || Number.isNaN(Date.parse(value.trim()))) throw invalid(`Invalid date "${value}" for "${label}"`, "Use YYYY-MM-DD.");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value.trim()) || Number.isNaN(Date.parse(value.trim()))) throw invalid(`Invalid date for "${label}"`, "Use YYYY-MM-DD.");
       return value.trim();
     case "monthYear":
       return normalizeMonthYear(value);
     case "email":
-      if (!/^[^\s@]+@[^\s@]+$/.test(value.trim())) throw invalid(`Invalid email address "${value}" for "${label}"`);
+      if (!/^[^\s@]+@[^\s@]+$/.test(value.trim())) throw invalid(`Invalid email address for "${label}"`);
       return value.trim();
     case "creditCardNumber":
       return value.replace(/[\s-]/g, "");
@@ -261,7 +264,7 @@ async function setValue(field: Field, a: Assignment, hooks: ApplyHooks) {
     }
     case "menu":
       if (field.options?.length && a.value && !field.options.some((o) => eq(o, a.value))) {
-        throw invalid(`"${a.value}" isn't an option for "${field.label}"`, `Options: ${field.options.filter(Boolean).join(", ")}`);
+        throw invalid(`That isn't an option for "${field.label}"`, `Options: ${field.options.filter(Boolean).join(", ")}`);
       }
       field.value = field.options?.find((o) => eq(o, a.value)) ?? a.value;
       return;
