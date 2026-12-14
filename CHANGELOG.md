@@ -10,6 +10,9 @@ binaries, desktop installers and extension zips with that section as release not
 
 ## [Unreleased]
 
+- Signed builds (Android, Windows) published as `vX.Y.Z-signed`; see [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
+- Android release builds work (they failed on a missing resource) and are no longer signed with the debug key.
+
 ## [0.1.0] - 2026-12-14
 
 The first release: a self-hosted, end-to-end encrypted password manager. **It has not had an independent security

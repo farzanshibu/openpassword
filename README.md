@@ -15,6 +15,7 @@ integrations    CI/CD, infrastructure, AI agent and editor integrations
 brand           Logo, app icons for every platform, and the scripts that generate them
 scripts         Backup/restore, CI, migration tests, load test
 docker          Caddyfile and entrypoint for docker-compose.yml
+signing         Public signing certificates and fingerprints (docs/CODE_SIGNING.md)
 docs            Self-hosting, import/export, permissions, account security, events API, research
 ```
 

@@ -206,10 +206,14 @@ configured time.
   builds work unsigned (`FAKETEAMID`), but the credential identity store (QuickType suggestions) needs a team-signed
   build. App Store: the app must work without the extension; explain Face ID usage; export compliance
   (`ITSAppUsesNonExemptEncryption` is set to false — standard encryption; review for your distribution).
-* **Android signing** — create an upload keystore (`android/app/*.keystore`, never committed), configure
-  `signingConfigs.release`, build with `./gradlew bundleRelease`. Play: declare the Autofill service and Credential
-  provider in the Data safety / Permissions declarations; target the current API level; the privileged-browser list
-  for autofill and passkeys is `assets/privileged_browsers.json` (see Security → Browsers; regenerate before a release).
+* **Android signing** — release builds come out unsigned (never with the debug key) and are signed afterwards by
+  `scripts/signing/sign-android.sh` with the project's release keystore; CI does it for `vX.Y.Z-signed` tags
+  ([docs/CODE_SIGNING.md](../../docs/CODE_SIGNING.md)). Give each release a higher `android.versionCode`. Play:
+  declare the Autofill service and Credential provider in the Data safety / Permissions declarations; target the
+  current API level; the privileged-browser list for autofill and passkeys is `assets/privileged_browsers.json` (see
+  Security → Browsers; regenerate before a release).
+* **iOS on your own iPhone** — `scripts/ios-personal.sh` ([docs/CODE_SIGNING.md](../../docs/CODE_SIGNING.md#ios)).
+  A free Apple account can't sign the AutoFill extension.
 * **Passkeys for native apps** — relying parties verify the `android:apk-key-hash:…` origin against their Digital
   Asset Links; web origins come from the privileged-browser list.
 * **Icons** — from `brand/export/mobile` (iOS Icon Composer bundle in `assets/OpenPassword.icon`, Android adaptive
