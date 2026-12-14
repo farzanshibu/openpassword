@@ -1,0 +1,4 @@
+name,url,username,password,note
+github.com,https://github.com/login,taylor,Gh-Secr3t!pass,
+accounts.google.com,https://accounts.google.com/signin,taylor@gmail.com,"pa,ss""word",recovery phone ends 42
+,https://intranet.local/login,admin,adminpw,

@@ -1,0 +1,5 @@
+type,name,url,email,username,password,note,totp,createTime,modifyTime,vault
+login,Proton Mail,https://account.proton.me,taylor@proton.me,,Prt-pass-1,,otpauth://totp/Proton:taylor?secret=JBSWY3DPEHPK3PXP,1700000000,1700000100,Personal
+note,Recovery phrase,,,,,"apple banana cherry",,1700000000,1700000000,Personal
+login,Shared Netflix,https://netflix.com,,family@example.com,Nfx-pw-2,,,1700000000,1700000000,Family
+creditCard,Debit card,,,,,,,1700000000,1700000000,Personal

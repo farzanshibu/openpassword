@@ -1,0 +1,36 @@
+{
+  "name": "@openpassword/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenPassword JavaScript SDK: read secrets and manage items from scripts and services",
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./*": "./src/*.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
+    "test:e2e": "node --experimental-strip-types --no-warnings test/sdk.e2e.ts"
+  },
+  "dependencies": {
+    "@openpassword/core": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
+}

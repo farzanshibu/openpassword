@@ -1,0 +1,218 @@
+{
+  "accounts": [
+    {
+      "attrs": { "accountName": "Taylor Example", "name": "Taylor Example", "avatar": "", "email": "taylor@example.com", "uuid": "ACCT1UUIDAAAAAAAAAAAAAAAAA", "domain": "https://my.1password.com/" },
+      "vaults": [
+        {
+          "attrs": { "uuid": "vlt1privateuuidaaaaaaaaaaa", "desc": "", "avatar": "", "name": "Private", "type": "P" },
+          "items": [
+            {
+              "uuid": "itm1githubloginaaaaaaaaaaa",
+              "favIndex": 1,
+              "createdAt": 1600000000,
+              "updatedAt": 1700000000,
+              "state": "active",
+              "categoryUuid": "001",
+              "details": {
+                "loginFields": [
+                  { "value": "taylor@example.com", "id": "", "name": "login_field", "fieldType": "T", "designation": "username" },
+                  { "value": "Gh-Secr3t!pass", "id": "", "name": "password", "fieldType": "P", "designation": "password" },
+                  { "value": "✓", "id": "", "name": "remember_me", "fieldType": "C" },
+                  { "value": "org-taylor", "id": "", "name": "organisation", "fieldType": "T" }
+                ],
+                "notesPlain": "## Recovery\nCodes are in the **safe**.",
+                "sections": [
+                  { "title": "", "name": "add more", "fields": [
+                    { "title": "one-time password", "id": "TOTP_abc", "value": { "totp": "otpauth://totp/GitHub:taylor?secret=JBSWY3DPEHPK3PXP&issuer=GitHub" }, "indexAtSource": 0, "guarded": false, "multiline": false, "dontGenerate": false, "inputTraits": { "keyboard": "default", "correction": "default", "capitalization": "default" } }
+                  ] },
+                  { "title": "Security", "name": "sec1", "fields": [
+                    { "title": "recovery code", "id": "rc1", "value": { "concealed": "1111-2222-3333" }, "indexAtSource": 0, "guarded": false, "multiline": false, "dontGenerate": true, "inputTraits": {} },
+                    { "title": "since", "id": "since1", "value": { "date": 1577836800 }, "indexAtSource": 1, "guarded": false, "multiline": false, "dontGenerate": false, "inputTraits": {} },
+                    { "title": "backup email", "id": "be1", "value": { "email": { "email_address": "backup@example.com", "provider": null } }, "indexAtSource": 2, "guarded": false, "multiline": false, "dontGenerate": false, "inputTraits": {} },
+                    { "title": "receipt", "id": "f1", "value": { "file": { "fileName": "lease.pdf", "documentId": "l3asedoc1d", "decryptedSize": 34 } }, "indexAtSource": 3, "guarded": false, "multiline": false, "dontGenerate": false, "inputTraits": {} }
+                  ] }
+                ],
+                "passwordHistory": [
+                  { "value": "old-pass-1", "time": 1650000000 },
+                  { "value": "old-pass-2", "time": 1680000000 }
+                ],
+                "passkey": { "credentialId": "AAECAwQFBgcICQ", "rpId": "github.com", "userHandle": "dXNlcg" }
+              },
+              "overview": {
+                "subtitle": "taylor@example.com",
+                "urls": [ { "label": "", "url": "https://github.com/login" }, { "label": "gist", "url": "https://gist.github.com" } ],
+                "title": "GitHub",
+                "url": "https://github.com/login",
+                "ps": 100,
+                "pbe": 86.0,
+                "pgrng": true,
+                "tags": ["Work/Dev", "favorites"]
+              }
+            },
+            {
+              "uuid": "itm2visacardaaaaaaaaaaaaaa",
+              "favIndex": 0,
+              "createdAt": 1610000000,
+              "updatedAt": 1610000500,
+              "state": "active",
+              "categoryUuid": "002",
+              "details": {
+                "loginFields": [],
+                "notesPlain": "",
+                "sections": [
+                  { "title": "", "name": "", "fields": [
+                    { "title": "cardholder name", "id": "cardholder", "value": { "string": "Taylor Example" } },
+                    { "title": "type", "id": "type", "value": { "creditCardType": "visa" } },
+                    { "title": "number", "id": "ccnum", "value": { "creditCardNumber": "4111111111111111" } },
+                    { "title": "verification number", "id": "cvv", "value": { "concealed": "123" } },
+                    { "title": "expiry date", "id": "expiry", "value": { "monthYear": 202712 } },
+                    { "title": "valid from", "id": "validFrom", "value": { "monthYear": null } }
+                  ] },
+                  { "title": "Contact Information", "name": "contactInfo", "fields": [
+                    { "title": "issuing bank", "id": "bank", "value": { "string": "Example Bank" } },
+                    { "title": "phone (toll free)", "id": "phoneTollFree", "value": { "phone": "1-800-555-0100" } }
+                  ] },
+                  { "title": "Additional Details", "name": "details", "fields": [
+                    { "title": "PIN", "id": "pin", "value": { "concealed": "4321" } },
+                    { "title": "rewards tier", "id": "custom1", "value": { "menu": "Gold" } }
+                  ] }
+                ],
+                "passwordHistory": []
+              },
+              "overview": { "subtitle": "4111 ********* 1111", "title": "Visa Rewards", "url": "", "ps": 0, "pbe": 0.0, "pgrng": false, "tags": [] }
+            },
+            {
+              "uuid": "itm3noteaaaaaaaaaaaaaaaaaa",
+              "favIndex": 0,
+              "createdAt": 1620000000,
+              "updatedAt": 1620000000,
+              "state": "active",
+              "categoryUuid": "003",
+              "details": { "loginFields": [], "notesPlain": "Wi-Fi guest code: 8841\n\n- bring ID", "sections": [], "passwordHistory": [] },
+              "overview": { "subtitle": "Wi-Fi guest code", "title": "Office notes", "url": "", "ps": 0, "pbe": 0.0, "pgrng": false, "tags": ["Home"] }
+            },
+            {
+              "uuid": "itm4identityaaaaaaaaaaaaaa",
+              "favIndex": 0,
+              "createdAt": 1630000000,
+              "updatedAt": 1630000000,
+              "state": "active",
+              "categoryUuid": "004",
+              "details": {
+                "loginFields": [],
+                "notesPlain": "",
+                "sections": [
+                  { "title": "Identification", "name": "name", "fields": [
+                    { "title": "first name", "id": "firstname", "value": { "string": "Taylor" } },
+                    { "title": "last name", "id": "lastname", "value": { "string": "Example" } },
+                    { "title": "sex", "id": "sex", "value": { "gender": "female" } },
+                    { "title": "birth date", "id": "birthdate", "value": { "date": 631152000 } }
+                  ] },
+                  { "title": "Address", "name": "address", "fields": [
+                    { "title": "address", "id": "address", "value": { "address": { "street": "1 Main St", "city": "Springfield", "country": "us", "zip": "12345", "state": "IL" } } },
+                    { "title": "cell", "id": "cellphone", "value": { "phone": "+1 555 0101" } }
+                  ] },
+                  { "title": "Internet Details", "name": "internet", "fields": [
+                    { "title": "email", "id": "email", "value": { "email": { "email_address": "taylor@example.com", "provider": null } } },
+                    { "title": "skype", "id": "skype", "value": { "string": "taylor.ex" } }
+                  ] }
+                ],
+                "passwordHistory": []
+              },
+              "overview": { "subtitle": "Taylor Example", "title": "Taylor (personal)", "url": "", "ps": 0, "pbe": 0.0, "pgrng": false, "tags": [] }
+            },
+            {
+              "uuid": "itm5documentaaaaaaaaaaaaaa",
+              "favIndex": 0,
+              "createdAt": 1640000000,
+              "updatedAt": 1640000000,
+              "state": "active",
+              "categoryUuid": "006",
+              "details": { "loginFields": [], "notesPlain": "Scanned 2021", "sections": [], "passwordHistory": [], "documentAttributes": { "fileName": "passport-scan.txt", "documentId": "doc4ttach1d", "decryptedSize": 25 } },
+              "overview": { "subtitle": "", "title": "Passport scan", "url": "", "ps": 0, "pbe": 0.0, "pgrng": false, "tags": [] }
+            },
+            {
+              "uuid": "itm6passwordaaaaaaaaaaaaaa",
+              "favIndex": 0,
+              "createdAt": 1500000000,
+              "updatedAt": 1500000000,
+              "state": "archived",
+              "categoryUuid": "005",
+              "details": { "loginFields": [], "notesPlain": "", "sections": [], "passwordHistory": [], "password": "router-admin-2017" },
+              "overview": { "subtitle": "", "title": "Old router", "url": "http://192.168.1.1", "ps": 40, "pbe": 0.0, "pgrng": false, "tags": [] }
+            },
+            {
+              "uuid": "itm7sshkeyaaaaaaaaaaaaaaaa",
+              "favIndex": 0,
+              "createdAt": 1650000000,
+              "updatedAt": 1650000000,
+              "state": "active",
+              "categoryUuid": "114",
+              "details": { "loginFields": [], "notesPlain": "", "sections": [ { "title": "", "name": "", "fields": [ { "title": "private key", "id": "private_key", "value": { "sshKey": { "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----\n", "metadata": { "privateKey": "", "publicKey": "ssh-ed25519 AAAA test", "fingerprint": "SHA256:abc", "keyType": "ed25519" } } } } ] } ], "passwordHistory": [] },
+              "overview": { "subtitle": "SHA256:abc", "title": "Deploy key", "url": "", "ps": 0, "pbe": 0.0, "pgrng": false, "tags": [] }
+            },
+            {
+              "uuid": "itm8unknownaaaaaaaaaaaaaaa",
+              "favIndex": 0,
+              "createdAt": 1660000000,
+              "updatedAt": 1660000000,
+              "state": "active",
+              "categoryUuid": "999",
+              "details": { "loginFields": [], "notesPlain": "A future category", "sections": [ { "title": "Details", "name": "x", "fields": [ { "title": "code", "id": "c", "value": { "string": "XYZ" } } ] } ], "passwordHistory": [] },
+              "overview": { "subtitle": "", "title": "Mystery item", "url": "", "ps": 0, "pbe": 0.0, "pgrng": false, "tags": [] }
+            }
+          ]
+        },
+        {
+          "attrs": { "uuid": "vlt2workuuidaaaaaaaaaaaaaa", "desc": "Shared with the team", "avatar": "", "name": "Work", "type": "U" },
+          "items": [
+            {
+              "uuid": "itm9bankaaaaaaaaaaaaaaaaaa",
+              "favIndex": 0,
+              "createdAt": 1670000000,
+              "updatedAt": 1670000000,
+              "state": "active",
+              "categoryUuid": "101",
+              "details": {
+                "loginFields": [],
+                "notesPlain": "",
+                "sections": [
+                  { "title": "", "name": "", "fields": [
+                    { "title": "bank name", "id": "bankName", "value": { "string": "Acme Credit Union" } },
+                    { "title": "name on account", "id": "owner", "value": { "string": "Acme LLC" } },
+                    { "title": "type", "id": "accountType", "value": { "menu": "checking" } },
+                    { "title": "routing number", "id": "routingNo", "value": { "string": "011000015" } },
+                    { "title": "account number", "id": "accountNo", "value": { "string": "000123456789" } }
+                  ] },
+                  { "title": "Branch Information", "name": "branchInfo", "fields": [
+                    { "title": "phone", "id": "branchPhone", "value": { "phone": "555-0199" } }
+                  ] }
+                ],
+                "passwordHistory": []
+              },
+              "overview": { "subtitle": "Acme Credit Union", "title": "Company checking", "url": "", "ps": 0, "pbe": 0.0, "pgrng": false, "tags": ["Finance"] }
+            },
+            {
+              "uuid": "itm10awsaaaaaaaaaaaaaaaaaa",
+              "favIndex": 0,
+              "createdAt": 1680000000,
+              "updatedAt": 1680000000,
+              "state": "active",
+              "categoryUuid": "001",
+              "details": {
+                "loginFields": [
+                  { "value": "admin", "id": "", "name": "username", "fieldType": "T", "designation": "username" },
+                  { "value": "Aws-Adm1n-Pw", "id": "", "name": "password", "fieldType": "P", "designation": "password" }
+                ],
+                "notesPlain": "",
+                "sections": [],
+                "passwordHistory": []
+              },
+              "overview": { "subtitle": "admin", "title": "AWS console", "url": "https://console.aws.amazon.com", "ps": 80, "pbe": 0.0, "pgrng": false, "tags": [] }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

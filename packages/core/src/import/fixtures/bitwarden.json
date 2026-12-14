@@ -1,0 +1,90 @@
+{
+  "encrypted": false,
+  "folders": [
+    { "id": "f1a1b2c3-0000-4000-8000-000000000001", "name": "Social" },
+    { "id": "f1a1b2c3-0000-4000-8000-000000000002", "name": "Finance/Cards" }
+  ],
+  "items": [
+    {
+      "passwordHistory": [
+        { "lastUsedDate": "2023-02-01T10:00:00.000Z", "password": "old-tw-1" },
+        { "lastUsedDate": "2024-02-01T10:00:00.000Z", "password": "old-tw-2" }
+      ],
+      "revisionDate": "2024-05-01T10:00:00.000Z",
+      "creationDate": "2022-01-01T10:00:00.000Z",
+      "deletedDate": null,
+      "id": "a0000000-0000-4000-8000-000000000001",
+      "organizationId": null,
+      "folderId": "f1a1b2c3-0000-4000-8000-000000000001",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Example Social",
+      "notes": "Main account",
+      "favorite": true,
+      "fields": [
+        { "name": "PIN", "value": "1234", "type": 1, "linkedId": null },
+        { "name": "Account type", "value": "personal", "type": 0, "linkedId": null },
+        { "name": "Verified", "value": "true", "type": 2, "linkedId": null },
+        { "name": "Linked user", "value": null, "type": 3, "linkedId": 100 }
+      ],
+      "login": {
+        "fido2Credentials": [
+          {
+            "credentialId": "5f7d1a0c-2b3e-4f60-9a1b-0c2d3e4f5a6b",
+            "keyType": "public-key",
+            "keyAlgorithm": "ECDSA",
+            "keyCurve": "P-256",
+            "keyValue": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgNTv5I3zF-zvewvl753DZa2GV6enVIXs_N-YvbCYU2TOhRANCAASLlV-56GT4rqWSEWdzIEdNaBs2gDeozUr9pZ_ST7Vam3Jlhj2OO9k_vvkayaGUf3DliUCZsK4_hxasoVdFVuDp",
+            "rpId": "social.example",
+            "userHandle": "dGF5bG9yLWlk",
+            "userName": "taylor",
+            "counter": "0",
+            "rpName": "Example Social",
+            "userDisplayName": "Taylor",
+            "discoverable": "true",
+            "creationDate": "2024-01-01T10:00:00.000Z"
+          }
+        ],
+        "uris": [ { "match": null, "uri": "https://social.example" }, { "match": 3, "uri": "https://m.social.example" } ],
+        "username": "taylor",
+        "password": "Soc-pass-3",
+        "totp": "otpauth://totp/Social:taylor?secret=JBSWY3DPEHPK3PXP"
+      },
+      "collectionIds": null
+    },
+    {
+      "revisionDate": "2024-05-01T10:00:00.000Z", "creationDate": "2024-05-01T10:00:00.000Z", "deletedDate": null,
+      "id": "a0000000-0000-4000-8000-000000000002", "organizationId": null, "folderId": null,
+      "type": 2, "reprompt": 0, "name": "Alarm codes", "notes": "front 1122\nback 3344", "favorite": false,
+      "secureNote": { "type": 0 }, "collectionIds": null
+    },
+    {
+      "revisionDate": "2024-05-01T10:00:00.000Z", "creationDate": "2024-05-01T10:00:00.000Z", "deletedDate": null,
+      "id": "a0000000-0000-4000-8000-000000000003", "organizationId": null, "folderId": "f1a1b2c3-0000-4000-8000-000000000002",
+      "type": 3, "reprompt": 1, "name": "Travel Visa", "notes": null, "favorite": false,
+      "card": { "cardholderName": "Taylor Example", "brand": "Visa", "number": "4111111111111111", "expMonth": "7", "expYear": "2029", "code": "987" },
+      "collectionIds": null
+    },
+    {
+      "revisionDate": "2024-05-01T10:00:00.000Z", "creationDate": "2024-05-01T10:00:00.000Z", "deletedDate": null,
+      "id": "a0000000-0000-4000-8000-000000000004", "organizationId": null, "folderId": null,
+      "type": 4, "reprompt": 0, "name": "Me", "notes": null, "favorite": false,
+      "identity": { "title": "Mx", "firstName": "Taylor", "middleName": "Q", "lastName": "Example", "address1": "1 Main St", "address2": "Apt 2", "address3": null, "city": "Springfield", "state": "IL", "postalCode": "12345", "country": "US", "company": "Acme", "email": "taylor@example.com", "phone": "+1 555 0101", "ssn": "078-05-1120", "username": "taylorx", "passportNumber": "X1234567", "licenseNumber": "D123-456" },
+      "collectionIds": null
+    },
+    {
+      "revisionDate": "2024-05-01T10:00:00.000Z", "creationDate": "2024-05-01T10:00:00.000Z", "deletedDate": null,
+      "id": "a0000000-0000-4000-8000-000000000005", "organizationId": null, "folderId": null,
+      "type": 5, "reprompt": 0, "name": "Build server key", "notes": null, "favorite": false,
+      "sshKey": { "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----", "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA build", "keyFingerprint": "SHA256:xyz" },
+      "collectionIds": null
+    },
+    {
+      "revisionDate": "2024-05-01T10:00:00.000Z", "creationDate": "2024-05-01T10:00:00.000Z", "deletedDate": null,
+      "id": "a0000000-0000-4000-8000-000000000006", "organizationId": null, "folderId": null,
+      "type": 1, "reprompt": 0, "name": "Steam", "notes": null, "favorite": false,
+      "login": { "uris": [ { "uri": "https://store.steampowered.com" } ], "username": "gamer", "password": "Stm-pass-1", "totp": "steam://ABCDEFGHIJ" },
+      "collectionIds": null
+    }
+  ]
+}

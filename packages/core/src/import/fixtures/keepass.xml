@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<KeePassFile>
+	<Meta>
+		<Generator>KeePassXC</Generator>
+		<DatabaseName>Passwords</DatabaseName>
+		<RecycleBinEnabled>True</RecycleBinEnabled>
+		<RecycleBinUUID>cmVjeWNsZWJpbnV1aWQxMg==</RecycleBinUUID>
+		<Binaries>
+			<Binary ID="0" Compressed="True">H4sIAAAAAAAAEytOLSpLLbJSSEnSy8wrSS3KS8zhKsgvKrFSMDUxNuICADIJuIYfAAAA</Binary>
+			<Binary ID="1">aGVsbG8gZnJvbSBrZWVwYXNz</Binary>
+		</Binaries>
+	</Meta>
+	<Root>
+		<Group>
+			<UUID>cm9vdGdyb3VwdXVpZDEyMw==</UUID>
+			<Name>Passwords</Name>
+			<Entry>
+				<UUID>ZW50cnkxdXVpZDEyMzQ1Ng==</UUID>
+				<Times>
+					<CreationTime>2023-01-02T03:04:05Z</CreationTime>
+					<LastModificationTime>2024-06-07T08:09:10Z</LastModificationTime>
+					<ExpiryTime>2030-01-01T00:00:00Z</ExpiryTime>
+					<Expires>False</Expires>
+				</Times>
+				<Tags>personal;email</Tags>
+				<String><Key>Title</Key><Value>Mail &amp; Calendar</Value></String>
+				<String><Key>UserName</Key><Value>taylor@example.com</Value></String>
+				<String><Key>Password</Key><Value ProtectInMemory="True">M&lt;ai&gt;l-pass-1</Value></String>
+				<String><Key>URL</Key><Value>https://mail.example.com</Value></String>
+				<String><Key>KP2A_URL_1</Key><Value>https://calendar.example.com</Value></String>
+				<String><Key>Notes</Key><Value>Line 1
+Line 2</Value></String>
+				<String><Key>otp</Key><Value>otpauth://totp/Mail:taylor?secret=JBSWY3DPEHPK3PXP&amp;period=30&amp;digits=6&amp;issuer=Mail</Value></String>
+				<String><Key>Recovery code</Key><Value ProtectInMemory="True">ABCD-EFGH</Value></String>
+				<Binary><Key>db-config.txt</Key><Value Ref="0"/></Binary>
+				<History>
+					<Entry>
+						<UUID>ZW50cnkxdXVpZDEyMzQ1Ng==</UUID>
+						<Times><CreationTime>2023-01-02T03:04:05Z</CreationTime><LastModificationTime>2023-05-05T00:00:00Z</LastModificationTime></Times>
+						<String><Key>Title</Key><Value>Mail</Value></String>
+						<String><Key>UserName</Key><Value>taylor@example.com</Value></String>
+						<String><Key>Password</Key><Value ProtectInMemory="True">old-mail-pass</Value></String>
+						<String><Key>URL</Key><Value>https://mail.example.com</Value></String>
+						<Binary><Key>old.txt</Key><Value Ref="1"/></Binary>
+					</Entry>
+				</History>
+			</Entry>
+			<Group>
+				<UUID>d29ya2dyb3VwdXVpZDEyMw==</UUID>
+				<Name>Work</Name>
+				<Group>
+					<UUID>c2VydmVyc2dyb3VwdXVpZA==</UUID>
+					<Name>Servers</Name>
+					<Entry>
+						<UUID>ZW50cnkydXVpZDEyMzQ1Ng==</UUID>
+						<Times><CreationTime>2022-01-01T00:00:00Z</CreationTime><LastModificationTime>2022-01-01T00:00:00Z</LastModificationTime><Expires>True</Expires><ExpiryTime>2025-12-31T00:00:00Z</ExpiryTime></Times>
+						<String><Key>Title</Key><Value>Build box</Value></String>
+						<String><Key>UserName</Key><Value>root</Value></String>
+						<String><Key>Password</Key><Value ProtectInMemory="True">Bld-pass-2</Value></String>
+						<String><Key>URL</Key><Value>ssh://build.internal</Value></String>
+						<String><Key>Notes</Key><Value/></String>
+						<String><Key>TOTP Seed</Key><Value>GEZDGNBVGY3TQOJQ</Value></String>
+						<String><Key>TOTP Settings</Key><Value>30;8</Value></String>
+						<Binary><Key>readme.txt</Key><Value Ref="1"/></Binary>
+					</Entry>
+				</Group>
+				<Entry>
+					<UUID>ZW50cnkzdXVpZDEyMzQ1Ng==</UUID>
+					<Times><CreationTime>2022-01-01T00:00:00Z</CreationTime><LastModificationTime>2022-01-01T00:00:00Z</LastModificationTime></Times>
+					<String><Key>Title</Key><Value>Door codes</Value></String>
+					<String><Key>UserName</Key><Value/></String>
+					<String><Key>Password</Key><Value ProtectInMemory="True"/></String>
+					<String><Key>URL</Key><Value/></String>
+					<String><Key>Notes</Key><Value><![CDATA[Front: 1234 <main>
+Back: 5678]]></Value></String>
+				</Entry>
+			</Group>
+			<Group>
+				<UUID>cmVjeWNsZWJpbnV1aWQxMg==</UUID>
+				<Name>Recycle Bin</Name>
+				<Entry>
+					<UUID>ZW50cnk0dXVpZDEyMzQ1Ng==</UUID>
+					<String><Key>Title</Key><Value>Deleted thing</Value></String>
+					<String><Key>Password</Key><Value>x</Value></String>
+				</Entry>
+			</Group>
+		</Group>
+		<DeletedObjects/>
+	</Root>
+</KeePassFile>

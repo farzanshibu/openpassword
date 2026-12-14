@@ -1,0 +1,3 @@
+Title,URL,Username,Password,Notes,OTPAuth
+example.com (taylor),https://example.com/,taylor,Ex-ample-1,Shared with family,otpauth://totp/example.com:taylor?secret=GEZDGNBVGY3TQOJQ&issuer=example.com&algorithm=SHA1&digits=6&period=30
+appleid.apple.com,https://appleid.apple.com/,taylor@icloud.com,Apple-pw-2,,

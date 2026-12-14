@@ -1,0 +1,6 @@
+folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp
+Social,1,login,Twitter,,"PIN: 1234
+Recovery: abc-def",0,"https://twitter.com,https://x.com",taylor,Tw-pass-1,otpauth://totp/Twitter:taylor?secret=JBSWY3DPEHPK3PXP
+,,note,Wi-Fi,Guest password is coffee123,,0,,,,
+Work,,login,Jira,,,1,https://example.atlassian.net,taylor@work.com,Jira-pw-2,
+,,card,My Visa,,,0,,,,

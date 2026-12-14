@@ -1,0 +1,4 @@
+"url","username","password","httpRealm","formActionOrigin","guid","timeCreated","timeLastUsed","timePasswordChanged"
+"https://www.mozilla.org","taylor@example.com","Moz-pass-1",,"https://accounts.firefox.com","{9b6b1a7e-6f1d-4f19-9d9b-2b6f0b1c1c01}","1600000000000","1700000000000","1650000000000"
+"https://router.home","admin","routerpw","Router Admin",,"{9b6b1a7e-6f1d-4f19-9d9b-2b6f0b1c1c02}","1610000000000","1610000000000","1610000000000"
+"chrome://FirefoxAccounts","3f2b1c","{""version"":1}","Firefox Accounts credentials",,"{9b6b1a7e-6f1d-4f19-9d9b-2b6f0b1c1c03}","1600000000000","1600000000000","1600000000000"

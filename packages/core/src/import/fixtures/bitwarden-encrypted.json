@@ -1,0 +1,11 @@
+{
+  "encrypted": true,
+  "passwordProtected": true,
+  "salt": "c2FsdHNhbHRzYWx0c2FsdA==",
+  "kdfType": 0,
+  "kdfIterations": 600000,
+  "kdfMemory": null,
+  "kdfParallelism": null,
+  "encKeyValidation_DO_NOT_EDIT": "2.aGVsbG8=|d29ybGQ=|bWFj",
+  "data": "2.ZW5jcnlwdGVk|ZGF0YQ==|bWFj"
+}

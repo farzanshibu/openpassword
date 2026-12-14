@@ -1,0 +1,79 @@
+{
+  "version": { "major": 1, "minor": 0 },
+  "exporterRpId": "exporter.example",
+  "exporterDisplayName": "Example Exporter",
+  "timestamp": 1733961600,
+  "accounts": [
+    {
+      "id": "YWNjb3VudC0x",
+      "username": "taylor",
+      "email": "taylor@example.com",
+      "fullName": "Taylor Example",
+      "collections": [
+        { "id": "Y29sLXdvcms", "title": "Work", "items": [ { "item": "aXRlbS0x" }, { "item": "aXRlbS0z" } ], "subCollections": [ { "id": "Y29sLWRldg", "title": "Dev", "items": [ { "item": "aXRlbS02" } ] } ] }
+      ],
+      "items": [
+        {
+          "id": "aXRlbS0x",
+          "creationAt": 1700000000,
+          "modifiedAt": 1700000100,
+          "title": "Example Site",
+          "favorite": true,
+          "scope": { "urls": ["https://site.example", "https://login.site.example"], "androidApps": [ { "bundleId": "com.example.site" } ] },
+          "credentials": [
+            { "type": "basic-auth", "username": { "fieldType": "string", "value": "taylor" }, "password": { "fieldType": "concealed-string", "value": "Site-pass-1" } },
+            { "type": "passkey", "credentialId": "AQIDBAUGBwgJCgsMDQ4PEA", "rpId": "site.example", "username": "taylor", "userDisplayName": "Taylor", "userHandle": "dXNlci1oYW5kbGU", "key": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg6Kjhnh3SjQKYhq28oFsv_mDXwWIrPPvks8aQwCP5PeihRANCAAQf5_RHeEpWDA-m_hgKLWg55zGfV2D60R9hwOQLnuDC_kTRXoloW2y-oizachqyCDWVBT8-own6NwrYWy6HbBhu" },
+            { "type": "totp", "secret": "JBSWY3DPEHPK3PXP", "period": 30, "digits": 6, "username": "taylor", "algorithm": "sha1", "issuer": "Example Site" },
+            { "type": "note", "content": { "fieldType": "string", "value": "Primary account" } }
+          ],
+          "tags": ["important"]
+        },
+        {
+          "id": "aXRlbS0y",
+          "title": "Corporate card",
+          "credentials": [
+            { "type": "credit-card", "number": { "fieldType": "concealed-string", "value": "4111111111111111" }, "fullName": { "fieldType": "string", "value": "Taylor Example" }, "cardType": { "fieldType": "string", "value": "Visa" }, "verificationNumber": { "fieldType": "concealed-string", "value": "123" }, "pin": { "fieldType": "concealed-string", "value": "1234" }, "expiryDate": { "fieldType": "year-month", "value": "2027-08" }, "validFrom": { "fieldType": "year-month", "value": "2023-08" } }
+          ]
+        },
+        {
+          "id": "aXRlbS0z",
+          "title": "Office Wi-Fi",
+          "credentials": [
+            { "type": "wifi", "ssid": { "fieldType": "string", "value": "AcmeGuest" }, "networkSecurityType": { "fieldType": "wifi-network-security-type", "value": "wpa2-personal" }, "passphrase": { "fieldType": "concealed-string", "value": "coffee-123" }, "hidden": { "fieldType": "boolean", "value": "false" } }
+          ]
+        },
+        {
+          "id": "aXRlbS00",
+          "title": "Home",
+          "credentials": [
+            { "type": "person-name", "given": { "fieldType": "string", "value": "Taylor" }, "surname": { "fieldType": "string", "value": "Example" } },
+            { "type": "address", "streetAddress": { "fieldType": "string", "value": "1 Main St" }, "postalCode": { "fieldType": "string", "value": "12345" }, "city": { "fieldType": "string", "value": "Springfield" }, "territory": { "fieldType": "subdivision-code", "value": "IL" }, "country": { "fieldType": "country-code", "value": "US" }, "tel": { "fieldType": "string", "value": "+1 555 0101" } }
+          ]
+        },
+        {
+          "id": "aXRlbS01",
+          "title": "Deploy key",
+          "credentials": [
+            { "type": "ssh-key", "keyType": "ssh-ed25519", "privateKey": "MC4CAQAwBQYDK2VwBCIEIPZrbfuCJCI738vj4tnto0irCOAyKsmbw_eYFLD_mHvj", "keyComment": "deploy@ci" }
+          ]
+        },
+        {
+          "id": "aXRlbS02",
+          "title": "API token",
+          "credentials": [
+            { "type": "api-key", "key": { "fieldType": "concealed-string", "value": "sk_live_abc" }, "username": { "fieldType": "string", "value": "svc" }, "keyType": { "fieldType": "string", "value": "bearer" }, "url": { "fieldType": "string", "value": "api.example.com" } },
+            { "type": "custom-fields", "label": "Limits", "fields": [ { "fieldType": "number", "value": "1000", "label": "rate per minute" }, { "fieldType": "concealed-string", "value": "whsec_1", "label": "webhook secret" } ] }
+          ]
+        },
+        {
+          "id": "aXRlbS03",
+          "title": "Contract",
+          "credentials": [
+            { "type": "file", "id": "ZmlsZS0x", "name": "contract.pdf", "decryptedContentSize": 2048 },
+            { "type": "loyalty-card", "number": "123" }
+          ]
+        }
+      ]
+    }
+  ]
+}

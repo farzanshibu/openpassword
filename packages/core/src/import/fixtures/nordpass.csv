@@ -1,0 +1,6 @@
+name,url,additional_urls,username,password,note,cardholdername,cardnumber,cvc,pin,expirydate,zipcode,folder,full_name,phone_number,email,address1,address2,city,country,state,type,custom_fields
+Work,,,,,,,,,,,,,,,,,,,,,folder,
+Slack,https://slack.com,"[""https://app.slack.com""]",taylor@work.com,Slk-pass-1,team workspace,,,,,,,Work,,,,,,,,,password,"[{""label"":""workspace"",""type"":""text"",""value"":""acme""},{""label"":""recovery"",""type"":""hidden"",""value"":""r3c0v3ry""}]"
+Locker,,,,,Locker 12 code 3344,,,,,,,,,,,,,,,,note,
+Amex,,,,,,Taylor Example,378282246310005,1234,9999,09/29,94105,,,,,,,,,,credit_card,
+Taylor,,,,,,,,,,,94105,,Taylor Q Example,+1 555 0101,taylor@example.com,1 Main St,Apt 2,San Francisco,US,CA,identity,

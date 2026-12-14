@@ -1,0 +1,28 @@
+{
+  "shared_folders": [ { "path": "Engineering", "manage_users": false, "manage_records": false, "can_edit": true, "can_share": false } ],
+  "records": [
+    {
+      "uid": "r1", "title": "Dropbox", "$type": "login", "login": "taylor@example.com", "password": "Drp-pass-1", "login_url": "https://www.dropbox.com", "notes": "Team plan",
+      "custom_fields": { "$oneTimeCode": "otpauth://totp/Dropbox:taylor?secret=JBSWY3DPEHPK3PXP", "$text:Team ID": "T-42", "Security question": "First pet" },
+      "folders": [ { "folder": "Personal/Cloud" } ]
+    },
+    {
+      "uid": "r2", "title": "Corporate Amex", "$type": "bankCard", "notes": "",
+      "custom_fields": { "$paymentCard": { "cardNumber": "378282246310005", "cardExpirationDate": "09/2029", "cardSecurityCode": "1234" }, "$text:cardholderName": "Taylor Example", "$pinCode": "5555", "$addressRef": "" },
+      "folders": [ { "shared_folder": "Engineering", "folder": "Cards", "can_edit": true } ]
+    },
+    {
+      "uid": "r3", "title": "Prod DB", "$type": "databaseCredentials", "login": "app", "password": "Db-pass-9", "notes": "",
+      "custom_fields": { "$text:type": "PostgreSQL", "$host": { "hostName": "db.example.com", "port": "5432" } },
+      "folders": [ { "shared_folder": "Engineering" } ]
+    },
+    {
+      "uid": "r4", "title": "Server notes", "$type": "encryptedNotes", "notes": "",
+      "custom_fields": { "$note": "Reboot on Sundays", "$date": 1700000000000 }
+    },
+    {
+      "uid": "r5", "title": "Pet insurance", "$type": "petInsurance", "notes": "monthly",
+      "custom_fields": { "$text:Policy": "PET-55" }
+    }
+  ]
+}

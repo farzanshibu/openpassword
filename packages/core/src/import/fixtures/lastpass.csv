@@ -1,0 +1,48 @@
+url,username,password,totp,extra,name,grouping,fav
+https://www.amazon.com/ap/signin,taylor@example.com,Amz-pass-9,,Prime renews in May,Amazon,Shopping,1
+http://sn,,,,"Door code 4455
+Alarm 9911",Home codes,Home\Security,0
+http://sn,,,,"NoteType:Credit Card
+Language:en-US
+Name on Card:Taylor Example
+Type:Mastercard
+Number:5555555555554444
+Security Code:321
+Start Date:January,2022
+Expiration Date:March,2028
+Notes:Use for travel
+second line",Travel card,Finance,0
+http://sn,,,,"NoteType:Address
+Language:en-US
+Title:Ms
+First Name:Taylor
+Middle Name:Q
+Last Name:Example
+Gender:Female
+Birthday:July,4,1990
+Company:Acme
+Address 1:1 Main St
+Address 2:Apt 2
+City / Town:Springfield
+State:IL
+Zip / Postal Code:12345
+Country:US
+Email Address:taylor@example.com
+Mobile Phone:+1 555 0101
+Notes:",Home address,,0
+http://sn,,,,"NoteType:Bank Account
+Language:en-US
+Bank Name:Example Bank
+Account Type:Savings
+Routing Number:011000015
+Account Number:9876543210
+SWIFT Code:EXAMUS33
+IBAN Number:
+Pin:1234
+Notes:",Savings,Finance,0
+http://sn,,,,"NoteType:Insurance
+Language:en-US
+Company:Insure Co
+Policy Number:POL-778
+Notes:annual",Car insurance,,0
+https://mail.example.com,taylor,Mail-pw-3,JBSWY3DPEHPK3PXP,,Webmail,,0

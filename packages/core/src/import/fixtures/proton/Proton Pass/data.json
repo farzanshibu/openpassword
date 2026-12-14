@@ -1,0 +1,56 @@
+{
+  "version": "1.21.2",
+  "userId": "uid-abc",
+  "encrypted": false,
+  "vaults": {
+    "share-personal": {
+      "name": "Personal",
+      "description": "Personal vault",
+      "display": { "color": 0, "icon": 0 },
+      "items": [
+        {
+          "itemId": "it-1", "shareId": "share-personal",
+          "data": {
+            "metadata": { "name": "Proton Mail", "note": "main inbox", "itemUuid": "u1" },
+            "extraFields": [ { "fieldName": "recovery", "type": "hidden", "data": { "content": "rec-123" } }, { "fieldName": "backup 2FA", "type": "totp", "data": { "totpUri": "otpauth://totp/backup?secret=GEZDGNBVGY3TQOJQ" } } ],
+            "type": "login",
+            "content": { "itemEmail": "taylor@proton.me", "password": "Prt-pass-1", "urls": ["https://account.proton.me", "https://mail.proton.me"], "totpUri": "otpauth://totp/Proton:taylor?secret=JBSWY3DPEHPK3PXP", "passkeys": [], "itemUsername": "" }
+          },
+          "state": 1, "aliasEmail": null, "contentFormatVersion": 6, "createTime": 1700000000, "modifyTime": 1700000500, "pinned": true
+        },
+        {
+          "itemId": "it-2", "shareId": "share-personal",
+          "data": { "metadata": { "name": "Ideas", "note": "build a boat", "itemUuid": "u2" }, "extraFields": [], "type": "note", "content": {} },
+          "state": 1, "aliasEmail": null, "contentFormatVersion": 6, "createTime": 1700000000, "modifyTime": 1700000000, "pinned": false
+        },
+        {
+          "itemId": "it-3", "shareId": "share-personal",
+          "data": { "metadata": { "name": "Shopping alias", "note": "", "itemUuid": "u3" }, "extraFields": [], "type": "alias", "content": {} },
+          "state": 1, "aliasEmail": "shop.xyz@passmail.net", "contentFormatVersion": 6, "createTime": 1700000000, "modifyTime": 1700000000, "pinned": false
+        },
+        {
+          "itemId": "it-4", "shareId": "share-personal",
+          "data": { "metadata": { "name": "Debit card", "note": "", "itemUuid": "u4" }, "extraFields": [], "type": "creditCard", "content": { "cardholderName": "Taylor Example", "cardType": 0, "number": "5555555555554444", "verificationCode": "456", "expirationDate": "2028-11", "pin": "2468" } },
+          "state": 1, "aliasEmail": null, "contentFormatVersion": 6, "createTime": 1700000000, "modifyTime": 1700000000, "pinned": false
+        },
+        {
+          "itemId": "it-5", "shareId": "share-personal",
+          "data": { "metadata": { "name": "Old login", "note": "", "itemUuid": "u5" }, "extraFields": [], "type": "login", "content": { "itemEmail": "", "itemUsername": "olduser", "password": "old", "urls": [], "totpUri": "", "passkeys": [] } },
+          "state": 2, "aliasEmail": null, "contentFormatVersion": 6, "createTime": 1600000000, "modifyTime": 1600000000, "pinned": false
+        }
+      ]
+    },
+    "share-family": {
+      "name": "Family",
+      "description": "",
+      "display": { "color": 1, "icon": 2 },
+      "items": [
+        {
+          "itemId": "it-6", "shareId": "share-family",
+          "data": { "metadata": { "name": "Me", "note": "", "itemUuid": "u6" }, "extraFields": [], "type": "identity", "content": { "fullName": "Taylor Example", "firstName": "Taylor", "lastName": "Example", "email": "taylor@example.com", "phoneNumber": "+1 555 0101", "streetAddress": "1 Main St", "city": "Springfield", "stateOrProvince": "IL", "zipOrPostalCode": "12345", "countryOrRegion": "US", "passportNumber": "X1234567" } },
+          "state": 1, "aliasEmail": null, "contentFormatVersion": 6, "createTime": 1700000000, "modifyTime": 1700000000, "pinned": false
+        }
+      ]
+    }
+  }
+}
