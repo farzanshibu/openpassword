@@ -1,26 +1,27 @@
 {
-  "name": "2password",
-  "version": "0.1.0",
+  "name": "openpassword",
   "private": true,
+  "workspaces": [
+    "apps/web",
+    "apps/extension",
+    "apps/cli",
+    "apps/desktop",
+    "packages/*"
+  ],
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
-  },
-  "dependencies": {
-    "next": "16.5.1",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
-  },
-  "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "^10",
-    "eslint-config-next": "16.5.1",
-    "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "dev": "npm run dev -w @openpassword/web",
+    "build": "npm run build -w @openpassword/web",
+    "start": "npm run start -w @openpassword/web",
+    "lint": "npm run lint -w @openpassword/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e -w @openpassword/web --",
+    "test:e2e:recovery": "npm run test:e2e:recovery -w @openpassword/web --",
+    "test:e2e:scim": "npm run test:e2e:scim -w @openpassword/web --",
+    "backup": "node scripts/backup.mjs",
+    "restore": "node scripts/restore.mjs",
+    "ci": "scripts/ci.sh",
+    "test:migrations": "node --experimental-strip-types --no-warnings scripts/test-migrations.ts",
+    "load-test": "node --experimental-strip-types --no-warnings scripts/load-test.ts"
   }
 }

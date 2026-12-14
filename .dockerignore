@@ -1,0 +1,36 @@
+# Keep the build context small and free of secrets / local data.
+**/node_modules
+**/.next
+**/.data
+**/*.tsbuildinfo
+**/next-env.d.ts
+**/.DS_Store
+**/npm-debug.log*
+.git
+.gitignore
+.dockerignore
+.env
+.env.*
+!.env.example
+backups
+docs
+coverage
+apps/extension/dist
+apps/web/tests
+Dockerfile
+docker-compose*.yml
+compose*.yml
+*.pem
+*.md
+
+# The image only builds the web app (apps/web + packages/core). Other apps' sources and build outputs
+# (desktop releases, CLI binaries, mobile native projects…) would add gigabytes to the build context; only their
+# package.json files are needed, so npm sees the same workspaces as the lockfile.
+apps/mobile
+apps/desktop/*
+!apps/desktop/package.json
+apps/cli/*
+!apps/cli/package.json
+apps/extension/*
+!apps/extension/package.json
+scripts/build-info.json
