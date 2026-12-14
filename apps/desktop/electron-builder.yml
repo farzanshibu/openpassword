@@ -62,6 +62,8 @@ win:
     - target: nsis
       arch: [x64, arm64]
 nsis:
+  # no spaces: GitHub renames them in release downloads, and the checksum files wouldn't match
+  artifactName: ${productName}-Setup-${version}.${ext}
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true

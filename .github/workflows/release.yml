@@ -2,13 +2,17 @@
 #   1. bump "version" in apps/web/package.json (the server's single version source) and add the
 #      CHANGELOG.md section "## [X.Y.Z] - YYYY-MM-DD"
 #   2. git tag vX.Y.Z && git push origin vX.Y.Z
-# Produces: the Docker image ghcr.io/<owner>/<repo>:X.Y.Z (+ X.Y and latest; linux/amd64 and arm64),
-# CLI binaries for macOS/Linux/Windows, the browser extension zips, and a GitHub release with all of them.
+# Produces: the Docker image ghcr.io/<owner>/<repo>:X.Y.Z (+ X.Y and latest; linux/amd64 and arm64), CLI binaries,
+# desktop installers, the browser extension zips, and a GitHub release with all of them.
+#
+# The builds upload into a draft release, which is published only when every one of them succeeded (the files don't
+# go through Actions artifact storage). "Run workflow" by hand is a dry run: everything is built, nothing published.
 name: Release
 
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -28,13 +32,16 @@ jobs:
       - id: v
         name: Tag must match apps/web/package.json and have a changelog entry
         run: |
-          version="${GITHUB_REF_NAME#v}"
           pkg=$(node -p 'require("./apps/web/package.json").version')
-          if [ "$version" != "$pkg" ]; then
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "${GITHUB_REF_NAME#v}" != "$pkg" ]; then
             echo "::error::Tag $GITHUB_REF_NAME doesn't match apps/web/package.json version $pkg"; exit 1
           fi
-          grep -q "^## \[$version\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## [$version]' section"; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          for app in cli desktop extension; do
+            v=$(node -p "require('./apps/$app/package.json').version")
+            [ "$v" = "$pkg" ] || { echo "::error::apps/$app is $v, expected $pkg"; exit 1; }
+          done
+          grep -q "^## \[$pkg\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## [$pkg]' section"; exit 1; }
+          echo "version=$pkg" >> "$GITHUB_OUTPUT"
 
   checks:
     name: Full CI
@@ -52,9 +59,46 @@ jobs:
         env:
           CI_WORK_DIR: ${{ runner.temp }}/opw-ci
 
+  draft:
+    name: Draft release
+    if: github.event_name == 'push'
+    needs: [verify, checks]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          # links in the changelog are relative to the repository; a release page needs full ones
+          sed -i "s#](docs/#](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/#g" notes.md
+          {
+            echo
+            echo "## Installing"
+            echo
+            echo "- **Server:** \`docker pull ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION\` (private repository: \`docker login ghcr.io\` first). Set \`OPENPASSWORD_IMAGE\` to it for Docker Compose; see docs/self-hosting.md."
+            echo "- **CLI:** download \`opw-<os>-<arch>\`, \`chmod +x\` it and put it on your PATH as \`opw\`."
+            echo "- **Browser extension:** unzip, then load it unpacked (Chrome) or as a temporary add-on (Firefox)."
+            echo "- **Desktop:** the installers are **not signed**. macOS blocks the first start: allow it under System Settings → Privacy & Security → Open Anyway. Windows SmartScreen: More info → Run anyway."
+            echo
+            echo "Check downloads against the \`SHA256SUMS-*.txt\` files. Upgrading: back up first, then see docs/self-hosting.md#upgrading."
+          } >> notes.md
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "OpenPassword $VERSION" --notes-file notes.md
+
   docker:
     name: Docker image → GHCR
-    needs: checks
+    needs: [checks, draft]
+    if: ${{ !cancelled() && needs.checks.result == 'success' && needs.draft.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -65,6 +109,7 @@ jobs:
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
+        if: github.event_name == 'push'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -84,17 +129,25 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: true
+          push: ${{ github.event_name == 'push' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  cli:
-    name: CLI binaries
-    needs: checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+  # The CLI binaries are built on macOS so that the macOS ones are signed (ad hoc) and can be tried right here; bun
+  # cross-compiles the Linux and Windows ones from the same runner.
+  macos:
+    name: CLI binaries and macOS app
+    needs: [verify, checks, draft]
+    if: ${{ !cancelled() && needs.checks.result == 'success' && needs.draft.result != 'failure' }}
+    runs-on: macos-26
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: ""
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -103,19 +156,64 @@ jobs:
           cache: npm
       - uses: oven-sh/setup-bun@v2
       - run: npm ci --no-audit --no-fund
-      # bun cross-compiles every target (darwin/linux arm64+x64, windows x64) from this runner.
       - run: npm run build:bin -w @openpassword/cli
-      - uses: actions/upload-artifact@v4
+      - name: Try the CLI binary
+        run: test "$(apps/cli/dist/bin/opw-darwin-arm64 version)" = "${{ needs.verify.outputs.version }}"
+      - run: npm run package:mac -w @openpassword/desktop
+      - name: Check the app's signature
+        run: codesign --verify --deep --strict apps/desktop/release/mac-arm64/OpenPassword.app
+      - name: Add to the release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd apps/cli/dist/bin && mv SHA256SUMS SHA256SUMS-cli.txt && gh release upload "$GITHUB_REF_NAME" opw-* SHA256SUMS-cli.txt)
+          cd apps/desktop/release
+          shasum -a 256 *.dmg *.zip > SHA256SUMS-macos.txt
+          gh release upload "$GITHUB_REF_NAME" *.dmg *.zip SHA256SUMS-macos.txt
+
+  desktop:
+    name: Desktop app (${{ matrix.name }})
+    needs: [verify, checks, draft]
+    if: ${{ !cancelled() && needs.checks.result == 'success' && needs.draft.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest, script: "package:win", args: "", files: "*.exe" }
+          - { name: linux, os: ubuntu-latest, script: "package:linux", args: "--x64 --arm64", files: "*.AppImage *.deb" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: ""
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          name: cli
-          path: apps/cli/dist/bin/
-          if-no-files-found: error
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run ${{ matrix.script }} -w @openpassword/desktop -- ${{ matrix.args }}
+      - name: Add to the release
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd apps/desktop/release
+          sha256sum ${{ matrix.files }} > "SHA256SUMS-${{ matrix.name }}.txt"
+          gh release upload "$GITHUB_REF_NAME" ${{ matrix.files }} "SHA256SUMS-${{ matrix.name }}.txt"
 
   extension:
     name: Browser extension zips
-    needs: [verify, checks]
+    needs: [verify, checks, draft]
+    if: ${{ !cancelled() && needs.checks.result == 'success' && needs.draft.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -131,43 +229,23 @@ jobs:
           mkdir -p out
           (cd apps/extension/dist && zip -qr "$GITHUB_WORKSPACE/out/openpassword-extension-chrome-$VERSION.zip" .)
           (cd apps/extension/dist-firefox && zip -qr "$GITHUB_WORKSPACE/out/openpassword-extension-firefox-$VERSION.zip" .)
-      - uses: actions/upload-artifact@v4
-        with:
-          name: extension
-          path: out/
-          if-no-files-found: error
+      - name: Add to the release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          sha256sum *.zip > SHA256SUMS-extension.txt
+          gh release upload "$GITHUB_REF_NAME" *.zip SHA256SUMS-extension.txt
 
-  release:
-    name: GitHub release
-    needs: [verify, docker, cli, extension]
+  publish:
+    name: Publish the release
+    if: github.event_name == 'push'
+    needs: [docker, macos, desktop, extension]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with:
-          path: assets
-          merge-multiple: true
-      - name: Release notes from CHANGELOG.md
-        env:
-          VERSION: ${{ needs.verify.outputs.version }}
-        run: |
-          awk -v v="$VERSION" '
-            index($0, "## [" v "]") == 1 { on = 1; next }
-            on && /^## / { exit }
-            on { print }
-          ' CHANGELOG.md > notes.md
-          {
-            echo
-            echo "**Docker:** \`docker pull ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION\`"
-            echo
-            echo "Upgrading: back up first, then see docs/self-hosting.md#upgrading. The database is upgraded automatically on start."
-          } >> notes.md
-      - name: Create the release
-        env:
+      - env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.verify.outputs.version }}
-        run: |
-          cd assets && sha256sum -- * > SHA256SUMS-release.txt && cd ..
-          gh release create "$GITHUB_REF_NAME" --title "OpenPassword $VERSION" --notes-file notes.md --verify-tag assets/*
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest --repo "$GITHUB_REPOSITORY"
