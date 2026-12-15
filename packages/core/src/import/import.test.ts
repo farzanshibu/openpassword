@@ -241,8 +241,31 @@ test("Bitwarden JSON: logins with passkeys, cards, identities, notes, SSH keys, 
   assert.equal(val(steam, "Steam Guard secret"), "ABCDEFGHIJ");
 });
 
-test("Bitwarden encrypted export: a clear message", async () => {
-  await assert.rejects(importFile(file("bitwarden-encrypted.json")), (e: unknown) => e instanceof ImportError && e.code === "encrypted" && /password-protected Bitwarden export/.test(e.message));
+test("Bitwarden password-protected export: asks for the password, decrypts, rejects a wrong one", async () => {
+  const enc = new TextEncoder();
+  const bin = (b: Uint8Array) => Buffer.from(b).toString("base64");
+  const salt = "c2FsdC1mb3ItdGVzdA==";
+  const iterations = 1000;
+  const master = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations }, await crypto.subtle.importKey("raw", enc.encode("hunter2"), "PBKDF2", false, ["deriveBits"]), 256));
+  const sign = async (k: Uint8Array, d: Uint8Array) => new Uint8Array(await crypto.subtle.sign("HMAC", await crypto.subtle.importKey("raw", k, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]), d));
+  const encKeyBytes = await sign(master, new Uint8Array([...enc.encode("enc"), 1]));
+  const macKey = await sign(master, new Uint8Array([...enc.encode("mac"), 1]));
+  const encKey = await crypto.subtle.importKey("raw", encKeyBytes, "AES-CBC", false, ["encrypt"]);
+  const encString = async (text: string) => {
+    const iv = crypto.getRandomValues(new Uint8Array(16));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-CBC", iv }, encKey, enc.encode(text)));
+    return `2.${bin(iv)}|${bin(ct)}|${bin(await sign(macKey, new Uint8Array([...iv, ...ct])))}`;
+  };
+  const plain = JSON.stringify({ encrypted: false, folders: [], items: [{ type: 1, name: "Example", login: { username: "me", password: "pw-1", uris: [{ uri: "https://example.com" }] } }] });
+  const exported = { encrypted: true, passwordProtected: true, salt, kdfType: 0, kdfIterations: iterations, encKeyValidation_DO_NOT_EDIT: await encString(crypto.randomUUID()), data: await encString(plain) };
+  const f: ImportFile = { name: "bitwarden_encrypted_export.json", bytes: enc.encode(JSON.stringify(exported)) as ImportFile["bytes"] };
+
+  await assert.rejects(importFile(f), (e: unknown) => e instanceof ImportError && e.code === "passphrase");
+  await assert.rejects(importFile(f, { passphrase: "wrong" }), (e: unknown) => e instanceof ImportError && e.code === "passphrase" && /Wrong password/.test(e.message));
+  const r = await importFile(f, { passphrase: "hunter2" });
+  assert.equal(r.items.length, 1);
+  assert.equal(getPassword(r.items[0].item), "pw-1");
+  await assert.rejects(importFile({ ...f, bytes: enc.encode(JSON.stringify({ ...exported, kdfType: 1 })) as ImportFile["bytes"] }, { passphrase: "hunter2" }), (e: unknown) => e instanceof ImportError && e.code === "encrypted");
 });
 
 test("Bitwarden CSV", async () => {

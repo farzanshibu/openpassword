@@ -34,8 +34,9 @@ with the vault key, and only ciphertext goes to the server.
 The format is detected from the file's contents (`detectImportFormat`); choosing the source app restricts
 detection to that app's formats and is needed for Keeper's header-less CSV.
 
-Encrypted exports from other apps can't be read: a password-protected or account-restricted Bitwarden JSON and a
-PGP-encrypted Proton Pass export stop with a message explaining how to export unencrypted.
+A password-protected Bitwarden JSON (“.json (Encrypted)” with a password) is decrypted with that password: enter it
+when asked (the CLI prompts for it). Account-restricted Bitwarden exports, Bitwarden exports using Argon2id, and PGP-encrypted
+Proton Pass exports can't be read and stop with a message explaining how to export unencrypted.
 
 ### What happens on import
 

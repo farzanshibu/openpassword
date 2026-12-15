@@ -4,7 +4,8 @@
  *    fields: [{ name, value, type }], login?: { uris: [{ uri }], username, password, totp, fido2Credentials },
  *    card?, identity?, secureNote?, sshKey?, passwordHistory, folderId, collectionIds, creationDate, revisionDate }] }
  *    item types: 1 login, 2 secure note, 3 card, 4 identity, 5 SSH key; field types: 0 text, 1 hidden, 2 boolean, 3 linked
- *  - encrypted JSON ({ encrypted: true, … }): can't be read here — the person is asked to export unencrypted
+ *  - encrypted JSON ({ encrypted: true, … }): password-protected exports (PBKDF2) are decrypted with the passphrase
+ *    (bitwarden-crypto.ts); account-restricted and Argon2id ones can't be read — the person is asked to export unencrypted
  *  - CSV: folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp
  *    (organization exports have `collections` instead of `folder`)
  *  - ZIP with attachments: the JSON above plus attachments/<item id>/<file name>
@@ -34,6 +35,7 @@ import {
   toMonthYear,
   truthy,
 } from "./build.ts";
+import { BitwardenPasswordError, BitwardenUnsupportedError, decryptBitwardenExport, type BitwardenEncryptedExport } from "./bitwarden-crypto.ts";
 import { credentialIdB64, passkeyField, passkeyFromPkcs8 } from "./passkeys.ts";
 import { ImportError, type ImportFile, type ImportOptions, type ImportResult } from "./types.ts";
 import { isZip, readZip, type ZipEntry } from "./zip.ts";
@@ -114,10 +116,17 @@ export async function importBitwardenJson(file: ImportFile, opts: ImportOptions 
   }
   if (!isBitwardenJson(data)) throw new ImportError(t("This doesn't look like a Bitwarden JSON export."));
   if (data.encrypted) {
-    throw new ImportError(
-      data.passwordProtected ? t("This is a password-protected Bitwarden export, which OpenPassword can't decrypt. In Bitwarden, export again and choose the File format “.json” (not “.json (Encrypted)”).") : t("This is an account-restricted encrypted Bitwarden export, which only Bitwarden can read. In Bitwarden, export again and choose the File format “.json” (not “.json (Encrypted)”)."),
-      "encrypted",
-    );
+    if (!data.passwordProtected) {
+      throw new ImportError(t("This is an account-restricted encrypted Bitwarden export, which only Bitwarden can read. In Bitwarden, export again and choose the File format “.json” (not “.json (Encrypted)”)."), "encrypted");
+    }
+    if (!opts.passphrase) throw new ImportError(t("This export is password-protected: enter the password you chose when exporting it."), "passphrase");
+    try {
+      data = JSON.parse(await decryptBitwardenExport(data as BitwardenEncryptedExport, opts.passphrase)) as BwExport;
+    } catch (e) {
+      if (e instanceof BitwardenPasswordError) throw new ImportError(t("Wrong password (or the file was changed or damaged)."), "passphrase");
+      if (e instanceof BitwardenUnsupportedError) throw new ImportError(t("This password-protected Bitwarden export uses a key setting OpenPassword can't read. In Bitwarden, export again and choose the File format “.json” (not “.json (Encrypted)”)."), "encrypted");
+      throw new ImportError(t("This file isn't valid JSON."));
+    }
   }
   const b = new ResultBuilder("bitwarden-json", "Bitwarden (JSON)", opts);
   const folders = new Map((data.folders ?? []).map((f) => [f.id, f.name]));
