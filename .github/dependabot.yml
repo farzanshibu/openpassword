@@ -24,3 +24,14 @@ updates:
       mobile:
         patterns: ["*"]
         update-types: [minor, patch]
+    # Expo pins these to the React Native version its SDK ships with: moving them on their own breaks the native
+    # builds (React Native 0.89 with SDK 58 did). They change with `npx expo install --fix` on an SDK upgrade.
+    ignore:
+      - dependency-name: react
+      - dependency-name: react-dom
+      - dependency-name: react-native
+      - dependency-name: react-native-gesture-handler
+      - dependency-name: react-native-reanimated
+      - dependency-name: react-native-worklets
+      - dependency-name: react-native-screens
+      - dependency-name: react-native-safe-area-context
