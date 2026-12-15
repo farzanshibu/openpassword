@@ -247,7 +247,7 @@ test("Bitwarden password-protected export: asks for the password, decrypts, reje
   const salt = "c2FsdC1mb3ItdGVzdA==";
   const iterations = 1000;
   const master = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations }, await crypto.subtle.importKey("raw", enc.encode("hunter2"), "PBKDF2", false, ["deriveBits"]), 256));
-  const sign = async (k: Uint8Array, d: Uint8Array) => new Uint8Array(await crypto.subtle.sign("HMAC", await crypto.subtle.importKey("raw", k, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]), d));
+  const sign = async (k: Uint8Array<ArrayBuffer>, d: Uint8Array<ArrayBuffer>) => new Uint8Array(await crypto.subtle.sign("HMAC", await crypto.subtle.importKey("raw", k, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]), d));
   const encKeyBytes = await sign(master, new Uint8Array([...enc.encode("enc"), 1]));
   const macKey = await sign(master, new Uint8Array([...enc.encode("mac"), 1]));
   const encKey = await crypto.subtle.importKey("raw", encKeyBytes, "AES-CBC", false, ["encrypt"]);
