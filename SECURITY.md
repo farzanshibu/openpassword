@@ -54,5 +54,5 @@ Sign-in uses SRP-6a, so the server never sees the password or anything that lets
 volumetric denial of service, and self-hosting mistakes the documentation warns about (e.g. publishing the app port
 without a reverse proxy, which lets clients forge `X-Forwarded-For`).
 
-**Known limitations** are listed in the [README](README.md) —
-notably there's no independent security review so far.
+**Known limitations** are listed in the [README](README.md#known-limitations). Notably, there has been no
+independent security review so far.

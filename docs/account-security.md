@@ -1,6 +1,6 @@
 # Account security: security keys, Secret Key regeneration, removing devices
 
-_See also [device linking](device-linking.md) (P0-2) and [recovery codes](recovery-codes.md) (P0-6)._
+_See also [device linking](device-linking.md) and [recovery codes](recovery-codes.md)._
 
 ## Security keys (WebAuthn) as a second factor
 

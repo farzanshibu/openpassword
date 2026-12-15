@@ -7,7 +7,8 @@ authors:
   - OpenPassword
 description: Read secrets and environments, and manage items, through OpenPassword Connect (opw connect serve)
 license_file: ""
-license: []
+license:
+  - AGPL-3.0-only
 tags: [security, secrets]
 repository: ""
 build_ignore: ["*.tar.gz", "__pycache__"]

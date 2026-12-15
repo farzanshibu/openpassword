@@ -84,7 +84,7 @@ jobs:
             echo
             echo "## Installing"
             echo
-            echo "- **Server:** \`docker pull ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION\` (private repository: \`docker login ghcr.io\` first). Set \`OPENPASSWORD_IMAGE\` to it for Docker Compose; see docs/self-hosting.md."
+            echo "- **Server:** \`docker pull ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION\`. Set \`OPENPASSWORD_IMAGE\` to it for Docker Compose; see docs/self-hosting.md."
             echo "- **CLI:** download \`opw-<os>-<arch>\`, \`chmod +x\` it and put it on your PATH as \`opw\`."
             echo "- **Browser extension:** unzip, then load it unpacked (Chrome) or as a temporary add-on (Firefox)."
             echo "- **Desktop:** the installers are **not signed**. macOS blocks the first start: allow it under System Settings → Privacy & Security → Open Anyway. Windows SmartScreen: More info → Run anyway."

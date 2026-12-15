@@ -1,5 +1,6 @@
 {
   "name": "@openpassword/pulumi",
+  "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "private": true,
   "description": "Read OpenPassword secrets as Pulumi secrets, through opw connect serve",

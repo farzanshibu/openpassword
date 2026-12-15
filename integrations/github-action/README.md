@@ -7,7 +7,7 @@ are decrypted on the runner; the server only ever sends ciphertext.
 ```yaml
 steps:
   - uses: actions/checkout@v5
-  - uses: OWNER/openpassword/integrations/github-action@COMMIT_SHA
+  - uses: farzanshibu/openpassword/integrations/github-action@COMMIT_SHA
     with:
       service-account-token: ${{ secrets.OPENPASSWORD_SERVICE_ACCOUNT_TOKEN }}
       environments: |
@@ -17,38 +17,10 @@ steps:
   - run: ./deploy.sh   # sees NPM_TOKEN and every variable of the "api" environment
 ```
 
-`OWNER` is the account that holds your copy of the repository. Pin a commit SHA: the action handles your secrets.
+Pin a commit SHA rather than a branch or tag: the action handles your secrets.
 
-## Using it from a private repository
-
-The OpenPassword repository is private, so a workflow in another repository can't use the action until you do one of
-these:
-
-1. **Allow access** (same owner, and the calling repository is private too): in the OpenPassword repository, open
-   *Settings → Actions → General → Access* and choose *Accessible from repositories owned by …* (or *in the
-   organization*). Then `uses: OWNER/openpassword/integrations/github-action@COMMIT_SHA` works. GitHub never lets a
-   public repository use an action from a private one.
-2. **Check it out** with a read-only token or deploy key:
-
-   ```yaml
-   - uses: actions/checkout@v5
-     with:
-       repository: OWNER/openpassword
-       ref: COMMIT_SHA
-       token: ${{ secrets.OPENPASSWORD_REPO_TOKEN }}
-       path: .openpassword
-       sparse-checkout: integrations/github-action
-       persist-credentials: false
-   - uses: ./.openpassword/integrations/github-action
-     with:
-       service-account-token: ${{ secrets.OPENPASSWORD_SERVICE_ACCOUNT_TOKEN }}
-       environments: CI/api
-   ```
-
-3. **Copy it** into your repository: `action.yml` and `dist/index.mjs` are all it needs (for example as
-   `.github/actions/openpassword/`, then `uses: ./.github/actions/openpassword`). The bundle has no dependencies.
-
-In the OpenPassword repository itself, use `uses: ./integrations/github-action`.
+To avoid depending on this repository at run time, copy `action.yml` and `dist/index.mjs` into yours (for example
+as `.github/actions/openpassword/`, then `uses: ./.github/actions/openpassword`). The bundle has no dependencies.
 
 ## Inputs
 
@@ -66,7 +38,7 @@ When two environments set the same name, the later one wins; a reference in the 
 To give a secret to one step only, set `export-env: false` and pass the output to that step:
 
 ```yaml
-- uses: OWNER/openpassword/integrations/github-action@COMMIT_SHA
+- uses: farzanshibu/openpassword/integrations/github-action@COMMIT_SHA
   id: secrets
   with:
     service-account-token: ${{ secrets.OPENPASSWORD_SERVICE_ACCOUNT_TOKEN }}

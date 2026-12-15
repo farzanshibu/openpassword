@@ -124,7 +124,7 @@ that recorded traffic doesn't later reveal the account key even if P-256 falls.
 | Way | Who can read what | How the account key travels |
 | --- | --- | --- |
 | Administrator recovery (family, business) | Holders of the recovery key can open vault keys wrapped to it | X-Wing wraps |
-| Emergency access ([recovery-methods.md](recovery-methods.md)) | A confirmed contact, after the waiting period | X-Wing wrap of the account key to the contact |
+| Emergency access ([account-security.md](account-security.md#ways-back-in)) | A confirmed contact, after the waiting period | X-Wing wrap of the account key to the contact |
 | Recovery codes ([recovery-codes.md](recovery-codes.md)) | Whoever has the code **and** the email inbox (and second factor) | AES-256-GCM under a key from the 256-bit code |
 | Start over | Nobody: the data is erased | — |
 

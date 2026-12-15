@@ -10,6 +10,7 @@ binaries, desktop installers and extension zips with that section as release not
 
 ## [Unreleased]
 
+- OpenPassword is open source under AGPL-3.0, with contribution and security guidelines.
 - Signed builds (Android, Windows) published as `vX.Y.Z-signed`; see [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
 - Android release builds work (they failed on a missing resource) and are no longer signed with the debug key.
 

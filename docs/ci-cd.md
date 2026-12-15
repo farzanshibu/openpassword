@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: OWNER/openpassword/integrations/github-action@COMMIT_SHA
+      - uses: farzanshibu/openpassword/integrations/github-action@COMMIT_SHA
         with:
           service-account-token: ${{ secrets.OPENPASSWORD_SERVICE_ACCOUNT_TOKEN }}
           environments: |
@@ -47,7 +47,7 @@ jobs:
       - run: ./deploy.sh
 ```
 
-Inputs, and how to use the action while the repository is private:
+Inputs and other ways to use the action:
 [the action's README](../integrations/github-action/README.md).
 
 **Masking.** Every secret is registered with the runner before anything else is printed, including each line of a

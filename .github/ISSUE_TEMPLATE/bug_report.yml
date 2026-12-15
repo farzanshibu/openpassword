@@ -1,0 +1,47 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security problem? Don't report it here.** Use *Security → Report a vulnerability*.
+        Remove passwords, Secret Keys, tokens, email addresses and server names from anything you paste.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Where
+      options: [Server / Docker, Web app, Admin console, Browser extension, Desktop app, iOS app, Android app, CLI (opw), SDK or integration, Documentation]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: "`GET /api/health` shows the server's version."
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, browser or device, and how the server is run.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: With secrets and personal data removed.

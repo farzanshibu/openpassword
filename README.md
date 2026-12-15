@@ -1,6 +1,21 @@
+<p align="center">
+  <img src="brand/masters/mark.svg" alt="" width="96" height="96">
+</p>
+
 # OpenPassword
 
-A self-hosted, end-to-end encrypted password manager with a three-pane vault app, Watchtower, item sharing, and a full admin console for families and teams.
+[![CI](https://github.com/farzanshibu/openpassword/actions/workflows/ci.yml/badge.svg)](https://github.com/farzanshibu/openpassword/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/farzanshibu/openpassword)](https://github.com/farzanshibu/openpassword/releases)
+[![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue)](LICENSE)
+
+A free, open-source, self-hosted, end-to-end encrypted password manager: a three-pane vault app, Watchtower
+password health reports, item sharing, and an admin console for families and teams, with apps for the browser,
+desktop, phone and command line.
+
+> **Not independently audited.** Read the [known limitations](#known-limitations) before trusting it with real data.
+
+[Self-host it](#self-host-it-docker) · [Security model](#security-model) · [Contributing](CONTRIBUTING.md) ·
+[Report a vulnerability](SECURITY.md)
 
 ```
 apps/web        Next.js 16.5 app: vault web app, admin console, share pages and the API (route handlers + SQLite)
@@ -16,7 +31,7 @@ brand           Logo, app icons for every platform, and the scripts that generat
 scripts         Backup/restore, CI, migration tests, load test
 docker          Caddyfile and entrypoint for docker-compose.yml
 signing         Public signing certificates and fingerprints (docs/CODE_SIGNING.md)
-docs            Self-hosting, import/export, permissions, account security, events API, research
+docs            Self-hosting, security design, import/export, permissions, account security, events API
 ```
 
 `packages/core` uses only WebCrypto, so every app — web, extension, desktop, mobile, CLI and SDK — shares the same protocol and talks to the same API.
@@ -33,6 +48,10 @@ Open `https://<DOMAIN>` and create your account; with the defaults the sign-up c
 Everything — HTTPS for public and local domains, bringing your own reverse proxy, SMTP, backup schedule/retention/encryption, restore, upgrades, configuration reference and security notes — is in **[docs/self-hosting.md](docs/self-hosting.md)**.
 
 ## Run it for development
+
+```bash
+git clone https://github.com/farzanshibu/openpassword.git && cd openpassword
+```
 
 Requires Node.js 22.13 or later (it uses the built-in `node:sqlite`).
 
@@ -155,9 +174,22 @@ Owners configure any OpenID Connect provider (Okta, Entra ID, Google Workspace, 
 
 ## Known limitations
 
-In short:
-
-- **Needs your accounts or certificates**: a Developer ID–signed macOS app (system AutoFill, notarized auto-update), App Store / Play Store builds, Chrome Web Store / Firefox Add-ons / Safari listings, a Windows code-signing certificate; and a real security contact in `apps/web/public/.well-known/security.txt`.
-- **Not built**: agent website sign-in, native (non-Connect) Python and Go SDKs, a Jenkins plugin, Apple Watch / Wear OS. Translations exist for six languages but have no native-speaker review.
+- **Signing and stores**: macOS builds are not signed with a Developer ID (no system AutoFill or notarized auto-update), Windows builds are at most self-signed ([docs/CODE_SIGNING.md](docs/CODE_SIGNING.md)), and nothing is in an app store or extension store.
+- **Not built**: agent website sign-in, native (non-Connect) Python and Go SDKs, a Jenkins plugin, Apple Watch / Wear OS.
 - **Limits**: one server instance (SRP handshakes are kept in memory; data is SQLite). Offline mode is read-only. On iPhone, third-party apps can't show "save password?" prompts for other apps — passkeys are saved; passwords are saved in the app.
+- **Lightly tested**: not tried on physical phones, a real Windows PC, WSL or real Safari; Duo, SCIM, AWS and the CI integrations were tested against mocks or locally. Translations have no native-speaker review.
 - **Before 1.0**: an independent security review.
+
+## Contributing
+
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md), the
+[Code of Conduct](CODE_OF_CONDUCT.md) and [getting help](SUPPORT.md). Report security problems privately, as
+[SECURITY.md](SECURITY.md) describes.
+
+## Licence
+
+[GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). If you run a modified version for other people,
+you must offer them its source. Third-party material is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Product names mentioned in this repository belong to their owners and are used only to say what OpenPassword can
+import from or work with. OpenPassword is an independent project, not affiliated with or endorsed by any of them.
