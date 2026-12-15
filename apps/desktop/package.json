@@ -25,7 +25,7 @@
   },
   "devDependencies": {
     "@openpassword/core": "*",
-    "@types/node": "^22",
+    "@types/node": "^26",
     "electron": "45.7.0",
     "electron-builder": "26.18.1",
     "electron-updater": "^6.8.12",
