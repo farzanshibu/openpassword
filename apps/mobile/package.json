@@ -1,7 +1,7 @@
 {
   "name": "@openpassword/mobile",
   "license": "AGPL-3.0-only",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "main": "index.ts",
   "dependencies": {
     "@expo/ui": "~58.1.2",

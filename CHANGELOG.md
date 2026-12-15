@@ -10,6 +10,25 @@ binaries, desktop installers and extension zips with that section as release not
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
+### Added
+
+- Import password-protected Bitwarden exports (“.json (Encrypted)”): enter the password you chose when exporting.
+  Argon2id and account-restricted exports still need a plain “.json” export.
+- A quick search box at the top of the item list.
+- Small animations across the web app, desktop, browser extension and mobile apps (all off with “reduce motion”).
+
+### Changed
+
+- Less on screen: the recovery reminder is one line, Watchtower cards and item warnings keep their explanations in a
+  tooltip, and single-person accounts no longer see team-only tiles and settings. The Settings dialog keeps one height
+  on every tab. The mobile Watchtower list no longer repeats each alert's description.
+- The admin activity log shows an import as one entry (“imported 309 items into Personal”); every item is still
+  recorded for the events API.
+
+### Project
+
 - OpenPassword is open source under AGPL-3.0, with contribution and security guidelines.
 - Signed builds (Android, Windows) published as `vX.Y.Z-signed`; see [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
 - Android release builds work (they failed on a missing resource) and are no longer signed with the debug key.
