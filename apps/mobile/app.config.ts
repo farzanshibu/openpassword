@@ -18,7 +18,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: "OpenPassword",
   slug: "openpassword",
-  version: "0.2.0",
+  version: "0.3.0",
   orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: "openpassword",
@@ -48,7 +48,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     package: BUNDLE_ID,
     // must go up with every release, or phones treat a newer build as the same one (docs/CODE_SIGNING.md); 0.1.0 was 1
-    versionCode: 2,
+    versionCode: 3,
     adaptiveIcon: {
       backgroundColor: "#3A55E6",
       backgroundImage: "./assets/images/android-icon-background.png",

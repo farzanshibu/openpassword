@@ -10,6 +10,8 @@ binaries, desktop installers and extension zips with that section as release not
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
 ### Added
 
 - Browser extension: a sign-in bar at the top of login pages (the matching login, a Sign in button that fills and
