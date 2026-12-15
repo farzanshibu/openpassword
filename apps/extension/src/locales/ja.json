@@ -396,5 +396,9 @@
   "One-time password saved to {title}": "ワンタイムパスワードを「{title}」に保存しました",
   "replaces its code": "コードを置き換えます",
   "Save this one-time password?": "このワンタイムパスワードを保存しますか？",
-  "Add it to a login for this site, and OpenPassword will fill the code in for you.": "このサイトのログイン情報に追加すると、OpenPasswordがコードを入力します。"
+  "Add it to a login for this site, and OpenPassword will fill the code in for you.": "このサイトのログイン情報に追加すると、OpenPasswordがコードを入力します。",
+  "New item": "新しいアイテム",
+  "Select an item to see its details.": "アイテムを選ぶと詳細が表示されます。",
+  "All Items": "すべてのアイテム",
+  "Open website": "ウェブサイトを開く"
 }

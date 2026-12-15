@@ -15,6 +15,9 @@ binaries, desktop installers and extension zips with that section as release not
 - Browser extension: a sign-in bar at the top of login pages (the matching login, a Sign in button that fills and
   submits, and other logins under “Other logins”); a “Finish signing in on this page” prompt for the second step of
   a two-step sign-in; and a one-time “what's new” card. The bar can be turned off in the extension's settings.
+- Browser extension: a two-pane popup. Search, the password generator and “save login” sit across the top; the list
+  on the left switches between Suggestions for the current page and All Items; the open item on the right has
+  Autofill, its fields and a live one-time code. Small windows keep the one-pane layout.
 - Browser extension: offers to save the one-time password when a page sets up an authenticator app (the setup key,
   an `otpauth://` link, or the QR code where the browser can read one), then fills the first code for you.
 

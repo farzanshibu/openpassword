@@ -1,4 +1,4 @@
-import type { Item } from "@openpassword/core";
+import { matchesQuery, type Item } from "@openpassword/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { send, type FormsFound, type PublicState, type SocialEntry, type VaultSummary } from "../shared/messages.ts";
 import { SignIn, TwoFactor, Unlock } from "./auth.tsx";
@@ -6,7 +6,7 @@ import { ApproveDevice, DeviceLink, usePendingDevices } from "./sso.tsx";
 import { Generator } from "./generator.tsx";
 import { Settings } from "./settings.tsx";
 import { Icon, Logo, OfflineBar, Spinner, Toaster, toast } from "./ui.tsx";
-import { ItemDetail, ItemList, type ActiveTab } from "./vault.tsx";
+import { ItemDetail, ItemList, useSuggestions, type ActiveTab, type Scope } from "./vault.tsx";
 import { t } from "@openpassword/core/i18n/index";
 
 const params = new URLSearchParams(location.search);
@@ -37,6 +37,14 @@ export function App() {
   const [tab, setTab] = useState<ActiveTab | null>(null);
   const [view, setView] = useState<Tab>("items");
   const [itemId, setItemId] = useState<string | null>(null);
+  const [scope, setScope] = useState<Scope>("suggestions");
+  /** a small window (the popup opened as its own window) shows the list or the detail, not both */
+  const [narrow, setNarrow] = useState(() => innerWidth < 560);
+  useEffect(() => {
+    const on = () => setNarrow(innerWidth < 560);
+    addEventListener("resize", on);
+    return () => removeEventListener("resize", on);
+  }, []);
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -122,6 +130,12 @@ export function App() {
 
   // card / address forms on the page: their items are suggested with a Fill button
   const unlocked = state?.phase === "unlocked";
+  const { suggestions, sorted } = useSuggestions(data?.items ?? [], tab, forms);
+  // the wide layout is for the unlocked vault; sign-in screens keep the narrow popup
+  useEffect(() => {
+    document.body.classList.toggle("wide", !!unlocked && !narrow);
+    return () => document.body.classList.remove("wide");
+  }, [unlocked, narrow]);
   const pending = usePendingDevices(unlocked && !!state?.sso);
   useEffect(() => {
     if (!unlocked || !tab || !/^https?:/i.test(tab.url)) return;
@@ -253,7 +267,11 @@ export function App() {
     window.close();
   };
 
-  const item = itemId ? data?.items.find((i) => i.id === itemId) : undefined;
+  // wide: the first suggestion (or the first item, or the first search result) is open on the right, like a person would expect
+  const found = query.trim() ? sorted.filter((i) => matchesQuery(i, query)) : [];
+  const defaultId = narrow ? null : query.trim() ? (found[0]?.id ?? null) : (suggestions[0]?.id ?? sorted[0]?.id ?? null);
+  const shownId = view === "items" ? (itemId && (narrow || !query.trim() || found.some((i) => i.id === itemId)) ? itemId : defaultId) : null;
+  const item = shownId ? data?.items.find((i) => i.id === shownId) : undefined;
   const lock = async () => {
     await send("lock");
     setData(null);
@@ -295,23 +313,37 @@ export function App() {
     </>
   );
 
+  const addNew = () => (tab && /^https?:/i.test(tab.url) ? void saveLogin() : void chrome.tabs.create({ url: `${state.serverUrl}/app` }));
+  const detail = item && (
+    <ItemDetail
+      item={item}
+      vault={data?.vaults.find((v) => v.id === item.vaultId)}
+      tab={tab}
+      serverUrl={state.serverUrl}
+      onBack={narrow ? () => setItemId(null) : undefined}
+      onFill={() => fill(item.id)}
+      onSignIn={(fieldId) => void signInWith(item.id, fieldId)}
+    />
+  );
+  const showDetailOnly = narrow && view === "items" && !!itemId && !!item;
+
   return (
     <div className="app">
-      {item ? (
-        <ItemDetail
-          item={item}
-          vault={data?.vaults.find((v) => v.id === item.vaultId)}
-          tab={tab}
-          serverUrl={state.serverUrl}
-          banner={offlineBar}
-          onBack={() => setItemId(null)}
-          onFill={() => fill(item.id)}
-          onSignIn={(fieldId) => void signInWith(item.id, fieldId)}
-        />
+      {showDetailOnly ? (
+        <>
+          {offlineBar}
+          {detail}
+        </>
       ) : (
         <>
           <div className="header" style={{ position: "relative" }}>
-            <Logo size={24} />
+            {view === "items" ? (
+              <Logo size={24} />
+            ) : (
+              <button className="iconbtn" title={t("Back")} aria-label={t("Back")} onClick={() => setView("items")}>
+                <Icon name="back" />
+              </button>
+            )}
             {view === "items" ? (
               <label className="search">
                 <Icon name="search" size={14} />
@@ -329,9 +361,16 @@ export function App() {
             ) : (
               <div style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>{view === "generator" ? t("Password Generator") : t("Settings")}</div>
             )}
-            <button className="iconbtn" title={t("Lock OpenPassword")} aria-label={t("Lock OpenPassword")} onClick={lock}>
-              <Icon name="lock" />
-            </button>
+            {view === "items" && (
+              <>
+                <button className="iconbtn" title={t("Password Generator")} aria-label={t("Password Generator")} onClick={() => setView("generator")}>
+                  <Icon name="key" />
+                </button>
+                <button className="addbtn" title={tab && /^https?:/i.test(tab.url) ? t("Save login for this page") : t("New item")} aria-label={t("New item")} onClick={addNew}>
+                  <Icon name="plus" size={16} />
+                </button>
+              </>
+            )}
             <button className="iconbtn" title={t("More")} aria-label={t("More")} onClick={() => setMenu(!menu)}>
               <Icon name="more" />
             </button>
@@ -375,33 +414,67 @@ export function App() {
           </div>
           {offlineBar}
           {view === "items" && (
-            <ItemList items={data?.items ?? []} query={query} tab={tab} forms={forms} social={social} onOpen={setItemId} onFill={fill} onSocial={(e) => void signInWith(e.itemId, e.fieldId)} />
+            <div className={narrow ? "split single" : "split"}>
+              <aside className="pane-list">
+                <ItemList
+                  items={data?.items ?? []}
+                  query={query}
+                  tab={tab}
+                  forms={forms}
+                  social={social}
+                  selectedId={narrow ? null : item?.id}
+                  scope={scope}
+                  onScope={setScope}
+                  onOpen={setItemId}
+                  onSocial={(e) => void signInWith(e.itemId, e.fieldId)}
+                />
+              </aside>
+              {!narrow && (
+                <section className="pane-detail">
+                  {item ? (
+                    <div key={item.id} className="swap">
+                      {detail}
+                    </div>
+                  ) : (
+                    <div className="empty">{t("Select an item to see its details.")}</div>
+                  )}
+                </section>
+              )}
+            </div>
           )}
-          {view === "generator" && <Generator tab={tab} />}
+          {view === "generator" && (
+            <div className="view">
+              <Generator tab={tab} />
+            </div>
+          )}
           {view === "settings" && (
-            <Settings
-              state={state}
-              onState={setState}
-              onSignOut={async () => {
-                await send("signOut");
-                await refresh();
-              }}
-            />
+            <div className="view">
+              <Settings
+                state={state}
+                onState={setState}
+                onSignOut={async () => {
+                  await send("signOut");
+                  await refresh();
+                }}
+              />
+            </div>
           )}
-          <nav className="tabs">
-            <button className={view === "items" ? "on" : ""} onClick={() => setView("items")}>
-              <Icon name="vault" size={18} />
-              {t("Items")}
-            </button>
-            <button className={view === "generator" ? "on" : ""} onClick={() => setView("generator")}>
-              <Icon name="wand" size={18} />
-              {t("Generator")}
-            </button>
-            <button className={view === "settings" ? "on" : ""} onClick={() => setView("settings")}>
-              <Icon name="settings" size={18} />
-              {t("Settings")}
-            </button>
-          </nav>
+          {narrow && (
+            <nav className="tabs">
+              <button className={view === "items" ? "on" : ""} onClick={() => setView("items")}>
+                <Icon name="vault" size={18} />
+                {t("Items")}
+              </button>
+              <button className={view === "generator" ? "on" : ""} onClick={() => setView("generator")}>
+                <Icon name="wand" size={18} />
+                {t("Generator")}
+              </button>
+              <button className={view === "settings" ? "on" : ""} onClick={() => setView("settings")}>
+                <Icon name="settings" size={18} />
+                {t("Settings")}
+              </button>
+            </nav>
+          )}
         </>
       )}
       <Toaster />

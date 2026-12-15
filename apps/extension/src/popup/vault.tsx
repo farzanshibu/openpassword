@@ -39,34 +39,23 @@ const usageField = (f: Field): ItemUsageField =>
 
 type OnUsage = (action: PopupUsage, field?: ItemUsageField) => void;
 
-function ItemRow({ item, onOpen, onFill }: { item: Item; onOpen: () => void; onFill?: () => void }) {
+function ItemRow({ item, selected, onOpen }: { item: Item; selected?: boolean; onOpen: () => void }) {
   return (
-    <div className="row" role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === "Enter" && onOpen()}>
+    <div className={`row${selected ? " sel" : ""}`} role="option" aria-selected={!!selected} tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === "Enter" && onOpen()}>
       <ItemAvatar title={item.title} url={primaryUrl(item) ? normalizeUrl(primaryUrl(item)) : undefined} />
       <div className="txt">
         <div className="t1">{item.title || t("Untitled")}</div>
         <div className="t2">{itemSubtitle(item) || (CATEGORY_MAP[item.category] ? categoryName(CATEGORY_MAP[item.category]) : "")}</div>
       </div>
-      {onFill && (
-        <button
-          className="fill"
-          onClick={(e) => {
-            e.stopPropagation();
-            onFill();
-          }}
-        >
-          {t("Fill")}
-        </button>
-      )}
     </div>
   );
 }
 
 /** "Sign in with Google · me@gmail.com" for the current site, with a Sign in button */
-function SocialRow({ entry, onSignIn, onOpen }: { entry: SocialEntry; onSignIn: () => void; onOpen: () => void }) {
+function SocialRow({ entry, selected, onSignIn, onOpen }: { entry: SocialEntry; selected?: boolean; onSignIn: () => void; onOpen: () => void }) {
   const p = socialProvider(entry.provider);
   return (
-    <div className="row" role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === "Enter" && onOpen()}>
+    <div className={`row${selected ? " sel" : ""}`} role="option" aria-selected={!!selected} tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === "Enter" && onOpen()}>
       <ItemAvatar title={p.name} domain={providerIconDomain(p)} color={p.color} />
       <div className="txt">
         <div className="t1">{t("Sign in with {provider}", { provider: entry.providerName })}</div>
@@ -85,27 +74,8 @@ function SocialRow({ entry, onSignIn, onOpen }: { entry: SocialEntry; onSignIn: 
   );
 }
 
-export function ItemList({
-  items,
-  query,
-  tab,
-  forms,
-  social,
-  onOpen,
-  onFill,
-  onSocial,
-}: {
-  items: Item[];
-  query: string;
-  tab: ActiveTab | null;
-  /** card / address forms found in the tab's page */
-  forms?: FormsFound | null;
-  /** saved "Sign in with …" methods for the tab's site */
-  social?: SocialEntry[];
-  onOpen: (id: string) => void;
-  onFill: (id: string) => void;
-  onSocial?: (e: SocialEntry) => void;
-}) {
+/** the items that fit the page in the tab: matching logins, and cards / identities when the page has such a form */
+export function useSuggestions(items: Item[], tab: ActiveTab | null, forms?: FormsFound | null) {
   const active = useMemo(() => items.filter((i) => itemState(i) === "active"), [items]);
   const suggestions = useMemo(() => {
     if (!tab || !canFill(tab)) return [];
@@ -117,7 +87,66 @@ export function ItemList({
     ];
   }, [active, tab, forms]);
   const sorted = useMemo(() => sortItems(active, "title", "asc"), [active]);
+  return { active, suggestions, sorted };
+}
+
+export type Scope = "suggestions" | "all";
+
+/** "Suggestions ⌃⌄": switches the list between what fits this page and everything */
+function ScopeMenu({ scope, onScope }: { scope: Scope; onScope: (s: Scope) => void }) {
+  const [open, setOpen] = useState(false);
+  const label = scope === "suggestions" ? t("Suggestions") : t("All Items");
+  return (
+    <div className="scope-wrap" onMouseLeave={() => setOpen(false)}>
+      <button className="scope" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name={scope === "suggestions" ? "wand" : "vault"} size={15} />
+        <span className="grow">{label}</span>
+        <Icon name="updown" size={14} />
+      </button>
+      {open && (
+        <div className="scope-pop" role="listbox">
+          {(["suggestions", "all"] as const).map((s) => (
+            <button key={s} role="option" aria-selected={s === scope} className={s === scope ? "on" : ""} onClick={() => (onScope(s), setOpen(false))}>
+              {s === "suggestions" ? t("Suggestions") : t("All Items")}
+              {s === scope && <Icon name="check" size={14} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ItemList({
+  items,
+  query,
+  tab,
+  forms,
+  social,
+  selectedId,
+  scope,
+  onScope,
+  onOpen,
+  onSocial,
+}: {
+  items: Item[];
+  query: string;
+  tab: ActiveTab | null;
+  /** card / address forms found in the tab's page */
+  forms?: FormsFound | null;
+  /** saved "Sign in with …" methods for the tab's site */
+  social?: SocialEntry[];
+  selectedId?: string | null;
+  scope: Scope;
+  onScope: (s: Scope) => void;
+  onOpen: (id: string) => void;
+  onSocial?: (e: SocialEntry) => void;
+}) {
+  const { active, suggestions, sorted } = useSuggestions(items, tab, forms);
   const results = useMemo(() => (query.trim() ? sorted.filter((i) => matchesQuery(i, query)) : sorted), [sorted, query]);
+  const searching = !!query.trim();
+  const hasSuggestions = suggestions.length > 0 || !!social?.length;
+  const shown: Scope = hasSuggestions ? scope : "all";
 
   if (!active.length)
     return (
@@ -130,33 +159,21 @@ export function ItemList({
     );
 
   return (
-    <div className="scroll">
-      {!query.trim() && !!social?.length && onSocial && (
-        <>
-          <div className="section-label">
-            {t("Sign in with")} <span className="host">{t("on {host}", { host: displayHost(tab!.url) })}</span>
-          </div>
-          {social.map((e) => (
-            <SocialRow key={`so-${e.itemId}-${e.fieldId}`} entry={e} onSignIn={() => onSocial(e)} onOpen={() => onOpen(e.itemId)} />
-          ))}
-        </>
-      )}
-      {!query.trim() && suggestions.length > 0 && (
-        <>
-          <div className="section-label">
-            {t("Suggestions")} <span className="host">{t("for {host}", { host: displayHost(tab!.url) })}</span>
-          </div>
-          {suggestions.map((i) => (
-            <ItemRow key={`s-${i.id}`} item={i} onOpen={() => onOpen(i.id)} onFill={() => onFill(i.id)} />
-          ))}
-        </>
-      )}
-      <div className="section-label">{query.trim() ? tn("{count} result", "{count} results", results.length) : t("All items")}</div>
-      {results.map((i) => (
-        <ItemRow key={i.id} item={i} onOpen={() => onOpen(i.id)} />
-      ))}
-      {query.trim() && !results.length && <div className="empty">{t("No items match “{query}”.", { query })}</div>}
-    </div>
+    <>
+      <div className="list-head">{searching ? <span className="count">{tn("{count} result", "{count} results", results.length)}</span> : hasSuggestions ? <ScopeMenu scope={shown} onScope={onScope} /> : <span className="count">{t("All Items")}</span>}</div>
+      <div className="scroll" role="listbox">
+        {!searching && shown === "suggestions" && (
+          <>
+            {!!social?.length && onSocial && social.map((e) => <SocialRow key={`so-${e.itemId}-${e.fieldId}`} entry={e} selected={selectedId === e.itemId && false} onSignIn={() => onSocial(e)} onOpen={() => onOpen(e.itemId)} />)}
+            {suggestions.map((i) => (
+              <ItemRow key={`s-${i.id}`} item={i} selected={selectedId === i.id} onOpen={() => onOpen(i.id)} />
+            ))}
+          </>
+        )}
+        {(searching || shown === "all") && results.map((i) => <ItemRow key={i.id} item={i} selected={selectedId === i.id} onOpen={() => onOpen(i.id)} />)}
+        {searching && !results.length && <div className="empty">{t("No items match “{query}”.", { query })}</div>}
+      </div>
+    </>
   );
 }
 
@@ -343,11 +360,13 @@ export function ItemDetail({
   tab: ActiveTab | null;
   serverUrl: string;
   banner?: ReactNode;
-  onBack: () => void;
+  /** narrow windows show the detail instead of the list: a way back */
+  onBack?: () => void;
   onFill: () => void;
   /** "Sign in with …" on the current page (only for items saved for it) */
   onSignIn?: (fieldId: string) => void;
 }) {
+  const [more, setMore] = useState(false);
   const url = primaryUrl(item);
   const canReveal = vaultCan(vault, "view_and_copy_passwords");
   const onUsage: OnUsage = (action, field) => void send("usage", { itemId: item.id, action, field }).catch(() => {});
@@ -357,16 +376,43 @@ export function ItemDetail({
   }, [item.id]);
   const sections = item.sections.map((s) => ({ ...s, fields: s.fields.filter((f) => !isEmptyField(f) || (f.type === "passkey" && f.passkey)) })).filter((s) => s.fields.length);
   const websites = item.websites.filter((w) => w.url);
+  const fillsHere = canFill(tab) && (((item.category === "LOGIN" || item.category === "PASSWORD") && itemMatch(item, tab!.url) > 0) || item.category === "CREDIT_CARD" || item.category === "IDENTITY");
   return (
     <>
-      <div className="header">
-        <button className="iconbtn" onClick={onBack} title={t("Back")} aria-label={t("Back")}>
-          <Icon name="back" />
-        </button>
-        <div style={{ flex: 1, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{CATEGORY_MAP[item.category] ? categoryName(CATEGORY_MAP[item.category]) : t("Item")}</div>
-        <button className="iconbtn" title={t("Open in OpenPassword")} aria-label={t("Open in OpenPassword")} onClick={() => chrome.tabs.create({ url: `${serverUrl}/app#/AllItems?itemId=${encodeURIComponent(item.id)}` })}>
-          <Icon name="external" />
-        </button>
+      <div className="detail-top">
+        {onBack && (
+          <button className="iconbtn" onClick={onBack} title={t("Back")} aria-label={t("Back")}>
+            <Icon name="back" />
+          </button>
+        )}
+        <div className="vault-chip" title={vault?.name ?? ""}>
+          <Icon name="vault" size={14} />
+          <span>{vault?.name ?? ""}</span>
+        </div>
+        <div className="grow" />
+        {fillsHere ? (
+          <button className="btn outline" onClick={onFill} title={t("Fill on {host}", { host: displayHost(tab!.url) })}>
+            {t("Autofill")}
+          </button>
+        ) : (
+          url && (
+            <button className="btn outline" onClick={() => chrome.tabs.create({ url: normalizeUrl(url) })}>
+              {t("Open website")}
+            </button>
+          )
+        )}
+        <div className="more-wrap" onMouseLeave={() => setMore(false)}>
+          <button className="iconbtn" title={t("More")} aria-label={t("More")} aria-expanded={more} onClick={() => setMore(!more)}>
+            <Icon name="more" />
+          </button>
+          {more && (
+            <div className="menu-pop" style={{ top: 34 }}>
+              <button onClick={() => chrome.tabs.create({ url: `${serverUrl}/app#/AllItems?itemId=${encodeURIComponent(item.id)}` })}>
+                <Icon name="external" size={14} /> {t("Open in OpenPassword")}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
       {banner}
       <div className="scroll">
@@ -374,7 +420,7 @@ export function ItemDetail({
           <ItemAvatar title={item.title} url={url ? normalizeUrl(url) : undefined} large />
           <div style={{ minWidth: 0 }}>
             <div className="title">{item.title || t("Untitled")}</div>
-            <div className="sub">{vault?.name ?? ""}</div>
+            <div className="sub">{CATEGORY_MAP[item.category] ? categoryName(CATEGORY_MAP[item.category]) : ""}</div>
           </div>
         </div>
         {!canReveal && (
@@ -387,13 +433,7 @@ export function ItemDetail({
             {s.title && <div className="section-label">{templateText(s.title)}</div>}
             <div className="card">
               {s.fields.map((f) => (
-                <FieldRow
-                  key={f.id}
-                  field={f}
-                  canReveal={canReveal}
-                  onUsage={onUsage}
-                  onSignIn={canFill(tab) && itemMatch(item, tab!.url) > 0 ? onSignIn : undefined}
-                />
+                <FieldRow key={f.id} field={f} canReveal={canReveal} onUsage={onUsage} onSignIn={canFill(tab) && itemMatch(item, tab!.url) > 0 ? onSignIn : undefined} />
               ))}
             </div>
           </div>
@@ -427,14 +467,6 @@ export function ItemDetail({
         )}
         {item.tags.length > 0 && <div className="note" style={{ padding: "0 14px 14px" }}>{t("Tags: {tags}", { tags: item.tags.join(", ") })}</div>}
       </div>
-      {canFill(tab) && (((item.category === "LOGIN" || item.category === "PASSWORD") && itemMatch(item, tab!.url) > 0) || item.category === "CREDIT_CARD" || item.category === "IDENTITY") && (
-        <div className="footer-bar">
-          <button className="btn primary grow" onClick={onFill}>
-            <Icon name="fill" size={14} />
-            {t("Fill on {host}", { host: displayHost(tab!.url) })}
-          </button>
-        </div>
-      )}
     </>
   );
 }

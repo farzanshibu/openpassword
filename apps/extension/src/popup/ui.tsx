@@ -60,6 +60,8 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   back: <path d="M15 18l-6-6 6-6" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  updown: <path d="m7 15 5 5 5-5M7 9l5-5 5 5" />,
   external: (
     <>
       <path d="M14 3h7v7M21 3l-9 9" />

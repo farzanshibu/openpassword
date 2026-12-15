@@ -396,5 +396,9 @@
   "One-time password saved to {title}": "一次性密码已保存到“{title}”",
   "replaces its code": "将替换其验证码",
   "Save this one-time password?": "要保存此一次性密码吗？",
-  "Add it to a login for this site, and OpenPassword will fill the code in for you.": "将其添加到此网站的登录信息中，OpenPassword 会为你填写验证码。"
+  "Add it to a login for this site, and OpenPassword will fill the code in for you.": "将其添加到此网站的登录信息中，OpenPassword 会为你填写验证码。",
+  "New item": "新建项目",
+  "Select an item to see its details.": "选择一个项目以查看详情。",
+  "All Items": "所有项目",
+  "Open website": "打开网站"
 }

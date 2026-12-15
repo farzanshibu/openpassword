@@ -400,5 +400,9 @@
   "One-time password saved to {title}": "Senha de uso único salva em “{title}”",
   "replaces its code": "substitui o código",
   "Save this one-time password?": "Salvar esta senha de uso único?",
-  "Add it to a login for this site, and OpenPassword will fill the code in for you.": "Adicione-a a um login deste site e o OpenPassword preencherá o código para você."
+  "Add it to a login for this site, and OpenPassword will fill the code in for you.": "Adicione-a a um login deste site e o OpenPassword preencherá o código para você.",
+  "New item": "Novo item",
+  "Select an item to see its details.": "Selecione um item para ver os detalhes.",
+  "All Items": "Todos os itens",
+  "Open website": "Abrir site"
 }
