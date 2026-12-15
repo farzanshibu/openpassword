@@ -436,5 +436,6 @@
   "Software": "软件",
   "Paper": "纸质",
   "Exchange": "交易所",
-  "Archive{verb}": "归档{verb}"
+  "Archive{verb}": "归档{verb}",
+  "Tap an alert to see what it means and which items are affected.": "点按警报即可查看其含义以及受影响的项目。"
 }
