@@ -386,5 +386,14 @@
   "OpenPassword doesn't fill SSH keys on this page.": "OpenPassword füllt auf dieser Seite keine SSH-Schlüssel aus.",
   "to add an SSH public key on {host}": "um einen öffentlichen SSH-Schlüssel auf {host} hinzuzufügen",
   "Public key": "Öffentlicher Schlüssel",
-  "No SSH keys saved in OpenPassword": "Keine SSH-Schlüssel in OpenPassword gespeichert"
+  "No SSH keys saved in OpenPassword": "Keine SSH-Schlüssel in OpenPassword gespeichert",
+  "Sign in with one click": "Mit einem Klick anmelden",
+  "OpenPassword now shows a bar at the top of login pages, and offers to finish a two-step sign-in on the next page. You can turn this off in the extension's settings.": "OpenPassword zeigt jetzt oben auf Anmeldeseiten eine Leiste an und bietet an, eine zweistufige Anmeldung auf der nächsten Seite abzuschließen. Das lässt sich in den Einstellungen der Erweiterung ausschalten.",
+  "View settings": "Einstellungen öffnen",
+  "OpenPassword sign-in": "OpenPassword-Anmeldung",
+  "Other logins": "Weitere Anmeldungen",
+  "Finish signing in on this page": "Anmeldung auf dieser Seite abschließen",
+  "Got it": "Verstanden",
+  "Show the sign-in bar": "Anmeldeleiste anzeigen",
+  "A bar at the top of login pages to sign in with one click, and to finish two-step sign-ins": "Eine Leiste oben auf Anmeldeseiten zum Anmelden mit einem Klick und zum Abschließen zweistufiger Anmeldungen"
 }

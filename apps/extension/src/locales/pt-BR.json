@@ -386,5 +386,14 @@
   "OpenPassword doesn't fill SSH keys on this page.": "O OpenPassword não preenche chaves SSH nesta página.",
   "to add an SSH public key on {host}": "para adicionar uma chave pública SSH em {host}",
   "Public key": "Chave pública",
-  "No SSH keys saved in OpenPassword": "Nenhuma chave SSH salva no OpenPassword"
+  "No SSH keys saved in OpenPassword": "Nenhuma chave SSH salva no OpenPassword",
+  "Sign in with one click": "Entre com um clique",
+  "OpenPassword now shows a bar at the top of login pages, and offers to finish a two-step sign-in on the next page. You can turn this off in the extension's settings.": "O OpenPassword agora mostra uma barra no topo das páginas de login e oferece concluir um login em duas etapas na página seguinte. Você pode desativar isso nas configurações da extensão.",
+  "View settings": "Ver configurações",
+  "OpenPassword sign-in": "Login do OpenPassword",
+  "Other logins": "Outros logins",
+  "Finish signing in on this page": "Conclua o login nesta página",
+  "Got it": "Entendi",
+  "Show the sign-in bar": "Mostrar a barra de login",
+  "A bar at the top of login pages to sign in with one click, and to finish two-step sign-ins": "Uma barra no topo das páginas de login para entrar com um clique e concluir logins em duas etapas"
 }

@@ -382,5 +382,14 @@
   "OpenPassword doesn't fill SSH keys on this page.": "OpenPassword 不会在此页面填写 SSH 密钥。",
   "to add an SSH public key on {host}": "以便在 {host} 上添加 SSH 公钥",
   "Public key": "公钥",
-  "No SSH keys saved in OpenPassword": "OpenPassword 中未保存 SSH 密钥"
+  "No SSH keys saved in OpenPassword": "OpenPassword 中未保存 SSH 密钥",
+  "Sign in with one click": "一键登录",
+  "OpenPassword now shows a bar at the top of login pages, and offers to finish a two-step sign-in on the next page. You can turn this off in the extension's settings.": "OpenPassword 现在会在登录页面顶部显示一个栏，并在下一页提示完成两步登录。你可以在扩展的设置中关闭此功能。",
+  "View settings": "查看设置",
+  "OpenPassword sign-in": "OpenPassword 登录",
+  "Other logins": "其他登录信息",
+  "Finish signing in on this page": "在此页面完成登录",
+  "Got it": "知道了",
+  "Show the sign-in bar": "显示登录栏",
+  "A bar at the top of login pages to sign in with one click, and to finish two-step sign-ins": "显示在登录页面顶部，可一键登录并完成两步登录"
 }
