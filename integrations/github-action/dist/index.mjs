@@ -6650,6 +6650,14 @@ var init_lastpass = __esm({
   }
 });
 
+// ../../packages/core/src/import/bitwarden-crypto.ts
+var init_bitwarden_crypto = __esm({
+  "../../packages/core/src/import/bitwarden-crypto.ts"() {
+    "use strict";
+    init_encoding();
+  }
+});
+
 // ../../packages/core/src/import/passkeys.ts
 var init_passkeys = __esm({
   "../../packages/core/src/import/passkeys.ts"() {
@@ -6666,6 +6674,7 @@ var init_bitwarden = __esm({
     "use strict";
     init_encoding();
     init_build();
+    init_bitwarden_crypto();
     init_passkeys();
     init_types2();
     init_zip();
