@@ -12,7 +12,7 @@ export function ItemRow({ item, onPress }: { item: Item; onPress?: () => void })
       accessibilityRole="button"
       accessibilityLabel={item.title || t("Untitled")}
       onPress={onPress ?? (() => router.push({ pathname: "/item/[id]", params: { id: item.id } }))}
-      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 10, backgroundColor: pressed ? c.cardPressed : c.card })}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 10, backgroundColor: pressed ? c.cardPressed : c.card, transform: [{ scale: pressed ? 0.985 : 1 }] })}
     >
       <ItemIcon item={item} />
       <View style={{ flex: 1, marginLeft: 12 }}>

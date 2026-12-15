@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { AlertTriangle, ArrowLeft, Archive, ExternalLink, FolderInput, Link2, MoreHorizontal, RotateCcw, Share2, Star, Trash2, X, ShieldAlert } from "lucide-react";
 import { CATEGORY_MAP, WATCHTOWER_META, expiryStatus, getPassword, isEmptyField, normalizeUrl, primaryUrl, type Item, type WatchtowerKind, tn, categoryName, getLocale, templateText } from "@openpassword/core";
-import { Button, IconButton } from "@/components/ui";
+import { Button, IconButton, InfoTip } from "@/components/ui";
 import { Menu } from "@/components/ui/menu";
 import { Alert, AlertAction } from "@/components/ui/alert";
 import { toast, toastError } from "@/components/ui/toast";
@@ -88,8 +88,11 @@ function WatchtowerBanners({ item }: { item: Item }) {
               </>
             }
           >
-            <div className="font-semibold">{getLocale() === "en" ? meta.title.replace(/s$/, "") : t(meta.title)}</div>
-            <div className="text-fg2">{text}</div>
+            <div className="flex items-center gap-1.5 font-semibold">
+              {getLocale() === "en" ? meta.title.replace(/s$/, "") : t(meta.title)}
+              {text === t(meta.description) && <InfoTip>{text}</InfoTip>}
+            </div>
+            {text !== t(meta.description) && <div className="text-fg2">{text}</div>}
           </Banner>
         );
       })}
@@ -198,7 +201,7 @@ function ItemView({ item }: { item: Item }) {
           disabled={!editable || !!item.trashedAt}
           onClick={() => setFavorite([item.id], !item.favorite).catch(toastError)}
         >
-          <Star size={18} fill={item.favorite ? "#f76b15" : "none"} color={item.favorite ? "#f76b15" : "currentColor"} />
+          <Star key={item.favorite ? "on" : "off"} className={item.favorite ? "animate-star" : undefined} size={18} fill={item.favorite ? "#f76b15" : "none"} color={item.favorite ? "#f76b15" : "currentColor"} />
         </IconButton>
       </div>
 

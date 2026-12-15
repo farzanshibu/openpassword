@@ -232,7 +232,66 @@ body {
   animation: shake 400ms ease-in-out;
 }
 
+/* ── Micro-interactions ──────────────────────────────────────────────────────────────────────
+   Small, fast, and all switched off by prefers-reduced-motion (see the block below). */
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes bar-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes star-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.4) rotate(-14deg); }
+  100% { transform: scale(1); }
+}
+@keyframes sheen {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
+.animate-rise { animation: rise-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards; animation-delay: var(--delay, 0ms); }
+.animate-bar { transform-origin: left center; animation: bar-grow 700ms cubic-bezier(0.22, 1, 0.36, 1) backwards; animation-delay: 150ms; }
+.animate-star { animation: star-pop 380ms cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* children of .stagger and the first rows of every list rise in one after another */
+.stagger > * { animation: rise-in 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.stagger > :nth-child(2), [role="group"] > [data-item-row]:nth-of-type(2) { animation-delay: 30ms; }
+.stagger > :nth-child(3), [role="group"] > [data-item-row]:nth-of-type(3) { animation-delay: 60ms; }
+.stagger > :nth-child(4), [role="group"] > [data-item-row]:nth-of-type(4) { animation-delay: 90ms; }
+.stagger > :nth-child(5), [role="group"] > [data-item-row]:nth-of-type(5) { animation-delay: 120ms; }
+.stagger > :nth-child(6), [role="group"] > [data-item-row]:nth-of-type(6) { animation-delay: 150ms; }
+.stagger > :nth-child(7), [role="group"] > [data-item-row]:nth-of-type(7) { animation-delay: 180ms; }
+.stagger > :nth-child(8), [role="group"] > [data-item-row]:nth-of-type(8) { animation-delay: 210ms; }
+.stagger > :nth-child(n + 9), [role="group"] > [data-item-row]:nth-of-type(n + 9) { animation-delay: 240ms; }
+[role="group"] > [data-item-row]:nth-of-type(-n + 12) { animation: rise-in 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+[role="group"] > [data-item-row]:nth-of-type(n + 13) { animation: none; }
+
+/* buttons press in a little, release with a springy ease */
+@layer base {
+  button:not(:disabled):not([role="option"]):not([role="menuitem"]):not([role="tab"]):not([data-item-row]),
+  a[role="button"] {
+    transition: scale 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  button:not(:disabled):not([role="option"]):not([role="menuitem"]):not([role="tab"]):not([data-item-row]):active,
+  a[role="button"]:active {
+    scale: 0.97;
+  }
+}
+/* cards and tiles lift on hover */
+.lift { transition: translate 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms; }
+.lift:hover { translate: 0 -2px; box-shadow: 0 6px 18px rgb(0 0 0 / 0.14); }
+/* the sidebar and list rows nudge their icon on hover */
+.nudge svg { transition: translate 160ms cubic-bezier(0.22, 1, 0.36, 1); }
+.nudge:hover svg { translate: 1px 0; }
+
 @media (prefers-reduced-motion: reduce) {
+  .animate-rise,
+  .animate-bar,
+  .animate-star,
+  .stagger > *,
+  [role="group"] > [data-item-row],
   .animate-pop,
   .animate-fade,
   .animate-toast,

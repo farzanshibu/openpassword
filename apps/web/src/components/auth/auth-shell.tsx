@@ -14,7 +14,7 @@ export function AuthShell({ children, wide, footer, languagePicker }: { children
         {languagePicker && <LanguagePicker className="ml-auto" />}
       </header>
       <main className="flex flex-1 items-start justify-center px-4 pb-16 pt-[4vh] sm:items-center sm:pt-0">
-        <div className={`w-full ${wide ? "max-w-[640px]" : "max-w-[420px]"} rounded-2xl bg-pane p-7 shadow-pop ring-1 ring-line sm:p-9`}>{children}</div>
+        <div className={`animate-rise w-full ${wide ? "max-w-[640px]" : "max-w-[420px]"} rounded-2xl bg-pane p-7 shadow-pop ring-1 ring-line sm:p-9`}>{children}</div>
       </main>
       {footer && <footer className="pb-6 text-center text-[13px] text-fg2">{footer}</footer>}
     </div>

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { AlertTriangle, LifeBuoy, ShieldAlert } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Button, InfoTip } from "@/components/ui";
 import { toast, toastError } from "@/components/ui/toast";
 import { cancelPendingReset } from "@/lib/recovery-api";
 import { useVault } from "@/lib/vault";
@@ -77,8 +77,9 @@ export function RecoveryBanner() {
       {!overview.backedUp && (
         <div role="status" className={`${bar} bg-warn/15`} data-testid="recovery-reminder">
           <LifeBuoy size={16} className="shrink-0 text-warn" />
-          <span className="min-w-0 flex-1">
-            {rich(t("<b>Set up another way back in.</b> If you lose your password or Secret Key, nobody — not even the people running this server — can recover your data."), { b: (c) => <b>{c}</b> })}
+          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+            <b>{t("Set up account recovery")}</b>
+            <InfoTip>{t("If you lose your password or Secret Key, nobody — not even the people running this server — can recover your data.")}</InfoTip>
           </span>
           <Button size="sm" onClick={open}>
             {t("Set up")}

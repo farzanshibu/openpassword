@@ -150,3 +150,14 @@ kbd {
 .card { background: var(--bg-pane); border-radius: 14px; box-shadow: var(--shadow); }
 .alert { padding: 9px 12px; border-radius: 8px; font-size: 13px; background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
 .alert.warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--fg); }
+
+/* ── micro-interactions (same feel as the web app) ── */
+@keyframes rise-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+body > * { animation: fade-in 0.18s ease-out; }
+button { transition: background 0.12s, box-shadow 0.12s, opacity 0.12s, scale 0.14s cubic-bezier(0.22, 1, 0.36, 1); }
+button:not(:disabled):active { scale: 0.97; }
+@media (prefers-reduced-motion: reduce) {
+  body > * { animation: none; }
+  button:not(:disabled):active { scale: 1; }
+}

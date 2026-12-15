@@ -307,7 +307,7 @@ export function Button({
       accessibilityLabel={title}
       disabled={disabled || busy}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, { backgroundColor: bg, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 }, style]}
+      style={({ pressed }) => [styles.button, { backgroundColor: bg, opacity: disabled ? 0.45 : pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] }, style]}
     >
       {busy ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} size={18} color={fg} style={{ marginRight: 8 }} /> : null}
       {!busy ? <Text style={{ color: fg, fontSize: 17, fontWeight: "600", textAlign: "center", flexShrink: 1 }}>{title}</Text> : null}
@@ -335,7 +335,7 @@ export function IconButton({
       accessibilityLabel={label}
       hitSlop={10}
       onPress={onPress}
-      style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}
+      style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1, transform: [{ scale: pressed ? 0.9 : 1 }] })}
     >
       <Icon name={icon} size={size} color={color ?? c.accent} />
     </Pressable>

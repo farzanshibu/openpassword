@@ -120,7 +120,7 @@ export function Dashboard() {
             </div>
           )}
 
-          <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="stagger mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatTile
               label={t("People")}
               value={data.counts.members}
@@ -128,6 +128,8 @@ export function Dashboard() {
               icon={User}
               href="/admin/people"
             />
+            {account.type !== "individual" && (
+              <>
             <StatTile
               label={t("Pending")}
               value={data.counts.pending}
@@ -138,10 +140,16 @@ export function Dashboard() {
             />
             <StatTile label={t("Invitations")} value={data.counts.invited} sub={t("Not accepted yet")} icon={MailPlus} href="/admin/invitations" />
             <StatTile label={t("Suspended")} value={data.counts.suspended} sub={t("Can't sign in")} icon={ShieldAlert} href="/admin/people" />
+              </>
+            )}
             <StatTile label={t("Vaults")} value={data.counts.vaults} sub={t("Including Personal vaults")} icon={Vault} href="/admin/vaults" />
             <StatTile label={t("Items")} value={data.counts.items} sub={t("Across all vaults")} icon={KeyRound} />
+            {account.type !== "individual" && (
+              <>
             <StatTile label={t("Groups")} value={data.counts.groups} sub={t("Built-in and custom")} icon={UsersRound} href="/admin/groups" />
             <StatTile label={t("Shared links")} value={data.counts.shares} sub={t("Active right now")} icon={Link2} href="/admin/reports" />
+              </>
+            )}
           </div>
 
           {account.type !== "individual" && (

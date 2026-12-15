@@ -221,8 +221,13 @@ export function describeActivity(e: ActivityEntry, ctx: ActivityContext): ReactN
       const n = Number(d.deleted) || 0;
       return say(tn("{actor}'s app removed {count} unused attachment from {vault}", "{actor}'s app removed {count} unused attachments from {vault}", n));
     }
-    case "item.import":
-      return inVault(t("{actor} imported an item"), t("{actor} imported an item into {vault}"));
+    case "item.import": {
+      const n = Number(d.count) || 1;
+      return inVault(
+        tn("{actor} imported {count} item", "{actor} imported {count} items", n),
+        tn("{actor} imported {count} item into {vault}", "{actor} imported {count} items into {vault}", n),
+      );
+    }
     case "events.token_create":
       return say(t("{actor} created the API token <b>{name}</b>"), { name: str(d.name) || t("unnamed") });
     case "events.token_revoke":

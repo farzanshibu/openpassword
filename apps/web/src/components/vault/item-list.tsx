@@ -18,7 +18,9 @@ import {
   CopyPlus,
   ChevronDown,
   Plus,
+  Search,
   Variable,
+  X,
 } from "lucide-react";
 import { CATEGORIES, CATEGORY_MAP, getOtpField, getPassword, getUsername, itemSubtitle, parseOtp, primaryUrl, totp, normalizeUrl, type Item, type SortKey, tn, categoryPlural, categoryName } from "@openpassword/core";
 import { Button, IconButton, cx } from "@/components/ui";
@@ -336,9 +338,6 @@ export function ItemList() {
             {t("Empty")}
           </button>
         )}
-        <IconButton label={t("Search this list")} size={30} onClick={() => document.querySelector<HTMLInputElement>('input[aria-label="Search"]')?.focus()}>
-          <ListFilter size={17} />
-        </IconButton>
         <Menu
           align="end"
           width={220}
@@ -355,6 +354,35 @@ export function ItemList() {
             { label: prefs.sortKey === "title" || prefs.sortKey === "category" ? t("Descending (Z–A)") : t("Oldest First"), checked: prefs.sortDir === (prefs.sortKey === "title" || prefs.sortKey === "category" ? "desc" : "asc"), onSelect: () => setPrefs({ sortDir: prefs.sortKey === "title" || prefs.sortKey === "category" ? "desc" : "asc" }) },
           ]}
         />
+      </div>
+      <div className="shrink-0 px-3 pb-2">
+        <label className="relative flex h-8 w-full items-center rounded-lg bg-input ring-1 ring-line-strong/60 focus-within:ring-2 focus-within:ring-accent">
+          <Search size={15} className="pointer-events-none absolute left-2.5 text-fg2" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => ui.set({ query: e.target.value, selection: [] })}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                ui.set({ query: "" });
+                (e.target as HTMLInputElement).blur();
+              }
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                listRef.current?.querySelector<HTMLElement>("[data-item-row]")?.focus();
+              }
+            }}
+            placeholder={t("Quick search")}
+            aria-label={t("Search this list")}
+            autoComplete="off"
+            className="h-full w-full bg-transparent pl-8 pr-8 text-[13.5px] outline-none placeholder:text-fg2 [&::-webkit-search-cancel-button]:hidden"
+          />
+          {query && (
+            <button aria-label={t("Clear search")} onClick={() => ui.set({ query: "" })} className="absolute right-2 rounded-full p-0.5 text-fg2 hover:text-fg">
+              <X size={14} />
+            </button>
+          )}
+        </label>
       </div>
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-2 pb-4" onKeyDown={onKeyDown} role="listbox" aria-label={title ?? catLabel} aria-multiselectable>
         {groups.map((g) => (

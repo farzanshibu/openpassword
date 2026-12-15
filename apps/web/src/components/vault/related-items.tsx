@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { ArrowLeftRight, ChevronRight, CornerDownLeft, Link2, Plus, Search, X } from "lucide-react";
 import { addRelatedItem, getUsername, isRelatedField, relatedLinks, removeRelatedItem, type Field, type Item, type RelatedLink } from "@openpassword/core";
-import { Button, IconButton, Input, cx } from "@/components/ui";
+import { Button, IconButton, InfoTip, Input, cx } from "@/components/ui";
 import { Modal } from "@/components/ui/modal";
 import { toast, toastError } from "@/components/ui/toast";
 import { CategoryIcon } from "@/components/icons/category-icon";
@@ -36,7 +36,10 @@ export function RelatedItemsCard({ item }: { item: Item }) {
   return (
     <section className="mt-4" aria-label={t("Related items")}>
       <div className="mb-1.5 flex items-center justify-between px-1">
-        <h3 className="text-[12px] font-semibold uppercase tracking-wide text-fg2">{t("Related items")}</h3>
+        <h3 className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide text-fg2">
+          {t("Related items")}
+          <InfoTip>{t("Link items that belong together — a server and its database, a login and its recovery codes. Both items show the link.")}</InfoTip>
+        </h3>
         {editable && (
           <button type="button" onClick={() => setPicking(true)} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12.5px] font-medium text-link hover:bg-hover">
             <Plus size={13} /> {" "}{t("Link Item")}
@@ -44,7 +47,7 @@ export function RelatedItemsCard({ item }: { item: Item }) {
         )}
       </div>
       {links.length === 0 ? (
-        <p className="rounded-xl px-4 py-3 text-[12.5px] text-fg2 border border-dashed border-line">{t("Link items that belong together — a server and its database, a login and its recovery codes. Both items show the link.")}</p>
+        <p className="px-1 text-[12.5px] text-fg3">{t("Nothing linked yet.")}</p>
       ) : (
         <div className="divide-y divide-line overflow-hidden rounded-xl bg-card ring-1 ring-line">
           {links.map((l) => {

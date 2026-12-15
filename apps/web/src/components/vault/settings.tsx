@@ -18,7 +18,7 @@ import { strengthOf } from "@/lib/strength";
 import { DeviceApproval, activeKnown, changePassword, deleteAccount, deviceFor, setOfflineAccess, updateProfile, useVault } from "@/lib/vault";
 import { SetupAnotherDevice } from "./setup-device";
 import { DesktopSettingsSection } from "@/components/desktop/desktop-settings";
-import { RecoveryCodeSection, RegenerateSecretKey, TwoFactorSection } from "./account-security";
+import { RegenerateSecretKey, TwoFactorSection } from "./account-security";
 import { PasskeysSection } from "./passkeys";
 import { DeviceApprovalDialog } from "./device-approval";
 import { RecoveryTab } from "./recovery-settings";
@@ -93,12 +93,14 @@ function AccountTab() {
         <Row title={t("Email")} description={me.email}>
           <span className="text-[12px] text-fg2">{t(ROLE_NAMES[me.role])}</span>
         </Row>
+        {account.type !== "individual" && (<>
         <Row title={t("Your public key")} description={t("People you share with can check this fingerprint against the one they see for you.")}>
           {myPublicKey ? <KeyFingerprint publicKey={myPublicKey} className="max-w-[260px]" /> : <span />}
         </Row>
-        <Row title={t("Account")} description={`${account.name} · ${account.type === "individual" ? t("Individual") : account.type === "family" ? t("Family") : t("Teams & Business")}`}>
+        <Row title={t("Account")} description={`${account.name} · ${account.type === "family" ? t("Family") : t("Teams & Business")}`}>
           <span />
         </Row>
+        </>)}
         <StorageSection />
         {me.authMethod === "sso" ? (
           <Row title={t("Sign-in method")} description={t("You sign in with single sign-on. Your account has no account password or Secret Key; each device you use is approved by another of your devices or an administrator.")}>
@@ -218,7 +220,6 @@ function SecurityTab() {
       <div className="divide-y divide-line">
         <PasskeysSection />
         <TwoFactorSection />
-        <RecoveryCodeSection />
         <TravelModeSection />
         <Row title={t("Auto-lock after")} description={policies.autoLockMinutes < 1440 ? tn("Lock after this much inactivity. Your account allows at most {count} minute.", "Lock after this much inactivity. Your account allows at most {count} minutes.", policies.autoLockMinutes) : t("Lock after this much inactivity.")}>
           <SelectMenu
@@ -462,7 +463,7 @@ export function SettingsDialog() {
         orientation="vertical"
         value={current}
         onValueChange={(v) => v && ui.set({ settings: v as SettingsTab })}
-        className="flex min-h-[520px] flex-col gap-0 sm:flex-row"
+        className="flex min-h-[520px] flex-col gap-0 sm:h-[min(640px,calc(100dvh-10rem))] sm:min-h-0 sm:flex-row"
       >
         <TabsList
           variant="line"
@@ -481,10 +482,10 @@ export function SettingsDialog() {
           ))}
         </TabsList>
         {TABS.map((t_) => (
-          <TabsContent key={t_.id} value={t_.id} className="min-w-0 flex-1 p-6 text-[14px]">
+          <TabsContent key={t_.id} value={t_.id} className="min-h-0 min-w-0 flex-1 p-6 text-[14px] sm:overflow-y-auto">
             <h2 className="mb-4 text-[18px] font-semibold">{t(t_.label)}</h2>
             {current === t_.id && (
-              <>
+              <div className="animate-fade">
                 {t_.id === "account" && <AccountTab />}
                 {t_.id === "security" && <SecurityTab />}
                 {t_.id === "recovery" && <RecoveryTab />}
@@ -493,7 +494,7 @@ export function SettingsDialog() {
                 {t_.id === "devices" && <DevicesTab />}
                 {t_.id === "import" && <ImportTab />}
                 {t_.id === "export" && <ExportTab />}
-              </>
+              </div>
             )}
           </TabsContent>
         ))}

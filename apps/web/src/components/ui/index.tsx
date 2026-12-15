@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Spinner as ShadSpinner } from "./spinner";
 import { Switch } from "./switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
+import { Info } from "lucide-react";
 import { t } from "@openpassword/core";
 
 /** The app's building blocks, on shadcn/ui (UI SDK primitives) themed with the app's tokens. */
@@ -77,6 +78,17 @@ export function Hint({ label, children, side = "bottom" }: { label: ReactNode; c
       <TooltipTrigger render={children} />
       <TooltipContent side={side}>{label}</TooltipContent>
     </Tooltip>
+  );
+}
+
+/** A small (i) that holds the explanation, so the screen shows only the short label. Hover, focus or tap to read it. */
+export function InfoTip({ children, side = "top", className }: { children: ReactNode; side?: "top" | "bottom" | "left" | "right"; className?: string }) {
+  return (
+    <Hint label={<span className="block max-w-[260px] text-left leading-snug">{children}</span>} side={side}>
+      <button type="button" aria-label={t("More info")} className={cn("inline-flex size-4 shrink-0 items-center justify-center rounded-full text-fg3 outline-none transition-colors hover:text-fg focus-visible:ring-2 focus-visible:ring-accent", className)}>
+        <Info size={14} aria-hidden />
+      </button>
+    </Hint>
   );
 }
 

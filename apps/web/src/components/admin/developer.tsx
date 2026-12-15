@@ -118,7 +118,9 @@ export function DeveloperPage() {
         </Panel>
 
         <Panel title={t("How service account tokens work")}>
-          <ul className="list-disc space-y-1.5 pl-5 text-[13px] leading-relaxed text-fg2">
+          <details className="group">
+            <summary className="cursor-pointer select-none text-[13px] font-medium text-link marker:hidden">{t("Show details")}</summary>
+          <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[13px] leading-relaxed text-fg2">
             <li>
               {t("The token holds this server's address and the service account's sign-in details, including its Secret Key and password. Treat it like a password and keep it in your CI's secret store or a secrets manager.")}
             </li>
@@ -130,6 +132,7 @@ export function DeveloperPage() {
               {rich(t("With the <code>opw</code> command-line tool, put the token in the <code2>OPENPASSWORD_SERVICE_ACCOUNT_TOKEN</code2> environment variable; then <code3>opw read opw://Vault/Item/field</code3>, <code4>opw inject</code4> and <code5>opw run -- your-command</code5> work without signing in."), { code: (c) => <code className="font-mono text-[12px]">{c}</code>, code2: (c) => <code className="font-mono text-[12px]">{c}</code>, code3: (c) => <code className="font-mono text-[12px]">{c}</code>, code4: (c) => <code className="font-mono text-[12px]">{c}</code>, code5: (c) => <code className="font-mono text-[12px]">{c}</code> })}
             </li>
           </ul>
+          </details>
           <div className="mt-4">
             <LinkButton href="/admin/vaults" size="sm">
               <VaultGlyph size={14} /> {" "}{t("Manage vault access")}

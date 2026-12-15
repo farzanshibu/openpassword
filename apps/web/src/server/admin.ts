@@ -69,7 +69,42 @@ export function syncBuiltinRoleGroups(accountId: string, userId: string, role: s
   if (admins) run(role === "admin" ? "INSERT OR IGNORE INTO group_members VALUES (?, ?)" : "DELETE FROM group_members WHERE group_id = ? AND user_id = ?", admins, userId);
 }
 
-export function recentActivity(accountId: string, q: { before?: number; limit?: number; action?: string; userId?: string }): ActivityEntry[] {
+type ActivityQuery = { before?: number; limit?: number; action?: string; userId?: string };
+
+/**
+ * The activity log for people to read. An import records one entry per item, so a 300-item import would bury
+ * everything else; consecutive imports by the same person into the same vault (no more than 10 minutes apart)
+ * come back as one entry with `details.count`. The stored entries are untouched (the events API still has each one).
+ * The merged entry takes the id and time of the oldest item in the run, so paging by time and de-duplicating by id
+ * keeps working.
+ */
+export function recentActivity(accountId: string, q: ActivityQuery): ActivityEntry[] {
+  const limit = Math.min(200, q.limit ?? 50);
+  const MERGE_GAP_MS = 10 * 60 * 1000;
+  const out: ActivityEntry[] = [];
+  const seen = new Set<string>();
+  let before = q.before;
+  for (let scanned = 0; scanned < 5000; ) {
+    const batch = rawActivity(accountId, { ...q, before, limit: 200 });
+    const fresh = batch.filter((e) => !seen.has(e.id));
+    if (!fresh.length) break;
+    for (const e of fresh) {
+      seen.add(e.id);
+      const prev = out.at(-1);
+      if (prev && prev.action === "item.import" && e.action === "item.import" && prev.userId === e.userId && prev.details.vaultId === e.details.vaultId && prev.createdAt - e.createdAt <= MERGE_GAP_MS) {
+        prev.id = e.id;
+        prev.createdAt = e.createdAt;
+        prev.details = { ...prev.details, count: (Number(prev.details.count) || 1) + 1 };
+      } else out.push(e);
+    }
+    scanned += batch.length;
+    if (out.length > limit || batch.length < 200) break;
+    before = batch[batch.length - 1].createdAt + 1; // +1 ms: rows sharing the last timestamp are skipped by `seen`, not lost
+  }
+  return out.slice(0, limit);
+}
+
+function rawActivity(accountId: string, q: ActivityQuery): ActivityEntry[] {
   const where = ["a.account_id = ?"];
   const params: (string | number)[] = [accountId];
   if (q.before) {

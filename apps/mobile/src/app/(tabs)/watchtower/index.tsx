@@ -24,12 +24,11 @@ export default function Watchtower() {
         <Row title={t("Website security")} value={`${report.breakdown.security}%`} chevron={false} />
         <Row title={t("Maintenance")} value={`${report.breakdown.maintenance}%`} chevron={false} />
       </Section>
-      <Section title={t("Alerts")} footer={t("Breach reports come from your server. Checking passwords against known data breaches is available in the web app.")}>
+      <Section title={t("Alerts")} footer={t("Tap an alert to see what it means and which items are affected.")}>
         {KINDS.map((k) => (
           <Row
             key={k}
             title={t(WATCHTOWER_META[k].title)}
-            subtitle={t(WATCHTOWER_META[k].description)}
             value={String(report.alerts[k].length)}
             onPress={report.alerts[k].length ? () => router.push({ pathname: "/watchtower/[kind]", params: { kind: k } }) : undefined}
             chevron={report.alerts[k].length > 0}

@@ -1,7 +1,8 @@
 "use client";
+import { useEffect, useState } from "react";
 import { ChevronRight, KeyRound, Lock, ShieldAlert, ShieldCheck, Smartphone, Timer, Unlock, Repeat, Globe } from "lucide-react";
 import { WATCHTOWER_META, type WatchtowerKind, tn } from "@openpassword/core";
-import { Toggle, cx } from "@/components/ui";
+import { InfoTip, Toggle, cx } from "@/components/ui";
 import { Skeleton } from "@/components/ui/skeleton";
 import { setPrefs, usePrefs } from "@/lib/prefs";
 import { navigate } from "@/lib/router";
@@ -19,6 +20,12 @@ const ORDER: { kind: WatchtowerKind; icon: typeof ShieldAlert; pref?: keyof Retu
 ];
 
 function Gauge({ score, label }: { score: number; label: string }) {
+  // start empty, then fill, so the dial sweeps up when the page opens
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
   const r = 78;
   const c = Math.PI * r;
   const frac = Math.max(0, Math.min(1, score / 1000));
@@ -27,7 +34,7 @@ function Gauge({ score, label }: { score: number; label: string }) {
     <div className="relative h-[110px] w-[190px]">
       <svg viewBox="0 0 190 110" className="h-full w-full" aria-hidden>
         <path d={`M 17 95 A ${r} ${r} 0 0 1 173 95`} fill="none" stroke="var(--line-strong)" strokeWidth="12" strokeLinecap="round" />
-        <path d={`M 17 95 A ${r} ${r} 0 0 1 173 95`} fill="none" stroke={color} strokeWidth="12" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - frac)} style={{ transition: "stroke-dashoffset .8s ease" }} />
+        <path d={`M 17 95 A ${r} ${r} 0 0 1 173 95`} fill="none" stroke={color} strokeWidth="12" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - (shown ? frac : 0))} style={{ transition: "stroke-dashoffset 1s cubic-bezier(0.22, 1, 0.36, 1)" }} />
       </svg>
       <div className="absolute inset-x-0 bottom-1 text-center">
         <div className="text-[34px] font-bold leading-none tabular-nums">{score}</div>
@@ -48,7 +55,7 @@ function Bar({ label, value }: { label: string; value: number }) {
         <span className="font-medium tabular-nums">{value}%</span>
       </div>
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line">
-        <div className="h-full rounded-full transition-all" style={{ width: `${value}%`, background: color }} />
+        <div className="animate-bar h-full rounded-full transition-all" style={{ width: `${value}%`, background: color }} />
       </div>
     </div>
   );
@@ -65,8 +72,8 @@ export function WatchtowerOverview() {
         <div className="flex items-center gap-3">
           <ShieldCheck size={26} className="text-accent" />
           <h1 className="text-[24px] font-bold">{t("Watchtower")}</h1>
+          <InfoTip side="right">{t("Watchtower checks your items for security problems. All checks run on this device; only anonymized hash prefixes are sent when breach checks are on.")}</InfoTip>
         </div>
-        <p className="mt-1 text-[13.5px] text-fg2">{t("Watchtower checks your items for security problems. All checks run on this device; only anonymized hash prefixes are sent when breach checks are on.")}</p>
 
         <section className="mt-6 flex flex-col items-center gap-6 rounded-2xl bg-card p-6 ring-1 ring-line sm:flex-row">
           <Gauge score={report.score} label={t(report.label)} />
@@ -85,7 +92,7 @@ export function WatchtowerOverview() {
           </div>
         </section>
 
-        <div className="mt-6 grid gap-3 sm:grid-cols-2">
+        <div className="stagger mt-6 grid gap-3 sm:grid-cols-2">
           {ORDER.map(({ kind, icon: Icon, pref }) => {
             const meta = WATCHTOWER_META[kind];
             const count = new Set(report.alerts[kind].map((i) => i.id)).size;
@@ -103,10 +110,12 @@ export function WatchtowerOverview() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <h2 className="text-[14.5px] font-semibold">{t(meta.title)}</h2>
+                      <h2 className="flex items-center gap-1.5 text-[14.5px] font-semibold">
+                        {t(meta.title)}
+                        <InfoTip>{t(meta.description)}</InfoTip>
+                      </h2>
                       {enabled && <span className={cx("text-[20px] font-bold tabular-nums", count ? "" : "text-success")}>{count}</span>}
                     </div>
-                    <p className="mt-0.5 text-[12.5px] leading-snug text-fg2">{t(meta.description)}</p>
                   </div>
                 </div>
                 <div className="mt-3 flex items-center justify-between">
@@ -140,7 +149,7 @@ function WatchtowerSkeleton() {
         <Skeleton className="h-8 w-48" />
         <Skeleton className="mt-3 h-4 w-3/4" />
         <Skeleton className="mt-6 h-[158px] rounded-2xl" />
-        <div className="mt-6 grid gap-3 sm:grid-cols-2">
+        <div className="stagger mt-6 grid gap-3 sm:grid-cols-2">
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <Skeleton key={i} className="h-[132px] rounded-xl" />
           ))}

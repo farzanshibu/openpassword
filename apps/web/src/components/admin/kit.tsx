@@ -367,7 +367,7 @@ export function StatTile({ label, value, sub, href, icon: Icon, tone }: { label:
       {sub && <div className="mt-0.5 text-[12px] text-fg3">{sub}</div>}
     </>
   );
-  const cls = "block rounded-xl bg-pane px-4 py-3.5 ring-1 ring-line transition-[background-color,box-shadow] duration-150";
+  const cls = "lift block rounded-xl bg-pane px-4 py-3.5 ring-1 ring-line transition-[background-color,box-shadow] duration-150";
   return href ? (
     <Link href={href} className={cx(cls, "hover:bg-hover hover:ring-line-strong")}>
       {body}

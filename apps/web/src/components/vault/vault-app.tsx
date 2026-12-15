@@ -146,6 +146,7 @@ function useTitle() {
 /** The item list and the detail pane, with a handle between them (drag, or arrow keys when focused). */
 function ListDetailPanes({ listWidth }: { listWidth: number }) {
   const ref = useRef<HTMLDivElement>(null);
+  const route = useRoute();
   return (
     <ResizablePanelGroup
       ref={ref}
@@ -160,7 +161,9 @@ function ListDetailPanes({ listWidth }: { listWidth: number }) {
       </ResizablePanel>
       <ResizableHandle aria-label={t("Resize item list")} className="no-print" />
       <ResizablePanel id="detail" minSize="320px" className="h-full min-w-0 bg-pane">
-        <ItemDetail />
+        <div key={route.itemId ?? "none"} className="animate-fade h-full">
+          <ItemDetail />
+        </div>
       </ResizablePanel>
     </ResizablePanelGroup>
   );
