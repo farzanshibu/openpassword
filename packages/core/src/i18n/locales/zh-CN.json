@@ -446,6 +446,9 @@
  "{name}: unsupported compression method {method}": "{name}：不支持的压缩方式 {method}",
  "{n} item(s) in the recycle bin weren't imported.": "回收站中的 {n} 个项目未导入。",
  "“{c}” isn't used in recovery codes. Check for typos (there's no 0, 1, I or O).": "恢复代码中不使用“{c}”。请检查是否输错（没有 0、1、I 或 O）。",
-  "Read users": "读取用户",
-  "Suspend and reactivate users": "停用和恢复用户"
+ "Read users": "读取用户",
+ "Suspend and reactivate users": "停用和恢复用户",
+ "This export is password-protected: enter the password you chose when exporting it.": "此导出文件受密码保护：请输入导出时设置的密码。",
+ "Wrong password (or the file was changed or damaged).": "密码错误（或文件已被修改或损坏）。",
+ "This password-protected Bitwarden export uses a key setting OpenPassword can't read. In Bitwarden, export again and choose the File format “.json” (not “.json (Encrypted)”).": "此受密码保护的 Bitwarden 导出文件使用了 OpenPassword 无法读取的密钥设置。请在 Bitwarden 中重新导出，并选择文件格式“.json”（而非“.json (Encrypted)”）。"
 }

@@ -446,6 +446,9 @@
  "{name}: unsupported compression method {method}": "{name}：未対応の圧縮方式 {method}",
  "{n} item(s) in the recycle bin weren't imported.": "ごみ箱内の {n} 件のアイテムはインポートされませんでした。",
  "“{c}” isn't used in recovery codes. Check for typos (there's no 0, 1, I or O).": "「{c}」はリカバリーコードでは使われません。入力ミスを確認してください（0、1、I、O はありません）。",
-  "Read users": "ユーザーの読み取り",
-  "Suspend and reactivate users": "ユーザーの停止と再開"
+ "Read users": "ユーザーの読み取り",
+ "Suspend and reactivate users": "ユーザーの停止と再開",
+ "This export is password-protected: enter the password you chose when exporting it.": "このエクスポートはパスワードで保護されています。エクスポート時に設定したパスワードを入力してください。",
+ "Wrong password (or the file was changed or damaged).": "パスワードが違います（またはファイルが変更・破損されています）。",
+ "This password-protected Bitwarden export uses a key setting OpenPassword can't read. In Bitwarden, export again and choose the File format “.json” (not “.json (Encrypted)”).": "このパスワード保護されたBitwardenのエクスポートは、OpenPasswordが読み取れない鍵設定を使用しています。Bitwardenでもう一度エクスポートし、ファイル形式に「.json」（「.json (Encrypted)」ではなく）を選んでください。"
 }

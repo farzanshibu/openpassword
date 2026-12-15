@@ -443,5 +443,6 @@
   "Software": "Software",
   "Paper": "Papel",
   "Exchange": "Corretora",
-  "Archive{verb}": "Arquivar{verb}"
+  "Archive{verb}": "Arquivar{verb}",
+  "Tap an alert to see what it means and which items are affected.": "Toque em um alerta para ver o que ele significa e quais itens são afetados."
 }

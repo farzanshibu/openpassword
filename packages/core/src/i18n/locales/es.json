@@ -447,6 +447,9 @@
  "{name}: unsupported compression method {method}": "{name}: método de compresión no compatible {method}",
  "{n} item(s) in the recycle bin weren't imported.": "No se importaron {n} elemento(s) de la papelera.",
  "“{c}” isn't used in recovery codes. Check for typos (there's no 0, 1, I or O).": "«{c}» no se usa en los códigos de recuperación. Revisa si hay errores (no hay 0, 1, I ni O).",
-  "Read users": "Leer usuarios",
-  "Suspend and reactivate users": "Suspender y reactivar usuarios"
+ "Read users": "Leer usuarios",
+ "Suspend and reactivate users": "Suspender y reactivar usuarios",
+ "This export is password-protected: enter the password you chose when exporting it.": "Esta exportación está protegida con contraseña: introduce la contraseña que elegiste al exportarla.",
+ "Wrong password (or the file was changed or damaged).": "Contraseña incorrecta (o el archivo se modificó o está dañado).",
+ "This password-protected Bitwarden export uses a key setting OpenPassword can't read. In Bitwarden, export again and choose the File format “.json” (not “.json (Encrypted)”).": "Esta exportación de Bitwarden protegida con contraseña usa un ajuste de clave que OpenPassword no puede leer. En Bitwarden, vuelve a exportar y elige el formato de archivo «.json» (no «.json (Encrypted)»)."
 }
