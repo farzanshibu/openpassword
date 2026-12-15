@@ -148,7 +148,10 @@ function main() {
 
   async function fillItem(itemId: string, anchor: HTMLInputElement | null) {
     try {
-      doFill(await send("cs:fill", { itemId }), anchor);
+      const data = await send("cs:fill", { itemId });
+      doFill(data, anchor);
+      // a sign-in in two steps: only the username had a field, so offer the password on the next page
+      if (anchor && classify(anchor) !== "otp") void send("cs:bar", data.password && !findTarget(anchor).password ? { op: "finish-set", itemId } : { op: "finish-clear" }).catch(() => {});
     } catch (e) {
       ui.toast(e instanceof Error ? e.message : t("Couldn't fill"));
     }
@@ -624,6 +627,133 @@ function main() {
     return false;
   });
 
+  // ───────────────────────────── sign-in bar, finish signing in, what's new ─────────────────────────────
+
+  const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+  /** the login field the bar works with: the current password field, else a lone username field (first step of a login) */
+  function loginAnchor(): HTMLInputElement | null {
+    const pw = passwordFields().find((p) => isVisible(p) && !isNewPasswordField(p));
+    if (pw) return pw;
+    const u = standaloneUsername(document);
+    return u && isVisible(u) ? u : null;
+  }
+
+  /** clicks the page's own sign-in button, as a person would (frameworks that listen for clicks keep working) */
+  function submitFrom(anchor: HTMLInputElement) {
+    const scope: ParentNode = anchor.form ?? anchor.closest("form") ?? document;
+    const label = (b: HTMLElement) => ((b as HTMLInputElement).value || b.textContent || b.getAttribute("aria-label") || "").trim().toLowerCase();
+    const other = /\bwith\b|passkey|google|apple|facebook|microsoft|github|sso|forgot|create|sign ?up|register|cancel|back/;
+    const buttons = [...scope.querySelectorAll<HTMLElement>('button, input[type="submit"], [role="button"]')].filter((b) => isVisible(b) && !(b as HTMLButtonElement).disabled && !other.test(label(b)));
+    const pick =
+      buttons.find((b) => (b as HTMLButtonElement).type === "submit" && /sign|log|continue|next|submit/.test(label(b))) ??
+      buttons.find((b) => /^(sign ?in|log ?in|continue|next)\b/.test(label(b))) ??
+      buttons.find((b) => (b as HTMLButtonElement).type === "submit");
+    if (pick) pick.click();
+    else anchor.form?.requestSubmit?.();
+  }
+
+  /** Sign in from the bar: fill, then submit. A first step (username only) remembers the login for the next page. */
+  async function signInWith(itemId: string, anchor: HTMLInputElement) {
+    try {
+      const data = await send("cs:fill", { itemId });
+      doFill(data, anchor);
+      await send("cs:bar", data.password && !findTarget(anchor).password ? { op: "finish-set", itemId } : { op: "finish-clear" }).catch(() => {});
+      await sleep(250);
+      submitFrom(anchor);
+    } catch (e) {
+      ui.toast(e instanceof Error ? e.message : t("Couldn't fill"));
+    }
+  }
+
+  async function showSignInBar(tries = 0) {
+    if (!alive()) return;
+    const anchor = loginAnchor();
+    if (!anchor) {
+      if (tries < 6) setTimeout(() => void showSignInBar(tries + 1), 800); // single-page sites draw the form late
+      return;
+    }
+    if ((await send("cs:bar", { op: "dismissed" }).catch(() => null))?.dismissed) return;
+    const { items } = await send("cs:matches").catch(() => ({ items: [] as { id: string; title: string; username: string }[] }));
+    const [first, ...rest] = items;
+    if (!first) return;
+    const bar = ui.signInBar({
+      title: first.title,
+      username: first.username,
+      others: rest.slice(0, 8).map((i) => ({ id: i.id, title: i.title, username: i.username })),
+      onSignIn: (id) => void signInWith(id ?? first.id, loginAnchor() ?? anchor),
+      onClose: () => void send("cs:bar", { op: "dismiss" }).catch(() => {}),
+    });
+    const watch = setInterval(() => {
+      if (alive() && anchor.isConnected && isVisible(anchor)) return;
+      bar.close();
+      clearInterval(watch);
+    }, 1000);
+  }
+
+  /** the second step of a sign-in started on an earlier page (or earlier on this one): offer to finish it */
+  function watchFinish(itemId: string) {
+    const deadline = Date.now() + 120_000;
+    let pill: { close: () => void } | null = null;
+    let pending = 0;
+    const find = () => passwordFields().find((p) => isVisible(p) && !isNewPasswordField(p) && !p.value);
+    const stop = () => {
+      clearInterval(timer);
+      obs.disconnect();
+      pill?.close();
+      pill = null;
+    };
+    const finish = async (pw: HTMLInputElement) => {
+      try {
+        doFill(await send("cs:fill", { itemId }), pw);
+        await send("cs:bar", { op: "finish-clear" }).catch(() => {});
+        await sleep(250);
+        submitFrom(pw);
+      } catch (e) {
+        ui.toast(e instanceof Error ? e.message : t("Couldn't fill"));
+      }
+    };
+    const check = () => {
+      pending = 0;
+      if (!alive() || Date.now() > deadline) return stop();
+      const pw = find();
+      if (pw && !pill) {
+        pill = ui.finishPill(
+          () => (stop(), void finish(pw)),
+          () => (stop(), void send("cs:bar", { op: "finish-clear" }).catch(() => {})),
+        );
+      } else if (!pw && pill) {
+        pill.close();
+        pill = null;
+      }
+    };
+    const obs = new MutationObserver(() => {
+      if (!pending) pending = window.setTimeout(check, 150);
+    });
+    obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden", "type"] });
+    const timer = setInterval(check, 700);
+    check();
+  }
+
+  async function showAnnouncement() {
+    const r = await send("cs:bar", { op: "announce" }).catch(() => null);
+    if (!r?.announce) return;
+    ui.announce({
+      title: t("Sign in with one click"),
+      body: t("OpenPassword now shows a bar at the top of login pages, and offers to finish a two-step sign-in on the next page. You can turn this off in the extension's settings."),
+      primary: t("View settings"),
+      onPrimary: () => void send("cs:openPopup").catch(() => {}),
+    });
+  }
+
+  async function startSignInUi(st: ContentState, savePromptShown: boolean) {
+    if (st.phase !== "unlocked" || savePromptShown) return;
+    const finish = await send("cs:bar", { op: "finish-get" }).catch(() => null);
+    if (finish?.itemId && st.signInBar) return watchFinish(finish.itemId);
+    if (st.signInBar) void showSignInBar();
+    void showAnnouncement();
+  }
+
   // a prompt from the previous page (most sign-ins navigate after submitting)
   const onReady = async () => {
     const st = await refreshState();
@@ -632,6 +762,7 @@ function main() {
     await new Promise((r) => setTimeout(r, document.readyState === "complete" ? 600 : 1200));
     const r = await send("cs:pendingPrompt", { loginUi: loginUiVisible() }).catch(() => null);
     if (r?.prompt) void showPrompt(r.prompt);
+    void startSignInUi(st, !!r?.prompt);
   };
 
   // ───────────────────────────── "Sign in with …" ─────────────────────────────

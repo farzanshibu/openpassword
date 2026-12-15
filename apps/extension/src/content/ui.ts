@@ -53,6 +53,7 @@ const ICONS: Record<string, Shape[]> = {
   wand: [["path", { d: "m15 4 1 2 2 1-2 1-1 2-1-2-2-1 2-1zM5 20 16 9M18 13l.7 1.3L20 15l-1.3.7L18 17l-.7-1.3L16 15l1.3-.7z" }]],
   check: [["path", { d: "M20 6 9 17l-5-5" }]],
   close: [["path", { d: "M18 6 6 18M6 6l12 12" }]],
+  chevron: [["path", { d: "m6 9 6 6 6-6" }]],
   phone: [["rect", { x: 6, y: 2, width: 12, height: 20, rx: 2 }], ["path", { d: "M11 18h2" }]],
   card: [["rect", { x: 2, y: 5, width: 20, height: 14, rx: 2 }], ["path", { d: "M2 10h20M6 15h4" }]],
   home: [["path", { d: "M3 11 12 4l9 7" }], ["path", { d: "M5 10v10h14V10" }], ["path", { d: "M10 20v-6h4v6" }]],
@@ -162,6 +163,27 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes flash { 0% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .menu, .card, .toast { animation: none; } }
+
+.bar-wrap { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; animation: drop .32s cubic-bezier(.22, 1, .36, 1); }
+.bar, .bar-list, .bar-tab, .pill { pointer-events: auto; }
+.bar { display: flex; align-items: center; gap: 10px; min-width: 300px; max-width: min(460px, calc(100vw - 24px)); padding: 7px 8px 7px 12px; background: var(--bg); border: 2px solid color-mix(in srgb, var(--accent) 55%, var(--line)); border-radius: 999px; box-shadow: var(--shadow); }
+.bar .txt { flex: 1; }
+.bar .go { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; color: var(--accent); font-weight: 600; transition: background .12s, transform .12s; }
+.bar .go:hover { background: var(--bg-hover); }
+.bar .go:active, .pill .go:active, .btn:active { transform: scale(.96); }
+.bar-tab { display: flex; align-items: center; gap: 4px; margin-top: -2px; padding: 6px 14px 4px; background: var(--bg-card); color: var(--fg2); font-size: 12px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; }
+.bar-tab:hover { color: var(--fg); }
+.bar-tab svg { transition: transform .18s ease; }
+.bar-tab[aria-expanded="true"] svg { transform: rotate(180deg); }
+.bar-list { margin-top: 6px; width: 320px; max-height: 240px; overflow: auto; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); animation: pop .14s ease-out; }
+.pill { position: fixed; top: 16px; left: 16px; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; background: var(--bg); border: 2px solid color-mix(in srgb, var(--accent) 55%, var(--line)); border-radius: 999px; box-shadow: var(--shadow); font-weight: 600; animation: slide-in .32s cubic-bezier(.22, 1, .36, 1); }
+.pill .go { padding: 4px 2px; font-weight: 600; text-align: left; transition: transform .12s; }
+.news { position: fixed; top: 72px; right: 16px; width: 340px; padding: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); pointer-events: auto; animation: slide .28s cubic-bezier(.22, 1, .36, 1); }
+.news p { margin-top: 10px; color: var(--fg2); line-height: 1.45; }
+.news .actions { margin-top: 14px; justify-content: space-between; }
+@keyframes drop { from { opacity: 0; transform: translate(-50%, -24px); } to { opacity: 1; transform: translateX(-50%); } }
+@keyframes slide-in { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .bar-wrap, .bar-list, .pill, .news { animation: none; } .bar-tab svg { transition: none; } }
 .frame { position: fixed; border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); background: var(--bg); pointer-events: auto; color-scheme: normal; }
 .frame-card { top: 16px; right: 16px; width: 360px; border-radius: 12px; }
 `;
@@ -806,6 +828,82 @@ export class Ui {
   passkeyDone(text: string) {
     const d = this.dialog({ type: "done", text }, () => {});
     setTimeout(() => d.close(), 1600);
+  }
+
+
+  // ───────────── sign-in bar, "finish signing in", what's new ─────────────
+
+  /**
+   * A bar at the top of a login page: the login that matches, a Sign in button, and the other matching logins under
+   * "Other logins". Like the badge it only reacts to real clicks.
+   */
+  signInBar(spec: { title: string; username: string; others: { id: string; title: string; username: string }[]; onSignIn: (id: string | null) => void; onClose: () => void }): { close: () => void } {
+    this.attach();
+    const trusted = (fn: () => void) => (e: Event) => {
+      if (e.isTrusted) fn();
+    };
+    const wrap = h("div", { class: "bar-wrap", role: "region", "aria-label": t("OpenPassword sign-in") });
+    const go = h("button", { class: "go", type: "button" }, icon("user", 16), t("Sign in"));
+    const x = h("button", { class: "x", type: "button", "aria-label": t("Close") }, icon("close", 14));
+    const bar = h("div", { class: "bar" }, logo(24), h("div", { class: "txt" }, h("div", { class: "t1" }, spec.title), h("div", { class: "t2" }, spec.username)), go, x);
+    wrap.append(bar);
+    const close = () => {
+      wrap.remove();
+    };
+    go.addEventListener("click", trusted(() => (close(), spec.onSignIn(null))));
+    x.addEventListener("click", trusted(() => (close(), spec.onClose())));
+    if (spec.others.length) {
+      const tab = h("button", { class: "bar-tab", type: "button", "aria-expanded": "false" }, t("Other logins"), icon("chevron", 12));
+      let list: HTMLElement | null = null;
+      tab.addEventListener(
+        "click",
+        trusted(() => {
+          if (list) {
+            list.remove();
+            list = null;
+            tab.setAttribute("aria-expanded", "false");
+            return;
+          }
+          list = h("div", { class: "bar-list" }, ...spec.others.map((o) => {
+            const row = h("button", { class: "row", type: "button" }, h("div", { class: "avatar accent" }, (o.title[0] ?? "?").toUpperCase()), h("div", { class: "txt" }, h("div", { class: "t1" }, o.title), h("div", { class: "t2" }, o.username)));
+            row.addEventListener("click", trusted(() => (close(), spec.onSignIn(o.id))));
+            return row;
+          }));
+          wrap.append(list);
+          tab.setAttribute("aria-expanded", "true");
+        }),
+      );
+      wrap.insertBefore(tab, null);
+    }
+    this.wrap.append(wrap);
+    return { close };
+  }
+
+  /** "Finish signing in on this page": the next step of a login started on an earlier page */
+  finishPill(onClick: () => void, onClose: () => void): { close: () => void } {
+    this.attach();
+    const go = h("button", { class: "go", type: "button" }, t("Finish signing in on this page"));
+    const x = h("button", { class: "x", type: "button", "aria-label": t("Close") }, icon("close", 14));
+    const pill = h("div", { class: "pill", role: "status" }, logo(24), go, x);
+    const close = () => pill.remove();
+    go.addEventListener("click", (e) => e.isTrusted && (close(), onClick()));
+    x.addEventListener("click", (e) => e.isTrusted && (close(), onClose()));
+    this.wrap.append(pill);
+    return { close };
+  }
+
+  /** a one-time card about something new */
+  announce(spec: { title: string; body: string; primary: string; onPrimary: () => void }): void {
+    this.attach();
+    const x = h("button", { class: "x", type: "button", "aria-label": t("Close") }, icon("close", 14));
+    const got = h("button", { class: "btn primary", type: "button" }, t("Got it"));
+    const more = h("button", { class: "btn", type: "button" }, spec.primary);
+    const card = h("div", { class: "news", role: "dialog", "aria-label": spec.title }, h("div", { class: "card-head" }, logo(24), h("div", { class: "card-title" }, spec.title), x), h("p", {}, spec.body), h("div", { class: "actions" }, more, got));
+    const close = () => card.remove();
+    x.addEventListener("click", (e) => e.isTrusted && close());
+    got.addEventListener("click", (e) => e.isTrusted && close());
+    more.addEventListener("click", (e) => e.isTrusted && (close(), spec.onPrimary()));
+    this.wrap.append(card);
   }
 
   // ───────────── toast + fill highlight ─────────────

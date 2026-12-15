@@ -15,11 +15,13 @@ export interface Settings {
   offerToSave: boolean;
   /** offer to save new cards and addresses typed into forms (and update saved ones) */
   offerToSaveForms: boolean;
+  /** a bar at the top of login pages: sign in with one click, and finish two-step sign-ins */
+  signInBar: boolean;
   /** OpenPassword's own language; "system" follows the browser */
   language: LocaleSetting;
 }
 
-export const DEFAULT_SETTINGS: Settings = { autoLockMinutes: 10, inlineMenu: true, offerToSave: true, offerToSaveForms: true, language: "system" };
+export const DEFAULT_SETTINGS: Settings = { autoLockMinutes: 10, inlineMenu: true, offerToSave: true, offerToSaveForms: true, signInBar: true, language: "system" };
 export const DEFAULT_SERVER_URL = "http://localhost:3000";
 
 export interface PublicState {
@@ -273,6 +275,7 @@ export interface ContentState {
   /** pages of our own web app never get save prompts */
   isAppOrigin: boolean;
   offerToSaveForms: boolean;
+  signInBar: boolean;
   /** how many cards / identities can be filled (0 while locked) */
   cards: number;
   identities: number;
@@ -330,6 +333,11 @@ export interface Api {
   "cs:messages": { req: object; res: { locale: Locale; messages: Catalog } };
   "cs:matches": { req: object; res: { phase: Phase; items: LoginSummary[]; social: SocialEntry[] } };
   "cs:fill": { req: { itemId: string }; res: FillData };
+  /** the sign-in bar and "finish signing in": what to remember between the steps of a login, and the one-time announcement */
+  "cs:bar": {
+    req: { op: "finish-set"; itemId: string } | { op: "finish-get" } | { op: "finish-clear" } | { op: "dismissed" } | { op: "dismiss" } | { op: "announce" };
+    res: { itemId?: string | null; dismissed?: boolean; announce?: string | null };
+  };
   /** SSH Key items for the menu on a code host's key page (nothing of the keys but type and fingerprint) */
   "cs:sshKeys": { req: object; res: { keys: { itemId: string; title: string; keyType: string; fingerprint: string }[] } };
   /** the public key of the one the person picked */

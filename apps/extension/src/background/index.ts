@@ -10,6 +10,7 @@ import { CLIPBOARD_ALARM, clearClipboard, scheduleClear } from "./clipboard.ts";
 import { capturedForm, fillFormInTab, formCounts, formItems, formsInTab } from "./forms.ts";
 import { iconsFor } from "./icons.ts";
 import { hideHost, isMenuHidden, setMenuHidden } from "./menuhide.ts";
+import { forgetTab, handleBar } from "./prompts.ts";
 import { createMenus, listenMenus } from "./menus.ts";
 import { siteShown, socialAccount, socialEntriesFor, socialIntent, socialSignInTab } from "./social.ts";
 import { confirmDone, confirmGet as uiConfirmGet, uiClose, uiGet, uiOpen, uiResult, uiSize, uiUpdate } from "./uiframes.ts";
@@ -190,6 +191,7 @@ const fromContent: Partial<Record<MsgType, Handler>> = {
     inlineMenu: S.settings.inlineMenu && !(await isMenuHidden(hideHost(s.tab?.url))),
     offerToSave: S.settings.offerToSave,
     offerToSaveForms: S.settings.offerToSaveForms,
+    signInBar: S.settings.signInBar !== false,
     isAppOrigin: isAppOrigin(senderOrigin(s)),
     ...formCounts(),
   }),
@@ -201,6 +203,10 @@ const fromContent: Partial<Record<MsgType, Handler>> = {
   "cs:fill": (m, s) => {
     if (phase() !== "unlocked") throw new ExtError(t("OpenPassword is locked."), "locked");
     return fillForSender(s, (m as Msg<"cs:fill">).itemId);
+  },
+  "cs:bar": async (m, s) => {
+    if (phase() !== "unlocked") return { itemId: null, dismissed: false, announce: null };
+    return handleBar((m as Msg<"cs:bar">) as never, s.tab?.id, senderUrl(s));
   },
   "cs:sshKeys": (_m, s) => {
     if (phase() !== "unlocked") throw new ExtError(t("OpenPassword is locked."), "locked");
@@ -308,7 +314,7 @@ const NO_ITEMS = new Set<MsgType>([
   "ui:confirmGet",
 ]);
 /** requests that mean someone is using OpenPassword (for auto-lock where there's no idle API) */
-const ACTIVITY = new Set<MsgType>(["state", "items", "fillTab", "fillPassword", "cs:fill", "cs:fillForm", "cs:promptAction", "pk:createConfirm", "pk:getConfirm", "socialSignIn", "saveLoginFromTab", "cs:socialUsed", "cs:sshPublicKey"]);
+const ACTIVITY = new Set<MsgType>(["state", "items", "fillTab", "fillPassword", "cs:fill", "cs:bar", "cs:fillForm", "cs:promptAction", "pk:createConfirm", "pk:getConfirm", "socialSignIn", "saveLoginFromTab", "cs:socialUsed", "cs:sshPublicKey"]);
 
 async function handle(msg: Msg, sender: chrome.runtime.MessageSender): Promise<unknown> {
   await ready;
@@ -391,7 +397,7 @@ async function idleFor(seconds: number): Promise<boolean> {
 chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (change.url) void ready.then(() => ssoTabUpdated(tabId, change.url!));
 });
-chrome.tabs.onRemoved.addListener((tabId) => void ready.then(() => ssoTabRemoved(tabId)));
+chrome.tabs.onRemoved.addListener((tabId) => void ready.then(() => (ssoTabRemoved(tabId), forgetTab(tabId))));
 
 chrome.alarms.onAlarm.addListener(async (a) => {
   await ready;

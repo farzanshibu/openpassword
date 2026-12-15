@@ -45,6 +45,13 @@ export function Settings({ state, onState, onSignOut }: { state: PublicState; on
         </div>
         <div className="opt">
           <div>
+            <div className="lab">{t("Show the sign-in bar")}</div>
+            <div className="desc">{t("A bar at the top of login pages to sign in with one click, and to finish two-step sign-ins")}</div>
+          </div>
+          <Switch label={t("Show the sign-in bar")} checked={s.signInBar !== false} onChange={(v) => save({ signInBar: v })} />
+        </div>
+        <div className="opt">
+          <div>
             <div className="lab">{t("Offer to save logins")}</div>
             <div className="desc">{t("Ask to save new logins and updated passwords")}</div>
           </div>
