@@ -391,5 +391,10 @@
   "Finish signing in on this page": "このページでサインインを完了",
   "Got it": "了解",
   "Show the sign-in bar": "サインインバーを表示",
-  "A bar at the top of login pages to sign in with one click, and to finish two-step sign-ins": "ログインページの上部に表示され、ワンクリックでのサインインや2段階サインインの完了に使えます"
+  "A bar at the top of login pages to sign in with one click, and to finish two-step sign-ins": "ログインページの上部に表示され、ワンクリックでのサインインや2段階サインインの完了に使えます",
+  "That isn't a valid one-time password key.": "これは有効なワンタイムパスワードのキーではありません。",
+  "One-time password saved to {title}": "ワンタイムパスワードを「{title}」に保存しました",
+  "replaces its code": "コードを置き換えます",
+  "Save this one-time password?": "このワンタイムパスワードを保存しますか？",
+  "Add it to a login for this site, and OpenPassword will fill the code in for you.": "このサイトのログイン情報に追加すると、OpenPasswordがコードを入力します。"
 }

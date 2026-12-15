@@ -892,6 +892,37 @@ export class Ui {
     return { close };
   }
 
+  /** "Save this one-time password?": pick the login (when several match) and save */
+  otpCard(spec: { items: { id: string; title: string; username: string; hasOtp: boolean }[]; onSave: (id: string) => Promise<void>; onClose: () => void }): void {
+    this.attach();
+    let picked = spec.items[0].id;
+    const x = h("button", { class: "x", type: "button", "aria-label": t("Close") }, icon("close", 14));
+    const save = h("button", { class: "btn primary", type: "button" }, t("Save"));
+    const later = h("button", { class: "btn", type: "button" }, t("Not now"));
+    const rows = spec.items.slice(0, 6).map((i) => {
+      const row = h("button", { class: `row choice${i.id === picked ? " sel" : ""}`, type: "button", role: "radio", "aria-checked": String(i.id === picked) }, h("div", { class: "avatar accent" }, (i.title[0] ?? "?").toUpperCase()), h("div", { class: "txt" }, h("div", { class: "t1" }, i.title), h("div", { class: "t2" }, i.hasOtp ? `${i.username} · ${t("replaces its code")}` : i.username)));
+      row.addEventListener("click", (e) => {
+        if (!e.isTrusted) return;
+        picked = i.id;
+        for (const r of rows) {
+          r.classList.toggle("sel", r === row);
+          r.setAttribute("aria-checked", String(r === row));
+        }
+      });
+      return row;
+    });
+    const card = h("div", { class: "news", role: "dialog", "aria-label": t("Save this one-time password?") }, h("div", { class: "card-head" }, logo(24), h("div", { class: "card-title" }, t("Save this one-time password?")), x), h("p", {}, t("Add it to a login for this site, and OpenPassword will fill the code in for you.")), h("div", { class: "choices" }, ...rows), h("div", { class: "actions" }, later, save));
+    const close = () => card.remove();
+    x.addEventListener("click", (e) => e.isTrusted && (close(), spec.onClose()));
+    later.addEventListener("click", (e) => e.isTrusted && (close(), spec.onClose()));
+    save.addEventListener("click", (e) => {
+      if (!e.isTrusted) return;
+      save.setAttribute("disabled", "");
+      void spec.onSave(picked).then(close, () => save.removeAttribute("disabled"));
+    });
+    this.wrap.append(card);
+  }
+
   /** a one-time card about something new */
   announce(spec: { title: string; body: string; primary: string; onPrimary: () => void }): void {
     this.attach();

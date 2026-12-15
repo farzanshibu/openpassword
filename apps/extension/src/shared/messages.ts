@@ -333,6 +333,9 @@ export interface Api {
   "cs:messages": { req: object; res: { locale: Locale; messages: Catalog } };
   "cs:matches": { req: object; res: { phase: Phase; items: LoginSummary[]; social: SocialEntry[] } };
   "cs:fill": { req: { itemId: string }; res: FillData };
+  /** a page shows a one-time-password setup: the logins for this site it could be saved to, and saving it */
+  "cs:otpItems": { req: object; res: { items: { id: string; title: string; username: string; hasOtp: boolean }[] } };
+  "cs:otpSave": { req: { itemId: string; value: string }; res: { title: string } };
   /** the sign-in bar and "finish signing in": what to remember between the steps of a login, and the one-time announcement */
   "cs:bar": {
     req: { op: "finish-set"; itemId: string } | { op: "finish-get" } | { op: "finish-clear" } | { op: "dismissed" } | { op: "dismiss" } | { op: "announce" };

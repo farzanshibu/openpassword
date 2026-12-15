@@ -395,5 +395,10 @@
   "Finish signing in on this page": "Termina de iniciar sesión en esta página",
   "Got it": "Entendido",
   "Show the sign-in bar": "Mostrar la barra de inicio de sesión",
-  "A bar at the top of login pages to sign in with one click, and to finish two-step sign-ins": "Una barra en la parte superior de las páginas de inicio de sesión para entrar con un clic y completar inicios de sesión en dos pasos"
+  "A bar at the top of login pages to sign in with one click, and to finish two-step sign-ins": "Una barra en la parte superior de las páginas de inicio de sesión para entrar con un clic y completar inicios de sesión en dos pasos",
+  "That isn't a valid one-time password key.": "Esa no es una clave de contraseña de un solo uso válida.",
+  "One-time password saved to {title}": "Contraseña de un solo uso guardada en «{title}»",
+  "replaces its code": "reemplaza el código",
+  "Save this one-time password?": "¿Guardar esta contraseña de un solo uso?",
+  "Add it to a login for this site, and OpenPassword will fill the code in for you.": "Añádela a un inicio de sesión de este sitio y OpenPassword rellenará el código por ti."
 }

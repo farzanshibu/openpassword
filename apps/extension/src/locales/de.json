@@ -395,5 +395,10 @@
   "Finish signing in on this page": "Anmeldung auf dieser Seite abschließen",
   "Got it": "Verstanden",
   "Show the sign-in bar": "Anmeldeleiste anzeigen",
-  "A bar at the top of login pages to sign in with one click, and to finish two-step sign-ins": "Eine Leiste oben auf Anmeldeseiten zum Anmelden mit einem Klick und zum Abschließen zweistufiger Anmeldungen"
+  "A bar at the top of login pages to sign in with one click, and to finish two-step sign-ins": "Eine Leiste oben auf Anmeldeseiten zum Anmelden mit einem Klick und zum Abschließen zweistufiger Anmeldungen",
+  "That isn't a valid one-time password key.": "Das ist kein gültiger Schlüssel für Einmalpasswörter.",
+  "One-time password saved to {title}": "Einmalpasswort in „{title}“ gespeichert",
+  "replaces its code": "ersetzt den Code",
+  "Save this one-time password?": "Dieses Einmalpasswort speichern?",
+  "Add it to a login for this site, and OpenPassword will fill the code in for you.": "Fügen Sie es einer Anmeldung für diese Website hinzu, und OpenPassword trägt den Code für Sie ein."
 }

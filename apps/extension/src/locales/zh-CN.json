@@ -391,5 +391,10 @@
   "Finish signing in on this page": "在此页面完成登录",
   "Got it": "知道了",
   "Show the sign-in bar": "显示登录栏",
-  "A bar at the top of login pages to sign in with one click, and to finish two-step sign-ins": "显示在登录页面顶部，可一键登录并完成两步登录"
+  "A bar at the top of login pages to sign in with one click, and to finish two-step sign-ins": "显示在登录页面顶部，可一键登录并完成两步登录",
+  "That isn't a valid one-time password key.": "这不是有效的一次性密码密钥。",
+  "One-time password saved to {title}": "一次性密码已保存到“{title}”",
+  "replaces its code": "将替换其验证码",
+  "Save this one-time password?": "要保存此一次性密码吗？",
+  "Add it to a login for this site, and OpenPassword will fill the code in for you.": "将其添加到此网站的登录信息中，OpenPassword 会为你填写验证码。"
 }

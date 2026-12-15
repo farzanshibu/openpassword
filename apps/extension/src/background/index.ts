@@ -10,6 +10,7 @@ import { CLIPBOARD_ALARM, clearClipboard, scheduleClear } from "./clipboard.ts";
 import { capturedForm, fillFormInTab, formCounts, formItems, formsInTab } from "./forms.ts";
 import { iconsFor } from "./icons.ts";
 import { hideHost, isMenuHidden, setMenuHidden } from "./menuhide.ts";
+import { otpItems, otpSave } from "./otpsetup.ts";
 import { forgetTab, handleBar } from "./prompts.ts";
 import { createMenus, listenMenus } from "./menus.ts";
 import { siteShown, socialAccount, socialEntriesFor, socialIntent, socialSignInTab } from "./social.ts";
@@ -204,6 +205,8 @@ const fromContent: Partial<Record<MsgType, Handler>> = {
     if (phase() !== "unlocked") throw new ExtError(t("OpenPassword is locked."), "locked");
     return fillForSender(s, (m as Msg<"cs:fill">).itemId);
   },
+  "cs:otpItems": (_m, s) => otpItems(s),
+  "cs:otpSave": (m, s) => otpSave(s, (m as Msg<"cs:otpSave">).itemId, (m as Msg<"cs:otpSave">).value),
   "cs:bar": async (m, s) => {
     if (phase() !== "unlocked") return { itemId: null, dismissed: false, announce: null };
     return handleBar((m as Msg<"cs:bar">) as never, s.tab?.id, senderUrl(s));
@@ -314,7 +317,7 @@ const NO_ITEMS = new Set<MsgType>([
   "ui:confirmGet",
 ]);
 /** requests that mean someone is using OpenPassword (for auto-lock where there's no idle API) */
-const ACTIVITY = new Set<MsgType>(["state", "items", "fillTab", "fillPassword", "cs:fill", "cs:bar", "cs:fillForm", "cs:promptAction", "pk:createConfirm", "pk:getConfirm", "socialSignIn", "saveLoginFromTab", "cs:socialUsed", "cs:sshPublicKey"]);
+const ACTIVITY = new Set<MsgType>(["state", "items", "fillTab", "fillPassword", "cs:fill", "cs:bar", "cs:otpSave", "cs:fillForm", "cs:promptAction", "pk:createConfirm", "pk:getConfirm", "socialSignIn", "saveLoginFromTab", "cs:socialUsed", "cs:sshPublicKey"]);
 
 async function handle(msg: Msg, sender: chrome.runtime.MessageSender): Promise<unknown> {
   await ready;

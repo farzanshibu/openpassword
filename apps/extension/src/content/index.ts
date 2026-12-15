@@ -5,13 +5,14 @@
  */
 import type { FormKind } from "../shared/formfields.ts";
 import { send, type Command, type ContentState, type FillData, type PromptInfo, type TabMsg } from "../shared/messages.ts";
-import { classify, fillOtp, findTarget, isNewPasswordField, isVisible, passwordFields, setValue, standaloneUsername, usernameFor, type FieldKind } from "./fields.ts";
+import { classify, fillOtp, findTarget, isNewPasswordField, isVisible, otpFields, passwordFields, setValue, standaloneUsername, usernameFor, type FieldKind } from "./fields.ts";
 import { captureForm, fillForm, formFieldKind, formScope, formsHere } from "./forms.ts";
 import { PasskeyBridge } from "./passkeys.ts";
 import { isSshKeyBox, sshKeyPage } from "../shared/sshpages.ts";
 import { providerFromHints, providerIconDomain, socialProvider } from "@openpassword/core/social-login";
 import type { SocialEntry } from "../shared/messages.ts";
 import { accountFromClick, accountFromForm, loginUiVisible, providerButtons, providerOfClick, providerPage, waitSignedIn } from "./social.ts";
+import { maybeSetupPage, otpInQr, otpInText } from "./otpsetup.ts";
 import { Ui, type MenuRow } from "./ui.ts";
 import { getLocale, setLocale, t } from "@openpassword/core/i18n/index";
 import { useMessages } from "../shared/i18n.ts";
@@ -735,6 +736,59 @@ function main() {
     check();
   }
 
+  /** a page that sets up an authenticator app: offer to save its key as the login's one-time password */
+  function watchOtpSetup() {
+    const deadline = Date.now() + 180_000;
+    const offered = new Set<string>();
+    let busy = false;
+    let pending = 0;
+    const stop = () => {
+      clearInterval(timer);
+      obs.disconnect();
+    };
+    const offer = async (value: string) => {
+      offered.add(value);
+      const { items } = await send("cs:otpItems").catch(() => ({ items: [] }));
+      if (!items.length) return;
+      stop();
+      ui.otpCard({
+        items,
+        onClose: () => {},
+        onSave: async (itemId) => {
+          try {
+            const saved = await send("cs:otpSave", { itemId, value });
+            ui.toast(t("One-time password saved to {title}", { title: saved.title }));
+            // the site wants the first code to confirm: fill it
+            const data = await send("cs:fill", { itemId });
+            const boxes = otpFields().filter((f) => isVisible(f));
+            if (data.otp && boxes.length) whileFilling(() => fillOtp(boxes, data.otp as string).forEach((f) => ui.flash(f)));
+          } catch (e) {
+            ui.toast(e instanceof Error ? e.message : t("Couldn't save"));
+            throw e;
+          }
+        },
+      });
+    };
+    const check = async () => {
+      pending = 0;
+      if (!alive() || Date.now() > deadline) return stop();
+      if (busy || !maybeSetupPage()) return;
+      busy = true;
+      try {
+        const found = otpInText() ?? (await otpInQr());
+        if (found && !offered.has(found)) await offer(found);
+      } finally {
+        busy = false;
+      }
+    };
+    const obs = new MutationObserver(() => {
+      if (!pending) pending = window.setTimeout(() => void check(), 800);
+    });
+    obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", "style", "class", "hidden"] });
+    const timer = setInterval(() => void check(), 2500);
+    void check();
+  }
+
   async function showAnnouncement() {
     const r = await send("cs:bar", { op: "announce" }).catch(() => null);
     if (!r?.announce) return;
@@ -747,7 +801,9 @@ function main() {
   }
 
   async function startSignInUi(st: ContentState, savePromptShown: boolean) {
-    if (st.phase !== "unlocked" || savePromptShown) return;
+    if (st.phase !== "unlocked") return;
+    if (st.offerToSave) watchOtpSetup();
+    if (savePromptShown) return;
     const finish = await send("cs:bar", { op: "finish-get" }).catch(() => null);
     if (finish?.itemId && st.signInBar) return watchFinish(finish.itemId);
     if (st.signInBar) void showSignInBar();

@@ -395,5 +395,10 @@
   "Finish signing in on this page": "Terminer la connexion sur cette page",
   "Got it": "Compris",
   "Show the sign-in bar": "Afficher la barre de connexion",
-  "A bar at the top of login pages to sign in with one click, and to finish two-step sign-ins": "Une barre en haut des pages de connexion pour se connecter en un clic et terminer les connexions en deux étapes"
+  "A bar at the top of login pages to sign in with one click, and to finish two-step sign-ins": "Une barre en haut des pages de connexion pour se connecter en un clic et terminer les connexions en deux étapes",
+  "That isn't a valid one-time password key.": "Ce n’est pas une clé de mot de passe à usage unique valide.",
+  "One-time password saved to {title}": "Mot de passe à usage unique enregistré dans « {title} »",
+  "replaces its code": "remplace le code",
+  "Save this one-time password?": "Enregistrer ce mot de passe à usage unique ?",
+  "Add it to a login for this site, and OpenPassword will fill the code in for you.": "Ajoutez-le à un identifiant de ce site et OpenPassword saisira le code pour vous."
 }
