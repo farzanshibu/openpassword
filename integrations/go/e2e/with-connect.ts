@@ -11,6 +11,8 @@
  * OPW_E2E_SERVICE_ACCOUNT_TOKEN, OPW_E2E_CONNECT_JSON    to run another Connect server with the same tokens
  * OPW_E2E_OWNER_ENV, OPW_E2E_CLI                         JSON: environment and command to act as the vault owner
  * OPW_E2E_ID_TOKEN                                       an ID token that a trust rule of this Connect accepts
+ * OPW_E2E_SERVER, OPW_E2E_OWNER_EMAIL,                   the OpenPassword server, and the vault owner's sign-in
+ * OPW_E2E_OWNER_PASSWORD, OPW_E2E_OWNER_SECRET_KEY        details (for the native Go SDK's test)
  *
  * Only for a throwaway server: the accounts it makes stay there.
  */
@@ -130,6 +132,10 @@ try {
       OPW_E2E_CONNECT_JSON: path.join(work, "connect", "connect.json"),
       OPW_E2E_OWNER_ENV: JSON.stringify(owner.env),
       OPW_E2E_CLI: JSON.stringify(CLI),
+      OPW_E2E_SERVER: SERVER,
+      OPW_E2E_OWNER_EMAIL: alice.email,
+      OPW_E2E_OWNER_PASSWORD: PASSWORD,
+      OPW_E2E_OWNER_SECRET_KEY: alice.secretKey,
     },
   });
   code = await new Promise<number>((resolve, reject) => {

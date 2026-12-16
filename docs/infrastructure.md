@@ -1,11 +1,12 @@
 # Infrastructure: Go, Terraform / OpenTofu and Kubernetes
 
 Three integrations on top of [OpenPassword Connect](connect.md) (`opw connect serve`), all in
-[`integrations/`](../integrations). Python, Ansible and Pulumi are in [automation-python.md](automation-python.md).
-Nothing here is published to a registry: build it from a checkout.
+[`integrations/`](../integrations), and a Go SDK that needs no Connect ([below](#without-connect-the-native-sdk)).
+Python, Ansible and Pulumi are in [automation-python.md](automation-python.md). Nothing here is published to a
+registry: build it from a checkout.
 
-**These clients do no cryptography.** Connect signs in with a service account, decrypts on the machine it runs on and
-answers with plaintext JSON. So:
+**The Connect clients do no cryptography.** Connect signs in with a service account, decrypts on the machine it runs
+on and answers with plaintext JSON. So:
 
 - the Connect host, its service account token and the access tokens are as sensitive as the secrets they open;
 - traffic to another machine must go through TLS. The clients refuse plain HTTP to anything but loopback unless you
@@ -30,8 +31,9 @@ The Go client and the Terraform provider read these variables:
 
 ## Go
 
-[`integrations/go`](../integrations/go): Go 1.23+, standard library only. It isn't tagged as a module version, so point
-your `go.mod` at the checkout:
+[`integrations/go`](../integrations/go): Go 1.24+, standard library only, two packages: the Connect client (the module
+root, this section) and [`native`](#without-connect-the-native-sdk), which talks to the OpenPassword server itself.
+The module isn't tagged as a version, so point your `go.mod` at the checkout:
 
 ```sh
 go mod edit -require github.com/farzanshibu/openpassword/integrations/go@v0.0.0-00010101000000-000000000000
@@ -70,6 +72,50 @@ err = c.DeleteItem(ctx, item.ID, "") // to Recently Deleted
   passwords"). It is different from an empty value.
 - In `ItemPatch`, nil leaves a member alone and a pointer to an empty string or slice clears it. A `FieldInput` with
   `Type: opw.FieldTypeDelete` removes a field.
+
+### Without Connect: the native SDK
+
+`github.com/farzanshibu/openpassword/integrations/go/native` signs in to the OpenPassword server and does the
+end-to-end encryption in the Go process, as the apps, `opw` and the TypeScript SDK do: SRP-6a sign-in, the account
+password and Secret Key turned into keys (NFKD, PBKDF2-SHA256, HKDF), the account's X-Wing (X25519 + ML-KEM-768) key
+unwrapping vault keys, AES-256-GCM for vaults, items and attachments. The server only sees ciphertext; the service
+account token (or a person's password and Secret Key) and the decrypted data stay in the program's memory.
+
+```go
+import "github.com/farzanshibu/openpassword/integrations/go/native"
+
+c, err := native.FromEnv(ctx) // OPENPASSWORD_SERVICE_ACCOUNT_TOKEN, or native.SignInWithToken(ctx, token)
+defer c.Close(ctx)            // ends the session; also sends the last item usage reports
+password, err := c.Secret(ctx, "opw://Production/db/password")
+env, err := c.Environment(ctx, "Web", "Production")
+item, err := c.CreateItem(ctx, native.NewItem{
+    Vault: "Production", Category: "api-credential", Title: "payments",
+    Fields: []native.FieldInput{{Label: "credential", Value: native.String(value)}},
+})
+item, err = c.UpdateItem(ctx, item.ID, "", native.ItemPatch{Fields: []native.FieldInput{{Label: "credential", Value: native.String(next)}}})
+```
+
+| | Connect client | `native` |
+| --- | --- | --- |
+| Sign-in | an `opwc_…` access token or an OIDC ID token | a service account token, or a person's credentials (`native.SignIn`, with an authenticator-app code callback) |
+| Holds the service account's keys | no (Connect does) | yes |
+| Network | Connect, TLS or loopback | the OpenPassword server; ciphertext, SRP values and metadata cross it, never plaintext |
+| Per-consumer limits | access tokens (vaults, read-only) | the service account's own vault access |
+| Reading | `Secret(s)`, `SecretBytes`, `Vaults`, `Items`, `Item`, `Environment(s)` | the same; `Item` is the decrypted item as the apps store it, history included |
+| Writing | `CreateItem`, `UpdateItem`, `DeleteItem` | the same, plus `EditItem` (a function), `ArchiveItem`, `RestoreItem`, `DeleteItemPermanently`, file attachments |
+
+- Secret references, lookups by name and the vault permission *View and copy passwords* work as in `opw` and the
+  TypeScript SDK (the README lists the small differences); errors carry the same codes (`native.IsNotFound`, `IsAmbiguous`, `IsForbidden`,
+  `IsUnauthorized`, `IsConflict`, `IsOffline`).
+- Each call syncs first (only what changed); `native.WithCacheTTL` reuses synced data for a while. A service
+  account's session that ends is renewed by itself. Edits that meet a change made elsewhere are applied again on top
+  of it, and the previous version goes into the item's history.
+- Signing in costs a key derivation (650,000 PBKDF2 rounds for new accounts): keep one `Client` for the life of a
+  program rather than one per request. A `Client` is safe for concurrent use.
+- Not included: sharing vaults and share links, the password generator, "Sign in with …" methods on new items, and
+  signing in with security keys, Duo or single sign-on.
+
+The full API is in [integrations/go/README.md](../integrations/go/README.md).
 
 ## Terraform and OpenTofu
 
@@ -256,7 +302,8 @@ How it behaves:
 
 ## Tests
 
-Unit tests, per module:
+Unit tests, per module (for `native`, these include known answers made by the TypeScript code, see
+[integrations/go/README.md](../integrations/go/README.md#how-it-is-tested)):
 
 ```sh
 for m in go terraform-provider kubernetes; do (cd integrations/$m && go vet ./... && go test ./...); done
@@ -271,7 +318,7 @@ with_connect() {
   node --experimental-strip-types --no-warnings integrations/go/e2e/with-connect.ts \
     --server "$SERVER" --data "$SERVER_DATA_DIR" --tmp "$TMP" -- "$@"
 }
-with_connect go test -C integrations/go -count=1 ./...
+with_connect go test -C integrations/go -count=1 ./...   # the Connect client and native, which also signs in as the owner
 TF_BINARY=$(command -v tofu) with_connect go test -C integrations/terraform-provider -count=1 ./...
 integrations/kubernetes/e2e/kind.sh "$SERVER" "$SERVER_DATA_DIR" "$TMP"   # docker, kind, kubectl, helm
 ```
