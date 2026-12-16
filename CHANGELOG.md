@@ -10,6 +10,8 @@ binaries, desktop installers and extension zips with that section as release not
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-16
+
 ### Fixed
 
 - The password changer's sandbox browser didn't start on Linux when the temporary directory's path was long
