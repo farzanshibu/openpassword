@@ -5298,12 +5298,31 @@ var init_offline = __esm({
   }
 });
 
-// ../../packages/core/src/setup-code.ts
-var init_setup_code = __esm({
-  "../../packages/core/src/setup-code.ts"() {
+// ../../packages/core/src/events.ts
+function itemFileIds(item) {
+  const ids = /* @__PURE__ */ new Set();
+  const add = (sections) => {
+    for (const s of sections ?? []) for (const f of s.fields ?? []) if (f.file?.fileId) ids.add(f.file.fileId);
+  };
+  add(item.sections);
+  for (const h of item.history ?? []) add(h.snapshot?.sections);
+  return [...ids];
+}
+var EVENT_STREAM_LABEL, API_SCOPE_LABEL;
+var init_events = __esm({
+  "../../packages/core/src/events.ts"() {
     "use strict";
-    init_crypto();
     init_i18n();
+    EVENT_STREAM_LABEL = {
+      signinattempts: msg("Sign-in attempts"),
+      itemusages: msg("Item usage"),
+      auditevents: msg("Audit events")
+    };
+    API_SCOPE_LABEL = {
+      ...EVENT_STREAM_LABEL,
+      "users:read": msg("Read users"),
+      "users:write": msg("Suspend and reactivate users")
+    };
   }
 });
 
@@ -5888,6 +5907,28 @@ var init_items = __esm({
     init_i18n();
     HISTORY_LIMIT = 30;
     allFields = (item) => item.sections.flatMap((s) => s.fields);
+  }
+});
+
+// ../../packages/core/src/outbox.ts
+var init_outbox = __esm({
+  "../../packages/core/src/outbox.ts"() {
+    "use strict";
+    init_api();
+    init_crypto();
+    init_encoding();
+    init_events();
+    init_items();
+    init_types();
+  }
+});
+
+// ../../packages/core/src/setup-code.ts
+var init_setup_code = __esm({
+  "../../packages/core/src/setup-code.ts"() {
+    "use strict";
+    init_crypto();
+    init_i18n();
   }
 });
 
@@ -6539,34 +6580,6 @@ var init_collections = __esm({
   }
 });
 
-// ../../packages/core/src/events.ts
-function itemFileIds(item) {
-  const ids = /* @__PURE__ */ new Set();
-  const add = (sections) => {
-    for (const s of sections ?? []) for (const f of s.fields ?? []) if (f.file?.fileId) ids.add(f.file.fileId);
-  };
-  add(item.sections);
-  for (const h of item.history ?? []) add(h.snapshot?.sections);
-  return [...ids];
-}
-var EVENT_STREAM_LABEL, API_SCOPE_LABEL;
-var init_events = __esm({
-  "../../packages/core/src/events.ts"() {
-    "use strict";
-    init_i18n();
-    EVENT_STREAM_LABEL = {
-      signinattempts: msg("Sign-in attempts"),
-      itemusages: msg("Item usage"),
-      auditevents: msg("Audit events")
-    };
-    API_SCOPE_LABEL = {
-      ...EVENT_STREAM_LABEL,
-      "users:read": msg("Read users"),
-      "users:write": msg("Suspend and reactivate users")
-    };
-  }
-});
-
 // ../../packages/core/src/export/scrypt.ts
 var init_scrypt = __esm({
   "../../packages/core/src/export/scrypt.ts"() {
@@ -7036,6 +7049,7 @@ var init_src = __esm({
     init_api();
     init_session();
     init_offline();
+    init_outbox();
     init_setup_code();
     init_social_login();
     init_srp();
