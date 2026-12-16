@@ -45,7 +45,7 @@ export const POST = route<RouteContext<"/api/admin/members/[id]/confirm">>(async
     }
     for (const gk of b.groupKeys ?? []) {
       if (!isWrappedKey(gk.encGroupKey) || !one("SELECT 1 FROM groups_ WHERE id = ? AND account_id = ?", gk.groupId, account.id)) throw new HttpError(400, "invalid", "Invalid group key");
-      run("INSERT OR IGNORE INTO group_members (group_id, user_id) VALUES (?,?)", gk.groupId, id);
+      run("INSERT INTO group_members (group_id, user_id) VALUES (?,?) ON CONFLICT DO NOTHING", gk.groupId, id);
       run("INSERT INTO group_keys (group_id, user_id, enc_group_key) VALUES (?,?,?) ON CONFLICT(group_id, user_id) DO UPDATE SET enc_group_key = excluded.enc_group_key", gk.groupId, id, gk.encGroupKey);
     }
     // memberships SCIM asked for that the administrator's client has just satisfied

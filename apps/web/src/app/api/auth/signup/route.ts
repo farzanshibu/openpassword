@@ -77,7 +77,7 @@ export const POST = route(async (req) => {
     // Guests use one shared vault: no Personal vault and not in Team Members.
     for (const gname of [...(role === "guest" ? [] : ["Team Members"]), ...(builtin ? [builtin] : [])]) {
       const grp = one<{ id: string }>("SELECT id FROM groups_ WHERE account_id = ? AND name = ? AND builtin = 1", accountId, gname);
-      if (grp) run("INSERT OR IGNORE INTO group_members (group_id, user_id) VALUES (?,?)", grp.id, userId);
+      if (grp) run("INSERT INTO group_members (group_id, user_id) VALUES (?,?) ON CONFLICT DO NOTHING", grp.id, userId);
     }
     if (role !== "guest") {
       run(

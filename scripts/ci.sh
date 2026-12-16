@@ -8,13 +8,18 @@
 #   install     npm ci (CI only by default: it replaces node_modules)
 #   checks      typecheck, lint, unit tests of every workspace
 #   build       standalone server → $CI_WORK_DIR/server
-#   e2e         build, then on a fresh data dir: API end-to-end test, migration tests, small load test
+#   e2e         build, then on a fresh data dir: API end-to-end test, two server processes on one database,
+#               migration tests, small load test, the other end-to-end suites
 #   docker      docker build of the production image (+ health check of a throwaway container)
 #   extension   Chrome and Firefox builds → apps/extension/dist, dist-firefox
 #
 # Environment:
 #   CI_WORK_DIR   where the server build, data dirs and logs go (default: a new temp dir)
-#   CI_PORT       port for the test server (default 3470; the migration tests use CI_PORT+10 and +11)
+#   CI_PORT       port for the test server (default 3470; a second server process uses CI_PORT+1)
+#   CI_MIGRATION_PORT  first of the two ports the migration tests use (default CI_PORT+10)
+#   CI_DATABASE_URL    run the test servers on PostgreSQL instead of SQLite: a postgres:// URL (server and a database to
+#                 connect to) where the CI may create and drop databases named opw_ci_*; each server gets a fresh one.
+#                 The migration tests (SQLite upgrades) run on SQLite either way.
 #   CI_IMAGE      tag for the docker step (default openpassword:ci)
 #   CI_DOCKER_PREBUILT=1  the docker step only runs the image (CI builds it with buildx and its cache)
 #   CI_FIXTURE    optional data dir written by a real v2 server, for the migration tests
@@ -25,16 +30,30 @@ WORK=${CI_WORK_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/opw-ci.XXXXXX")}
 mkdir -p "$WORK"
 WORK=$(cd "$WORK" && pwd)
 PORT=${CI_PORT:-3470}
+MIGRATION_PORT=${CI_MIGRATION_PORT:-$((PORT + 10))}
 IMAGE=${CI_IMAGE:-openpassword:ci}
 export ELECTRON_SKIP_BINARY_DOWNLOAD=1 NEXT_TELEMETRY_DISABLED=1 CI_WORK_DIR=$WORK
 
 step() { printf '\n\033[1;34m▶ %s\033[0m\n' "$*"; }
 ok() { printf '\033[1;32m✓ %s\033[0m\n' "$*"; }
 SERVER_PID=
+SERVER2_PID=
 cleanup() {
-  if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then kill "$SERVER_PID"; wait "$SERVER_PID" 2>/dev/null || true; fi
+  local p
+  for p in "$SERVER_PID" "$SERVER2_PID"; do
+    if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then kill "$p"; wait "$p" 2>/dev/null || true; fi
+  done
 }
 trap cleanup EXIT
+
+db_kind() { if [ -n "$1" ]; then echo PostgreSQL; else echo SQLite; fi; }
+
+# The database for a test server: empty (SQLite in its data dir), or the URL of a fresh PostgreSQL database.
+fresh_database() {
+  if [ -n "${CI_DATABASE_URL:-}" ]; then
+    node scripts/lib/pg-test-db.mjs "$CI_DATABASE_URL" "opw_ci_$(printf '%s' "$1" | tr -c 'a-z0-9\n' '_')"
+  fi
+}
 
 node -e 'const [a,b]=process.versions.node.split(".").map(Number); if (a<22||(a===22&&b<13)) { console.error("Node.js 22.13 or newer is required (node:sqlite)"); process.exit(1) }'
 
@@ -100,10 +119,12 @@ do_build() {
   ok "server in $WORK/server"
 }
 
+# wait_healthy <log> [port] [pid]
 wait_healthy() {
+  local port=${2:-$PORT} pid=${3:-$SERVER_PID}
   for _ in $(seq 1 150); do
-    if curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then return 0; fi
-    if ! kill -0 "$SERVER_PID" 2>/dev/null; then echo "server exited:"; cat "$1"; return 1; fi
+    if curl -fsS "http://127.0.0.1:$port/api/health" >/dev/null 2>&1; then return 0; fi
+    if ! kill -0 "$pid" 2>/dev/null; then echo "server exited:"; cat "$1"; return 1; fi
     sleep 0.2
   done
   echo "server didn't become healthy:"; cat "$1"; return 1
@@ -111,18 +132,19 @@ wait_healthy() {
 
 do_e2e() {
   [ -n "${BUILT:-}" ] || do_build # always this checkout, never a stale build in a reused CI_WORK_DIR
-  local data="$WORK/e2e-data" log="$WORK/e2e-server.log"
+  local data="$WORK/e2e-data" log="$WORK/e2e-server.log" db
   rm -rf "$data"; mkdir -p "$data"
-  step "start the server on :$PORT (data: $data)"
+  db=$(fresh_database e2e)
+  step "start the server on :$PORT (data: $data; database: $(db_kind "$db"))"
   # No SMTP_URL: mail goes to $data/outbox, where the tests read sign-up codes.
-  PORT=$PORT HOSTNAME=127.0.0.1 OPENPASSWORD_DATA_DIR=$data NODE_ENV=production LOG_FORMAT=json METRICS_TOKEN=ci-metrics-token OPENPASSWORD_TEST_DUO_ALLOW_HTTP=1 SECURITY_CONTACT=security@vault.test \
+  DATABASE_URL=$db PORT=$PORT HOSTNAME=127.0.0.1 OPENPASSWORD_DATA_DIR=$data NODE_ENV=production LOG_FORMAT=json METRICS_TOKEN=ci-metrics-token OPENPASSWORD_TEST_DUO_ALLOW_HTTP=1 SECURITY_CONTACT=security@vault.test \
     SMTP_URL='' node "$WORK/server/apps/web/server.js" >"$log" 2>&1 &
   SERVER_PID=$!
   wait_healthy "$log"
   curl -fsS "http://127.0.0.1:$PORT/api/health"; echo
 
   step "API end-to-end test"
-  npm run test:e2e -- "http://127.0.0.1:$PORT" "$data"
+  DATABASE_URL=$db npm run test:e2e -- "http://127.0.0.1:$PORT" "$data"
 
   step "GitHub Action end-to-end test"
   node --experimental-strip-types --no-warnings integrations/github-action/test/action.e2e.ts --server "http://127.0.0.1:$PORT" --data "$data"
@@ -156,10 +178,31 @@ do_e2e() {
   ' "$log"
 
   cleanup; SERVER_PID=
+  do_multi_instance
   step "migration tests"
-  node --experimental-strip-types --no-warnings scripts/test-migrations.ts "$WORK/server" --port $((PORT + 10)) ${CI_FIXTURE:+--fixture "$CI_FIXTURE"}
+  node --experimental-strip-types --no-warnings scripts/test-migrations.ts "$WORK/server" --port "$MIGRATION_PORT" ${CI_FIXTURE:+--fixture "$CI_FIXTURE"}
   do_suites
+  if [ -n "${CI_DATABASE_URL:-}" ]; then node scripts/lib/pg-test-db.mjs "$CI_DATABASE_URL" --drop opw_ci_; fi
   ok e2e
+}
+
+# Two server processes on one database (and one data dir), as behind a load balancer: a sign-in whose two steps go
+# to different processes, and the other state they must share.
+do_multi_instance() {
+  local data="$WORK/multi-data" db port2=$((PORT + 1))
+  rm -rf "$data"; mkdir -p "$data"
+  db=$(fresh_database multi)
+  step "two server processes on one database (:$PORT and :$port2; $(db_kind "$db"))"
+  local p
+  for p in "$PORT" "$port2"; do
+    DATABASE_URL=$db PORT=$p HOSTNAME=127.0.0.1 OPENPASSWORD_DATA_DIR=$data NODE_ENV=production SECURITY_CONTACT=security@vault.test SMTP_URL='' \
+      node "$WORK/server/apps/web/server.js" >"$WORK/multi-server-$p.log" 2>&1 &
+    if [ "$p" = "$PORT" ]; then SERVER_PID=$!; else SERVER2_PID=$!; fi
+  done
+  wait_healthy "$WORK/multi-server-$PORT.log" "$PORT" "$SERVER_PID"
+  wait_healthy "$WORK/multi-server-$port2.log" "$port2" "$SERVER2_PID"
+  DATABASE_URL=$db suite apps/web/tests/multi-instance.e2e.ts "http://127.0.0.1:$PORT" "http://127.0.0.1:$port2" "$data"
+  cleanup; SERVER_PID=; SERVER2_PID=
 }
 
 # The other end-to-end suites, each against a fresh server: they create accounts, and sign-ups are rate-limited.
@@ -168,13 +211,16 @@ with_server() {
   local log="$WORK/server-$1.log"
   DATA="$WORK/data-$1"; URL="http://127.0.0.1:$PORT"
   rm -rf "$DATA"; mkdir -p "$DATA"
+  # exported for the script: tests that reach into the database (test-db.ts) use the server's
+  DATABASE_URL=$(fresh_database "$1"); export DATABASE_URL
   PORT=$PORT HOSTNAME=127.0.0.1 OPENPASSWORD_DATA_DIR=$DATA NODE_ENV=production SECURITY_CONTACT=security@vault.test SMTP_URL='' \
     node "$WORK/server/apps/web/server.js" >"$log" 2>&1 &
   SERVER_PID=$!
   wait_healthy "$log"
-  step "$1"
+  step "$1${DATABASE_URL:+ (PostgreSQL)}"
   eval "$2"
   cleanup; SERVER_PID=
+  unset DATABASE_URL
 }
 
 suite() { node --experimental-strip-types --no-warnings "$@"; }

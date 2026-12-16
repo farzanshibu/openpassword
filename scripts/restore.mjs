@@ -71,6 +71,12 @@ const STOP_HINT =
   "  or stop `npm start` / `npm run dev`";
 
 main(async () => {
+  if (process.env.DATABASE_URL?.trim()) {
+    throw new UserError(
+      "DATABASE_URL is set: this installation keeps its data in PostgreSQL, and restore.mjs restores SQLite backups. " +
+        "Restore a pg_dump backup with pg_restore: see docs/self-hosting.md#backups-with-postgresql.",
+    );
+  }
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {

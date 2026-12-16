@@ -2,7 +2,7 @@ import "server-only";
 import crypto from "node:crypto";
 import type { ShareRecord } from "@openpassword/core";
 import { throttle } from "./auth";
-import { one, run } from "./db";
+import { one, run, serialized } from "./db";
 import { HttpError, clientIp, logActivity, sha256hex } from "./http";
 import { sendMail } from "./mail";
 import { msg } from "@openpassword/core";
@@ -83,13 +83,16 @@ export async function openShare(req: Request, s: ShareRow, emailIn: unknown, cod
       // Same answer either way, so the link doesn't reveal who it was shared with.
       throw new HttpError(401, "code_sent", `If ${email} can view this item, we sent a 6-digit code to it.`);
     }
-    const row = one<{ code_hash: string; expires_at: number; attempts: number }>("SELECT * FROM share_codes WHERE share_id = ? AND email = ?", id, email);
-    if (!row || row.expires_at < Date.now() || row.attempts >= 5) throw new HttpError(401, "code_invalid", msg("That code has expired. Request a new one."));
-    if (row.code_hash !== sha256hex(`${id}:${code}`)) {
-      run("UPDATE share_codes SET attempts = attempts + 1 WHERE share_id = ? AND email = ?", id, email);
-      throw new HttpError(401, "code_invalid", msg("That code isn't right."));
-    }
-    run("DELETE FROM share_codes WHERE share_id = ? AND email = ?", id, email);
+    // Check, count and use the code in one step, so concurrent guesses (on any server process) can't exceed the limit.
+    serialized(() => {
+      const row = one<{ code_hash: string; expires_at: number; attempts: number }>("SELECT * FROM share_codes WHERE share_id = ? AND email = ?", id, email);
+      if (!row || row.expires_at < Date.now() || row.attempts >= 5) throw new HttpError(401, "code_invalid", msg("That code has expired. Request a new one."));
+      if (row.code_hash !== sha256hex(`${id}:${code}`)) {
+        run("UPDATE share_codes SET attempts = attempts + 1 WHERE share_id = ? AND email = ?", id, email);
+        throw new HttpError(401, "code_invalid", msg("That code isn't right."));
+      }
+      run("DELETE FROM share_codes WHERE share_id = ? AND email = ?", id, email);
+    });
   }
   // A one-time link is used up by exactly one request, even when two arrive together.
   const counted = s.one_time

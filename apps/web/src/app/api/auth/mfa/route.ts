@@ -34,7 +34,8 @@ export const POST = route(async (req) => {
       b.duo ? msg("Duo didn't approve this sign-in. Start the Duo prompt again.") : b.webauthn ? msg("That security key wasn't accepted. Use a key registered with this account.") : b.recoveryCode ? msg("That recovery code isn't valid.") : msg("That code isn't right. Check your authenticator app."),
     );
   }
-  run("DELETE FROM mfa_challenges WHERE token_hash = ?", ch.token_hash);
+  // Single use: of two requests that both passed (on any server process), only the one that removes it signs in.
+  if (!one("DELETE FROM mfa_challenges WHERE token_hash = ? RETURNING token_hash", ch.token_hash)) throw new HttpError(401, "mfa_expired", msg("This sign-in attempt expired. Start again."));
   if (used === "recovery_code") logActivity(req, user.account_id, user.id, "mfa.recovery_code_used", { type: "user", id: user.id });
   // The account may have changed since the password step.
   const fresh = one<UserRow>("SELECT * FROM users WHERE id = ?", ch.user_id)!;

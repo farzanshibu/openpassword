@@ -42,7 +42,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
         if (g.public_key && !before.has(uid) && !one("SELECT 1 FROM group_keys WHERE group_id = ? AND user_id = ?", id, uid)) {
           throw new HttpError(400, "key_required", msg("New members need the group key. Reload and try again."));
         }
-        run("INSERT OR IGNORE INTO group_members VALUES (?, ?)", id, uid);
+        run("INSERT INTO group_members VALUES (?, ?) ON CONFLICT DO NOTHING", id, uid);
         run("DELETE FROM pending_memberships WHERE group_id = ? AND user_id = ?", id, uid);
       }
       for (const uid of before) {

@@ -9,7 +9,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { testDb } from "./test-db.ts";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import {
   ApiClient,
@@ -180,12 +180,7 @@ function clientFrom(ip: string, token?: string) {
 
 /** Runs SQL against the server's database (to simulate time passing, or a server that tampers with messages). */
 function dbRun(sql: string, ...params: (string | number | null)[]) {
-  const db = new DatabaseSync(path.join(DATA, "openpassword.db"), { timeout: 5000 });
-  try {
-    return db.prepare(sql).run(...params);
-  } finally {
-    db.close();
-  }
+  return testDb(DATA).run(sql, ...params);
 }
 
 /** Every message in the outbox for an address (newest last). */
@@ -594,9 +589,7 @@ await step("share links (format 2): retrieval token from the fragment secret; th
   assert.equal(rec.views, 1);
   await assert.rejects(anon.openShare(s.id, s.token), (e: ApiError) => e.status === 410, "one-time link used up");
   // the server keeps only sha256(token)
-  const db = new DatabaseSync(path.join(DATA, "openpassword.db"), { readOnly: true });
-  const row = db.prepare("SELECT token_hash FROM shares WHERE id = ?").get(s.id) as { token_hash: string };
-  db.close();
+  const row = testDb(DATA).get<{ token_hash: string }>("SELECT token_hash FROM shares WHERE id = ?", s.id)!;
   assert.equal(row.token_hash, crypto.createHash("sha256").update(Buffer.from(s.token, "base64url")).digest("hex"));
   assert.notEqual(row.token_hash, s.token);
 
@@ -697,9 +690,7 @@ await step("signing in during an admin-started recovery cancels it (after two-fa
   const until = (refused.data as { until: number }).until;
   assert.ok(until > Date.now() + 3600_000, "cooldown in the future");
   // …which is moved into the past here; the next test starts a recovery for Bob again.
-  const db = new DatabaseSync(path.join(DATA, "openpassword.db"));
-  db.prepare("UPDATE users SET recovery_cancelled_at = recovery_cancelled_at - ? WHERE id = ?").run(until - Date.now() + 60_000, bobId);
-  db.close();
+  dbRun("UPDATE users SET recovery_cancelled_at = recovery_cancelled_at - ? WHERE id = ?", until - Date.now() + 60_000, bobId);
 
   // Clean up: an administrator resets Bob's two-factor (which signs him out everywhere); he signs in again.
   await alice.api.resetMemberMfa(bobId);

@@ -1,8 +1,11 @@
 import "server-only";
+import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync as DatabaseSyncType, StatementSync } from "node:sqlite";
 import { logger } from "./log";
+import { PgSync, isWrite, mixedCaseNames, pgDDL, pgPlaceholders, type Param } from "./pg-sync";
 
 // node:sqlite is stable enough for us but still prints an ExperimentalWarning on load; keep logs clean.
 const emitWarning = process.emitWarning.bind(process);
@@ -17,9 +20,21 @@ export const DATA_DIR = process.env.OPENPASSWORD_DATA_DIR ?? path.join(process.c
 export const FILES_DIR = path.join(DATA_DIR, "files");
 export const DB_FILE = path.join(DATA_DIR, "openpassword.db");
 
+/**
+ * The database: SQLite in DATA_DIR (the default), or PostgreSQL when DATABASE_URL is a postgres:// URL — what several
+ * server processes behind a load balancer share (docs/self-hosting.md#several-server-instances-postgresql).
+ */
+const DATABASE_URL = (process.env.DATABASE_URL ?? "").trim();
+if (DATABASE_URL && !/^postgres(?:ql)?:\/\//i.test(DATABASE_URL)) {
+  throw new Error("DATABASE_URL must be a postgres:// URL (leave it unset to use SQLite in the data directory).");
+}
+export type Dialect = "sqlite" | "postgres";
+export const dialect: Dialect = DATABASE_URL ? "postgres" : "sqlite";
+export const isPostgres = dialect === "postgres";
+
 // Schema versions (PRAGMA user_version). Keep each `const …_VERSION = N` on one line: scripts/lib/backup-lib.mjs
 // reads them from this file to check backups and to know which databases this version can open or upgrade.
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 /** Oldest schema that can still be upgraded. Earlier development databases used a different sign-in protocol. */
 export const MIN_SCHEMA_VERSION = 2;
 
@@ -228,18 +243,33 @@ CREATE TABLE IF NOT EXISTS mfa_challenges (
 );
 `;
 
+/** What a migration runs its SQL with. */
+interface MigrationDb {
+  dialect: Dialect;
+  /**
+   * Runs SQLite DDL/DML (several statements, no parameters). On PostgreSQL it is translated first (pgDDL in
+   * pg-sync.ts: INTEGER → BIGINT, TEXT compared byte by byte like SQLite, no WITHOUT ROWID).
+   */
+  exec: (sql: string) => void;
+}
+
 interface Migration {
   version: number;
   description: string;
-  /** Runs inside the migration's write transaction, with foreign key enforcement off (checked afterwards). */
-  up: (db: DatabaseSync) => void;
+  /**
+   * Runs inside the migration's write transaction — on SQLite with foreign key enforcement off (checked afterwards).
+   * New databases on PostgreSQL go through the same migrations; branch on `db.dialect` where SQLite-only SQL (such as
+   * a table rebuild) has no direct translation, and test both (scripts/ci.sh with CI_DATABASE_URL).
+   */
+  up: (db: MigrationDb) => void;
 }
 
 /**
  * Forward migrations, applied in order at startup to bring older databases to SCHEMA_VERSION. Append only:
  * never change or reorder a migration that has been released, and bump SCHEMA_VERSION with each new one.
  * To rebuild a table (SQLite can't drop/alter most constraints), follow https://sqlite.org/lang_altertable.html#otheralter:
- * foreign keys are already off here and `PRAGMA foreign_key_check` runs before the commit.
+ * foreign keys are already off here and `PRAGMA foreign_key_check` runs before the commit. PostgreSQL can usually
+ * ALTER the table in place instead.
  */
 const MIGRATIONS: Migration[] = [
   {
@@ -597,6 +627,52 @@ const MIGRATIONS: Migration[] = [
         ALTER TABLE users ADD COLUMN token_rotated_at INTEGER;
       `),
   },
+  {
+    version: 10,
+    description: "state shared by several server processes: sign-in handshakes, used one-time tokens, background job runs",
+    up: (db) => {
+      db.exec(`
+        -- SRP sign-in handshakes between the two requests of a sign-in, so any server process can answer the second.
+        -- id_hash: sha256 of the handshake id the client holds. eph_secret: the server's secret ephemeral value,
+        -- sealed with the server secret. A row is deleted as it is used (single use) or once expired.
+        CREATE TABLE IF NOT EXISTS srp_handshakes (
+          id_hash TEXT PRIMARY KEY,
+          user_id TEXT,
+          verifier TEXT NOT NULL,
+          eph_secret TEXT NOT NULL,
+          eph_public TEXT NOT NULL,
+          expires_at INTEGER NOT NULL
+        ) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS srp_handshakes_expires ON srp_handshakes(expires_at);
+        -- one-time values already redeemed (e.g. single sign-on handoffs to the browser extension), kept until they
+        -- would have expired anyway
+        CREATE TABLE IF NOT EXISTS used_tokens (
+          key TEXT PRIMARY KEY,
+          expires_at INTEGER NOT NULL
+        ) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS used_tokens_expires ON used_tokens(expires_at);
+        -- background jobs (clean-up, reminder emails): when one last started, so that of several server processes
+        -- only one runs it each time
+        CREATE TABLE IF NOT EXISTS job_runs (
+          name TEXT PRIMARY KEY,
+          started_at INTEGER NOT NULL,
+          holder TEXT
+        ) WITHOUT ROWID;
+      `);
+      if (db.dialect === "postgres") {
+        // SQLite's implicit rowid, which events.ts (Events API cursors) and users-api.ts (SCIM-style paging) order by.
+        // Writes hold the write lock until they commit (pg-sync.ts), so these become visible in increasing order.
+        db.exec(`
+          ALTER TABLE users ADD COLUMN rowid BIGINT GENERATED ALWAYS AS IDENTITY;
+          ALTER TABLE activity ADD COLUMN rowid BIGINT GENERATED ALWAYS AS IDENTITY;
+          ALTER TABLE item_usage ADD COLUMN rowid BIGINT GENERATED ALWAYS AS IDENTITY;
+          CREATE INDEX IF NOT EXISTS activity_account_rowid ON activity(account_id, rowid);
+          CREATE INDEX IF NOT EXISTS item_usage_account_rowid ON item_usage(account_id, rowid);
+          CREATE INDEX IF NOT EXISTS users_rowid ON users(rowid);
+        `);
+      }
+    },
+  },
 ];
 
 if (MIGRATIONS.at(-1)!.version !== SCHEMA_VERSION) throw new Error("SCHEMA_VERSION must equal the last migration's version");
@@ -617,9 +693,11 @@ function retryWhileBusy<T>(fn: () => T, ms = 10_000): T {
 const userVersion = (db: DatabaseSync) => (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
 const hasSchema = (db: DatabaseSync) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
 
+const where = () => (isPostgres ? "The PostgreSQL database in DATABASE_URL" : `The database in ${DATA_DIR}`);
+
 function newerError(version: number) {
   return new Error(
-    `The database in ${DATA_DIR} is from a newer version of OpenPassword (schema v${version}; this version understands up to v${SCHEMA_VERSION}). ` +
+    `${where()} is from a newer version of OpenPassword (schema v${version}; this version understands up to v${SCHEMA_VERSION}). ` +
       "Upgrade OpenPassword, or restore a backup made with this version. Databases are never downgraded.",
   );
 }
@@ -644,6 +722,24 @@ function snapshotBeforeMigration(from: number): string {
   return file;
 }
 
+function runMigrations(m: MigrationDb, from: number) {
+  for (const mig of MIGRATIONS) {
+    if (mig.version <= from) continue;
+    try {
+      mig.up(m);
+    } catch (e) {
+      throw new Error(`Database migration to schema v${mig.version} (${mig.description}) failed: ${(e as Error).message}`, { cause: e });
+    }
+  }
+}
+
+function earlyVersionError(version: number) {
+  return new Error(
+    `${where()} (schema v${version}) was created by an early development version that used a different sign-in protocol ` +
+      `and can't be upgraded. Move that folder away to start fresh.`,
+  );
+}
+
 /**
  * Brings the database to SCHEMA_VERSION: creates a new one, or snapshots and upgrades an older one, all in one
  * write transaction — so with several processes opening it at once (build workers, the backup job), exactly one
@@ -664,23 +760,11 @@ function migrate(db: DatabaseSync) {
       if (version > SCHEMA_VERSION) throw newerError(version);
       if (version < SCHEMA_VERSION) {
         const fresh = !hasSchema(db);
-        if (!fresh && version < MIN_SCHEMA_VERSION) {
-          throw new Error(
-            `The database in ${DATA_DIR} (schema v${version}) was created by an early development version that used a different sign-in protocol ` +
-              `and can't be upgraded. Move that folder away to start fresh.`,
-          );
-        }
+        if (!fresh && version < MIN_SCHEMA_VERSION) throw earlyVersionError(version);
         const from = fresh ? BASE_VERSION : version;
         const snapshot = fresh ? null : snapshotBeforeMigration(from);
         if (fresh) db.exec(BASE_SCHEMA);
-        for (const m of MIGRATIONS) {
-          if (m.version <= from) continue;
-          try {
-            m.up(db);
-          } catch (e) {
-            throw new Error(`Database migration to schema v${m.version} (${m.description}) failed: ${(e as Error).message}`, { cause: e });
-          }
-        }
+        runMigrations({ dialect: "sqlite", exec: (sql) => db.exec(sql) }, from);
         const broken = db.prepare("PRAGMA foreign_key_check").all();
         if (broken.length) throw new Error(`Database migration left ${broken.length} broken foreign key reference(s); nothing was changed.`);
         db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
@@ -704,7 +788,46 @@ function migrate(db: DatabaseSync) {
   }
 }
 
-function open(): DatabaseSync {
+/**
+ * PostgreSQL: the same schema and migrations (translated), with the version in schema_version instead of
+ * PRAGMA user_version. One transaction holding the write lock, so of several server processes starting together one
+ * migrates and the others wait; PostgreSQL's DDL is transactional, so a failed migration changes nothing. There is no
+ * automatic snapshot: take a pg_dump before upgrading (docs/self-hosting.md).
+ */
+function migratePostgres(pg: PgSync) {
+  const versionOf = () => (pg.query<{ version: number }>("SELECT version FROM schema_version").rows[0]?.version ?? 0);
+  pg.begin();
+  let upgradedFrom: number | null = null;
+  try {
+    pg.exec("CREATE TABLE IF NOT EXISTS schema_version (version BIGINT NOT NULL)");
+    const version = versionOf();
+    if (version > SCHEMA_VERSION) throw newerError(version);
+    if (version < SCHEMA_VERSION) {
+      const fresh = version === 0;
+      if (fresh && pg.query<{ t: string | null }>("SELECT to_regclass('users')::text AS t").rows[0]?.t) {
+        throw new Error("The PostgreSQL database in DATABASE_URL already has a users table but no OpenPassword schema version: use an empty database (or schema).");
+      }
+      if (!fresh && version < MIN_SCHEMA_VERSION) throw earlyVersionError(version);
+      const from = fresh ? BASE_VERSION : version;
+      const m: MigrationDb = { dialect: "postgres", exec: (sql) => pg.exec(pgDDL(sql)) };
+      if (fresh) m.exec(BASE_SCHEMA);
+      runMigrations(m, from);
+      pg.exec(`DELETE FROM schema_version; INSERT INTO schema_version (version) VALUES (${SCHEMA_VERSION})`);
+      if (!fresh) upgradedFrom = from;
+    }
+    pg.commit();
+  } catch (e) {
+    try {
+      pg.rollback();
+    } catch {
+      /* the connection is gone; so is the transaction */
+    }
+    throw e;
+  }
+  if (upgradedFrom != null) logger.warn("database upgraded", { from: upgradedFrom, to: SCHEMA_VERSION, database: "postgres" });
+}
+
+function openSqlite(): DatabaseSync {
   fs.mkdirSync(FILES_DIR, { recursive: true });
   // Several processes can open the database at once (build workers, the backup job): wait for their locks.
   const db = new DatabaseSync(DB_FILE, { timeout: 5000 });
@@ -723,12 +846,39 @@ function open(): DatabaseSync {
   return db;
 }
 
-const g = globalThis as unknown as { __opwDb?: DatabaseSync; __opwStmts?: Map<string, StatementSync> };
+function openPostgres(): PgSync {
+  // The worker thread loads `pg` by name (pg-sync.ts); importing it here too is what makes the build's file tracing put
+  // it into the standalone server.
+  void import("pg").catch(() => {});
+  // Attachments stored on disk, the outbox and server.secret still live in the data directory.
+  fs.mkdirSync(FILES_DIR, { recursive: true });
+  const pg = new PgSync(DATABASE_URL, { appName: `openpassword ${os.hostname()}:${process.pid}` });
+  try {
+    migratePostgres(pg);
+  } catch (e) {
+    pg.close();
+    throw e;
+  }
+  return pg;
+}
+
+const g = globalThis as unknown as {
+  __opwDb?: DatabaseSync;
+  __opwPg?: PgSync;
+  __opwStmts?: Map<string, StatementSync>;
+  __opwPgSql?: Map<string, PgStatement>;
+  __opwDbState?: { inTx: boolean };
+};
 // Dev reloads keep the open database; run migrations added since it was opened.
 if (g.__opwDb) migrate(g.__opwDb);
-export const db: DatabaseSync = (g.__opwDb ??= open());
+if (g.__opwPg) migratePostgres(g.__opwPg);
+const sqlite: DatabaseSync | null = isPostgres ? null : (g.__opwDb ??= openSqlite());
+const pg: PgSync | null = isPostgres ? (g.__opwPg ??= openPostgres()) : null;
 
 type Row = Record<string, unknown>;
+export type RunResult = { changes: number | bigint };
+
+// ───────────────────────────── SQLite ─────────────────────────────
 
 // Prepared statements are reused: compiling SQL costs more than running most of our queries.
 // Bounded, because some statements are built per request (IN lists).
@@ -737,32 +887,155 @@ const MAX_STATEMENTS = 500;
 function stmt(sql: string): StatementSync {
   let s = stmts.get(sql);
   if (s) return s;
-  s = db.prepare(sql);
+  s = sqlite!.prepare(sql);
   if (stmts.size >= MAX_STATEMENTS) stmts.delete(stmts.keys().next().value!);
   stmts.set(sql, s);
   return s;
 }
 
-export function one<T = Row>(sql: string, ...params: (string | number | null)[]): T | undefined {
+// ───────────────────────────── PostgreSQL ─────────────────────────────
+
+/** A statement written for SQLite, as PostgreSQL runs it. */
+interface PgStatement {
+  text: string;
+  write: boolean;
+  /** result keys PostgreSQL lowercased, and the names the SQL gave them */
+  names: Map<string, string> | null;
+}
+const pgSql = (g.__opwPgSql ??= new Map<string, PgStatement>());
+function pgStatement(sql: string): PgStatement {
+  let s = pgSql.get(sql);
+  if (s) return s;
+  s = { text: pgPlaceholders(sql), write: isWrite(sql), names: mixedCaseNames(sql) };
+  if (pgSql.size >= MAX_STATEMENTS) pgSql.delete(pgSql.keys().next().value!);
+  pgSql.set(sql, s);
+  return s;
+}
+
+/**
+ * Whether a tx() or serialized() is open. One connection per process and synchronous calls make one flag enough; it
+ * lives with the connection, so it holds even if the build has bundled this module more than once.
+ */
+const state = (g.__opwDbState ??= { inTx: false });
+
+/**
+ * The schema has no REAL columns: a fractional number (a duration from a setting like ACCOUNT_RESET_DELAY_HOURS=0.3)
+ * is a millisecond count that SQLite would store as given and PostgreSQL's BIGINT would refuse. Round it.
+ */
+const pgParam = (p: Param): Param => (typeof p === "number" && Number.isFinite(p) && !Number.isInteger(p) ? Math.round(p) : p);
+
+function pgQuery<T>(sql: string, params: Param[]) {
+  const s = pgStatement(sql);
+  const values = params.map(pgParam);
+  // In a transaction the write lock is already held; outside one, a write takes it for its own transaction.
+  const r = !state.inTx && s.write ? pg!.write<T>(s.text, values) : pg!.query<T>(s.text, values);
+  if (s.names) {
+    const names = s.names;
+    r.rows = r.rows.map((row) => Object.fromEntries(Object.entries(row as Row).map(([k, v]) => [names.get(k) ?? k, v])) as T);
+  }
+  return r;
+}
+
+// ───────────────────────────── API ─────────────────────────────
+//
+// The SQL is SQLite's, kept to what PostgreSQL also understands: `?` placeholders (translated to $1…), ON CONFLICT
+// instead of INSERT OR IGNORE/REPLACE, CASE instead of summing comparisons, CAST(? AS TEXT) where PostgreSQL can't
+// tell a parameter's type (`? IS NULL`), an alias on every subquery in FROM, and no SQLite-only functions (use the
+// dialect helpers below). Results have SQLite's shapes on both: integers as numbers, comparisons as 1/0.
+
+export function one<T = Row>(sql: string, ...params: Param[]): T | undefined {
+  if (pg) return pgQuery<T>(sql, params).rows[0];
   return stmt(sql).get(...params) as T | undefined;
 }
 
-export function all<T = Row>(sql: string, ...params: (string | number | null)[]): T[] {
+export function all<T = Row>(sql: string, ...params: Param[]): T[] {
+  if (pg) return pgQuery<T>(sql, params).rows;
   return stmt(sql).all(...params) as T[];
 }
 
-export function run(sql: string, ...params: (string | number | null)[]) {
+export function run(sql: string, ...params: Param[]): RunResult {
+  if (pg) return { changes: pgQuery(sql, params).rowCount };
   return stmt(sql).run(...params);
 }
 
+/**
+ * A write transaction: SQLite's BEGIN IMMEDIATE, or on PostgreSQL a transaction that first takes the write lock every
+ * writer takes — either way no other writer, in this process or another, runs until it commits. `fn` must be
+ * synchronous. On PostgreSQL a failed statement aborts the whole transaction: don't catch SQL errors inside `fn`.
+ */
 export function tx<T>(fn: () => T): T {
-  db.exec("BEGIN IMMEDIATE");
+  return transaction(fn, false);
+}
+
+/**
+ * Runs a synchronous check-then-act sequence (read a row, decide, write) so that no other writer — in another server
+ * process too — runs between its statements, keeping what it wrote even when it throws (a refusal that counted a wrong
+ * attempt). On one SQLite process such a sequence is atomic anyway, as nothing else runs until it returns; with several
+ * processes on PostgreSQL it needs this. Inside tx() it simply runs as part of that transaction.
+ */
+export function serialized<T>(fn: () => T): T {
+  return state.inTx ? fn() : transaction(fn, true);
+}
+
+function transaction<T>(fn: () => T, keepOnThrow: boolean): T {
+  if (state.inTx) throw new Error("tx() can't be nested");
+  const begin = () => (pg ? pg.begin() : sqlite!.exec("BEGIN IMMEDIATE"));
+  const commit = () => (pg ? pg.commit() : sqlite!.exec("COMMIT"));
+  const rollback = () => (pg ? pg.rollback() : sqlite!.exec("ROLLBACK"));
+  begin();
+  state.inTx = true;
   try {
     const r = fn();
-    db.exec("COMMIT");
+    commit();
     return r;
   } catch (e) {
-    db.exec("ROLLBACK");
+    try {
+      // On PostgreSQL a failed statement has aborted the transaction: COMMIT then rolls back, as it must.
+      if (keepOnThrow) commit();
+      else rollback();
+    } catch {
+      /* PostgreSQL: the connection is gone, and the transaction with it */
+    }
     throw e;
+  } finally {
+    state.inTx = false;
   }
+}
+
+// ───────────────────────────── dialect helpers ─────────────────────────────
+
+/** SQL for the UTC day (YYYY-MM-DD) of a millisecond timestamp column. */
+export const sqlDay = (col: string) =>
+  isPostgres ? `to_char(to_timestamp(${col} / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD')` : `strftime('%Y-%m-%d', ${col} / 1000, 'unixepoch')`;
+
+/** Size of the database on disk, by part (SQLite: the file and its write-ahead log). */
+export function databaseSize(): Record<string, number> {
+  if (pg) return { db: one<{ n: number }>("SELECT pg_database_size(current_database()) n")?.n ?? 0 };
+  const size = (p: string) => {
+    try {
+      return fs.statSync(p).size;
+    } catch {
+      return 0;
+    }
+  };
+  return { db: size(DB_FILE), wal: size(DB_FILE + "-wal") };
+}
+
+/** This server process, as recorded with the background jobs it runs. */
+export const INSTANCE_ID = `${os.hostname()}:${process.pid}:${crypto.randomBytes(3).toString("hex")}`;
+
+/**
+ * Claims this run of a background job that every server process schedules: true for exactly one process per
+ * `intervalMs` (less a minute's slack for timers drifting apart), so with several server processes a job runs once.
+ */
+export function claimJob(name: string, intervalMs: number, now = Date.now()): boolean {
+  const r = run(
+    `INSERT INTO job_runs (name, started_at, holder) VALUES (?, ?, ?)
+     ON CONFLICT(name) DO UPDATE SET started_at = excluded.started_at, holder = excluded.holder WHERE job_runs.started_at <= ?`,
+    name,
+    now,
+    INSTANCE_ID,
+    now - Math.max(0, intervalMs - 60_000),
+  );
+  return Number(r.changes) === 1;
 }

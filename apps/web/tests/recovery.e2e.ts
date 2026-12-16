@@ -8,7 +8,6 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import {
   ApiClient,
@@ -51,6 +50,7 @@ import { SoftwareSecurityKey } from "../../../packages/core/src/webauthn-soft.ts
 import { AUTH_FLAGS } from "../../../packages/core/src/passkey.ts";
 import { canonicalKey, type EmergencyData, type EmergencyGrantInfo, type EmergencyList, type RecoveryOverview, type ResetStatus } from "../src/lib/recovery-types.ts";
 import crypto from "node:crypto";
+import { testDb } from "./test-db.ts";
 
 const BASE = process.argv[2] ?? "http://localhost:3000";
 const DATA = process.argv[3] ?? path.join(process.cwd(), ".data");
@@ -105,16 +105,8 @@ const fails = (p: Promise<unknown>, codeOrStatus: string | number) =>
     return true;
   });
 
-function db<T>(fn: (d: DatabaseSync) => T): T {
-  const d = new DatabaseSync(path.join(DATA, "openpassword.db"), { timeout: 5000 });
-  try {
-    return fn(d);
-  } finally {
-    d.close();
-  }
-}
-const sql = (q: string, ...p: (string | number | null)[]) => db((d) => d.prepare(q).run(...p));
-const rows = (q: string, ...p: (string | number | null)[]) => db((d) => d.prepare(q).all(...p) as Record<string, string | number | null>[]);
+const sql = (q: string, ...p: (string | number | null)[]) => testDb(DATA).run(q, ...p);
+const rows = (q: string, ...p: (string | number | null)[]) => testDb(DATA).all<Record<string, string | number | null>>(q, ...p);
 
 function mailsTo(to: string): string[] {
   const dir = path.join(DATA, "outbox");

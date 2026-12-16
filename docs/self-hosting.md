@@ -15,7 +15,7 @@ browsers ──HTTPS──▶ caddy ──▶ web (OpenPassword) ──▶ data 
 
 | Service   | What it does |
 | --------- | ------------ |
-| `web`     | The OpenPassword app (Next.js, SQLite via `node:sqlite`). Stores everything in the `data` volume. Not published on the host. |
+| `web`     | The OpenPassword app (Next.js, SQLite via `node:sqlite`). Stores everything in the `data` volume. Not published on the host. To run several app processes behind a load balancer, see [Several server instances](#several-server-instances-postgresql) (PostgreSQL). |
 | `caddy`   | Reverse proxy with automatic HTTPS: Let's Encrypt for a public domain, its own local CA for `localhost` and LAN names. |
 | `mailpit` | Catches outgoing email so sign-up codes, invitations and recovery links work out of the box. Web UI on `127.0.0.1` only. Replace with real SMTP for production. |
 | `backup`  | Takes a verified backup every 24 hours (configurable) into `./backups`. |
@@ -23,6 +23,7 @@ browsers ──HTTPS──▶ caddy ──▶ web (OpenPassword) ──▶ data 
 Contents: [Requirements](#requirements) · [Quick start](#quick-start) · [First account](#first-account) ·
 [HTTPS and domains](#https-and-domains) · [Email](#email) · [Backups](#backups) · [Restore](#restore) ·
 [Upgrading](#upgrading) · [Configuration reference](#configuration-reference) ·
+[Several server instances](#several-server-instances-postgresql) ·
 [Operations](#operations) ([logs](#logs), [metrics](#metrics), [attachment storage](#attachment-storage)) ·
 [Security notes](#security-notes) · [Troubleshooting](#troubleshooting)
 
@@ -384,11 +385,111 @@ All settings go in `.env` next to `docker-compose.yml`; run `docker compose up -
 | `BACKUP_ATTACHMENTS` | `true` | S3 storage only: `false` leaves the attachments out of backups. |
 | `OPENPASSWORD_IMAGE` | `openpassword:local` | Name of the app image (built locally). |
 | `COMPOSE_FILE` | – | `docker-compose.yml:compose.byo-proxy.yml` to use your own reverse proxy. |
+| `DATABASE_URL` | – | `postgres://user:password@host:5432/database`: keep the data in [PostgreSQL](#several-server-instances-postgresql) instead of SQLite in the data volume. Empty = SQLite. |
+| `OPENPASSWORD_SERVER_SECRET` | – | The server secret as base64 (`base64 < server.secret`), for [several server processes](#several-server-instances-postgresql) that share no data volume. Empty = `server.secret` in the data volume. |
+| `POSTGRES_PASSWORD` | – | `compose.ha.yml` only: password of its PostgreSQL. |
 | `APP_PORT` | `3000` | With your own proxy: port on `127.0.0.1` where the app listens. |
 
 Inside the containers (normally left alone): `OPENPASSWORD_DATA_DIR=/data` (data directory),
 `BACKUP_PASSPHRASE_FILE` (read the passphrase from a file, e.g. a Docker secret),
 `BACKUP_STARTUP_DELAY_SECONDS` (default 60), `PORT=3000`.
+
+## Several server instances (PostgreSQL)
+
+SQLite in the data volume suits most installations: one `web` container serves many people. To run **more than one
+app process** — so one can restart, be upgraded or fail while the others keep serving — keep the data in PostgreSQL
+instead: set `DATABASE_URL=postgres://user:password@host:5432/database`. Everything the processes must agree on then
+lives in that database: accounts and vaults, but also sign-in handshakes (the two requests of a sign-in may reach
+different processes), rate limits, one-time codes and tokens, and which process runs each hourly background job. The
+load balancer needs no sticky sessions.
+
+[`compose.ha.yml`](../compose.ha.yml) is a complete example on one host: PostgreSQL 17, two app processes (`web1`,
+`web2`), Caddy balancing between them, Mailpit and a [`pg-backup`](#backups-with-postgresql) service.
+
+```sh
+cp .env.example .env                                         # DOMAIN etc., as above
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
+docker compose -f compose.ha.yml up -d
+docker compose -f compose.ha.yml ps                          # wait until every service shows "healthy"
+```
+
+It is a Compose project of its own (`openpassword-ha`, with its own volumes), so it doesn't touch — or see — an
+installation started from `docker-compose.yml`. There is no tool yet to move an existing SQLite installation's data
+to PostgreSQL: start a new installation, and have people [export](import-export.md) from the old one and import.
+
+Caddy (`docker/Caddyfile.ha`) sends requests to both processes in turn, checks `/api/health` on each every 5 seconds,
+and tries the other process when it can't connect to one (only connection failures are retried, so no request is
+handled twice). Restarting one process at a time — `docker compose -f compose.ha.yml restart web1`, then `web2` —
+keeps the service up.
+
+**What every process must share**
+
+| | |
+| --- | --- |
+| The database | `DATABASE_URL`, the same for all. |
+| `server.secret` | The same secret everywhere: it seals two-factor secrets and sign-in handshakes, and keys rate limits. `compose.ha.yml` shares the `data` volume, where the first process to start creates it. For processes on different hosts, set `OPENPASSWORD_SERVER_SECRET` to `base64 < server.secret` (a server refuses to start if it also finds a different `server.secret` in its data directory). |
+| Attachments | Disk storage on a volume every process mounts (the shared `data` volume here) or, for processes on different hosts, [S3](#s3-compatible-storage) (`ATTACHMENT_STORAGE=s3`). |
+
+**What stays in each process, on purpose:** the [metrics](#metrics) counters (scrape every process, `web1:3000` and
+`web2:3000` with `compose.ha.yml`, and sum them in Prometheus), the flood limit on browsers' CSP reports, and caches —
+single sign-on discovery documents, website icons (`/data/icons`), the breach list, prepared statements. None of these
+affects what people see beyond a process fetching something once more.
+
+**Requirements and behaviour**
+
+- PostgreSQL 14 or newer (tested with 17), and an empty database the server can create tables in. To share a database
+  with other software, give OpenPassword a schema of its own:
+  `…/database?options=-c%20search_path%3Dopenpassword` (after `CREATE SCHEMA openpassword`). Put special characters in
+  the password URL-encoded; `?sslmode=require` (or `verify-full`) encrypts the connection.
+- The first process to start creates the schema; [migrations](#upgrading) run as with SQLite, in one transaction while
+  the others wait, but without the automatic pre-migration copy — back up first. **Upgrade every process together**
+  (`docker compose -f compose.ha.yml up -d --build`): a migration may change what the previous version expects.
+- Each process holds one database connection. Writes keep SQLite's model — one writer at a time, now across all
+  processes (a transaction-scoped advisory lock), while reads run in parallel — so more processes add availability
+  and read capacity, not write throughput. A write waits up to 60 seconds for the lock; a database call fails after
+  `OPENPASSWORD_DB_TIMEOUT_MS` (default 120000).
+- `opw_database_size_bytes{file="db"}` reports the PostgreSQL database's size.
+
+### Backups with PostgreSQL
+
+`scripts/backup.mjs` backs up SQLite installations and refuses to run when `DATABASE_URL` is set. In
+`compose.ha.yml`, the `pg-backup` service (`docker/pg-backup.sh`, in the same `postgres` image as the database) takes a
+backup every `BACKUP_INTERVAL_HOURS` (24) and keeps the newest `BACKUP_KEEP` (14) in `./backups`: one file,
+`openpassword-pg-backup-<UTC time>.tar.gz`, with
+
+| Entry | Contents |
+| ----- | -------- |
+| `openpassword.pgdump` | `pg_dump --format=custom`: one consistent snapshot, taken while OpenPassword runs |
+| `server.secret` | The server's key ([why it matters](#backups)) |
+| `files/` | Attachments on disk. With S3, back the bucket up separately (versioning, replication or `rclone sync`). |
+
+```sh
+docker compose -f compose.ha.yml exec pg-backup /pg-backup.sh now        # back up now
+docker compose -f compose.ha.yml logs pg-backup                         # schedule and results
+```
+
+These files are not encrypted (`BACKUP_PASSPHRASE` is for `backup.mjs`) and belong to root with mode `600`: encrypt
+them before they leave the machine (e.g. `age`, `gpg` or an `rclone crypt` remote). Each success updates
+`backup-status.json` in the data volume, so `opw_backup_age_seconds` works as with SQLite.
+
+With your own PostgreSQL (a managed service, or point-in-time recovery from WAL archives), back up the database your
+usual way — **and** `server.secret` and the attachments: a database restored without its `server.secret` works, but
+everyone has to set up two-factor authentication again.
+
+**Restore** into an empty database, with the app stopped:
+
+```sh
+docker compose -f compose.ha.yml stop web1 web2 pg-backup
+mkdir -p restore && tar -xzf backups/openpassword-pg-backup-<time>.tar.gz -C restore
+docker compose -f compose.ha.yml exec postgres dropdb -U openpassword --force openpassword
+docker compose -f compose.ha.yml exec postgres createdb -U openpassword openpassword
+docker compose -f compose.ha.yml exec -T postgres pg_restore --no-owner -U openpassword -d openpassword < restore/openpassword.pgdump
+docker compose -f compose.ha.yml run --rm --no-deps -v "$PWD/restore:/restore:ro" --entrypoint sh web1 \
+  -c 'install -m 600 /restore/server.secret /data/server.secret && mkdir -p /data/files && cp -R /restore/files/. /data/files/'
+docker compose -f compose.ha.yml start web1 web2 pg-backup
+```
+
+A backup made by an older OpenPassword is upgraded when the app starts; one from a newer version is refused.
 
 ## Optional services
 
@@ -404,9 +505,9 @@ a second, smaller image (`docker/cli.Dockerfile`) and need an account token in `
 - **Data:** everything lives in the `data` volume (`openpassword_data`): `openpassword.db` (+ `-wal`/`-shm`),
   `server.secret`, `files/`, `backup-status.json` and any `openpassword-v*-pre-migration-*.db` copies from upgrades.
   Don't copy the database file while the app runs — use the backup script.
-- **Exactly one instance.** Rate limits are kept in the database, but sign-in handshakes still live in the app's
-  memory and SQLite is a single-file database, so run a single `web` container on a single host. Don't scale it
-  (`--scale web=2`) or put two servers on shared storage; give the one instance more CPU/RAM if needed.
+- **One `web` container with SQLite.** SQLite is a file in the `data` volume: with `docker-compose.yml`, run a single
+  `web` container (don't `--scale web=2`, and don't put the volume on network storage); give it more CPU/RAM if
+  needed. For several app processes behind a load balancer, use [PostgreSQL](#several-server-instances-postgresql).
 - **Stop / start:** `docker compose stop` / `docker compose up -d`. `docker compose down` keeps your
   data; **`docker compose down -v` deletes all volumes — your vaults and Caddy's certificates**.
 
@@ -459,7 +560,7 @@ scrape_configs:
 | `opw_sessions_active`, `opw_sessions_seen_24h` | Unexpired sessions; those used in the last day |
 | `opw_accounts`, `opw_users`, `opw_vaults`, `opw_items` | Totals |
 | `opw_attachments`, `opw_attachment_bytes`, `opw_attachment_uploads_total`, `opw_attachment_quota_rejections_total` | Attachment storage |
-| `opw_database_size_bytes{file="db"\|"wal"}` | SQLite database and write-ahead log size |
+| `opw_database_size_bytes{file="db"\|"wal"}` | SQLite database and write-ahead log size (PostgreSQL: the database, `file="db"`) |
 | `opw_backup_last_success_timestamp_seconds`, `opw_backup_age_seconds` | Last successful backup (absent until the first) |
 | `opw_build_info{version,schema,node}` | Running version |
 | `process_*`, `nodejs_heap_used_bytes` | CPU, memory, start time |

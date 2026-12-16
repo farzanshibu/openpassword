@@ -65,8 +65,8 @@ export function syncBuiltinRoleGroups(accountId: string, userId: string, role: s
   const g = (name: string) => one<{ id: string }>("SELECT id FROM groups_ WHERE account_id = ? AND name = ? AND builtin = 1", accountId, name)?.id;
   const owners = g("Owners");
   const admins = g("Administrators");
-  if (owners) run(role === "owner" ? "INSERT OR IGNORE INTO group_members VALUES (?, ?)" : "DELETE FROM group_members WHERE group_id = ? AND user_id = ?", owners, userId);
-  if (admins) run(role === "admin" ? "INSERT OR IGNORE INTO group_members VALUES (?, ?)" : "DELETE FROM group_members WHERE group_id = ? AND user_id = ?", admins, userId);
+  if (owners) run(role === "owner" ? "INSERT INTO group_members VALUES (?, ?) ON CONFLICT DO NOTHING" : "DELETE FROM group_members WHERE group_id = ? AND user_id = ?", owners, userId);
+  if (admins) run(role === "admin" ? "INSERT INTO group_members VALUES (?, ?) ON CONFLICT DO NOTHING" : "DELETE FROM group_members WHERE group_id = ? AND user_id = ?", admins, userId);
 }
 
 type ActivityQuery = { before?: number; limit?: number; action?: string; userId?: string };

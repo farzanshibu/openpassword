@@ -90,14 +90,13 @@ const CHALLENGE_TTL = 5 * 60_000;
 function newChallenge(key: string, userId: string): string {
   const challenge = crypto.randomBytes(32).toString("base64url");
   run("DELETE FROM webauthn_challenges WHERE expires_at < ?", Date.now());
-  run("INSERT OR REPLACE INTO webauthn_challenges (key, user_id, challenge, expires_at) VALUES (?,?,?,?)", key, userId, challenge, Date.now() + CHALLENGE_TTL);
+  run("INSERT INTO webauthn_challenges (key, user_id, challenge, expires_at) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET user_id = excluded.user_id, challenge = excluded.challenge, expires_at = excluded.expires_at", key, userId, challenge, Date.now() + CHALLENGE_TTL);
   return challenge;
 }
 
 /** Single use: the challenge is deleted whether or not the response verifies. */
 function takeChallenge(key: string, userId: string): string | null {
-  const r = one<{ challenge: string; user_id: string; expires_at: number }>("SELECT challenge, user_id, expires_at FROM webauthn_challenges WHERE key = ?", key);
-  run("DELETE FROM webauthn_challenges WHERE key = ?", key);
+  const r = one<{ challenge: string; user_id: string; expires_at: number }>("DELETE FROM webauthn_challenges WHERE key = ? RETURNING challenge, user_id, expires_at", key);
   return r && r.user_id === userId && r.expires_at > Date.now() ? r.challenge : null;
 }
 

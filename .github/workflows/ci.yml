@@ -57,6 +57,36 @@ jobs:
         if: failure()
         run: cat "$RUNNER_TEMP/opw-ci/e2e-server.log" || true
 
+  e2e-postgres:
+    name: Server e2e on PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: opw
+          POSTGRES_PASSWORD: opw
+          POSTGRES_DB: opw
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U opw" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # every test server gets a fresh database on this PostgreSQL (opw_ci_*)
+      - run: scripts/ci.sh e2e
+        env:
+          CI_WORK_DIR: ${{ runner.temp }}/opw-ci
+          CI_DATABASE_URL: postgres://opw:opw@localhost:5432/opw
+      - name: Server log
+        if: failure()
+        run: cat "$RUNNER_TEMP/opw-ci/e2e-server.log" || true
+
   docker:
     name: Docker image
     runs-on: ubuntu-latest

@@ -5,7 +5,7 @@ import { credentialChangeSince, credentialStamp, revocationOf, revokedError } fr
 import { one, run } from "./db";
 import { duoRequired } from "./duo";
 import { noteRequestUser } from "./log";
-import { HttpError, clientIp, logActivity, newId, openSecret, policiesOf, serverSecret, sha256hex, toAccount, toUser, type AccountRow, type UserRow } from "./http";
+import { HttpError, clientIp, logActivity, newId, openSecret, policiesOf, sealSecret, serverSecret, sha256hex, toAccount, toUser, type AccountRow, type UserRow } from "./http";
 import { needPublicKey } from "./keys";
 import { isPublicKeyJwk } from "@openpassword/core";
 import { msg } from "@openpassword/core";
@@ -25,7 +25,7 @@ function waitText(ms: number): string {
 
 /**
  * Fixed-window rate limit: at most `max` calls per `windowMs` for `key` (e.g. per email, IP or user), else 429.
- * Kept in SQLite, so limits survive restarts and hold across processes. Keys are stored as HMACs.
+ * Kept in the database, so limits survive restarts and hold across server processes. Keys are stored as HMACs.
  */
 export function throttle(key: string, max = 10, windowMs = 60_000) {
   const now = Date.now();
@@ -55,15 +55,18 @@ export function throttle(key: string, max = 10, windowMs = 60_000) {
 
 // ───────────────────────────── SRP ─────────────────────────────
 
-interface Handshake {
-  userId: string | null;
+// Handshakes live in the database (srp_handshakes), so the second request of a sign-in can reach any server process.
+// The server's secret ephemeral value is sealed with the server secret; rows are single use and expire.
+const HANDSHAKE_TTL = 120_000;
+let lastHandshakeCleanup = 0;
+
+interface HandshakeRow {
+  user_id: string | null;
   verifier: string;
-  b: string;
-  B: string;
-  expires: number;
+  eph_secret: string;
+  eph_public: string;
+  expires_at: number;
 }
-const g = globalThis as unknown as { __opwSrp?: Map<string, Handshake> };
-const handshakes = (g.__opwSrp ??= new Map());
 
 /** Decoy salt so the handshake doesn't reveal which emails have accounts. */
 export function fakeSalt(email: string): string {
@@ -72,13 +75,25 @@ export function fakeSalt(email: string): string {
 
 /** `stamp`: the credential stamp the client kept from its last sign-in (see SessionInfo.credentialStamp). */
 export async function startSrp(email: string, user: UserRow | undefined, stamp?: unknown): Promise<SrpStart> {
-  const now = Date.now();
-  for (const [id, h] of handshakes) if (h.expires < now) handshakes.delete(id);
   const real = user && user.srp_verifier && user.auth_method !== "sso";
   const verifier = real ? user.srp_verifier! : await srpDecoyVerifier(serverSecret().toString("hex") + email);
   const hs = await srpServerStart(verifier);
   const handshakeId = crypto.randomBytes(18).toString("base64url");
-  handshakes.set(handshakeId, { userId: real ? user.id : null, verifier, ...hs, expires: now + 120_000 });
+  const now = Date.now();
+  if (now - lastHandshakeCleanup > 60_000) {
+    lastHandshakeCleanup = now;
+    run("DELETE FROM srp_handshakes WHERE expires_at < ?", now);
+  }
+  // Decoys (no such account) are stored too, so both kinds of answer take the same work.
+  run(
+    "INSERT INTO srp_handshakes (id_hash, user_id, verifier, eph_secret, eph_public, expires_at) VALUES (?,?,?,?,?,?)",
+    sha256hex(handshakeId),
+    real ? user.id : null,
+    verifier,
+    sealSecret(hs.b),
+    hs.B,
+    now + HANDSHAKE_TTL,
+  );
   return {
     handshakeId,
     salt: real ? user.salt : fakeSalt(email),
@@ -93,16 +108,25 @@ export type SrpResult = { user: UserRow; M2: string } | { user: null; failedUser
 
 /** Verifies a client SRP proof (single use). Returns the user and the server proof M2. */
 export async function verifySrp(proof: SrpProof): Promise<SrpResult> {
-  const h = handshakes.get(String(proof?.handshakeId ?? ""));
+  const id = String(proof?.handshakeId ?? "");
+  // Taken and removed in one statement: of two requests with the same handshake (on any server process) one gets it.
+  const h = id
+    ? one<HandshakeRow>("DELETE FROM srp_handshakes WHERE id_hash = ? RETURNING user_id, verifier, eph_secret, eph_public, expires_at", sha256hex(id))
+    : undefined;
   if (!h) return { user: null, failedUserId: null };
-  handshakes.delete(proof.handshakeId);
-  if (h.expires < Date.now() || !h.userId) return { user: null, failedUserId: null };
-  const r = await srpServerVerify(h.verifier, h, String(proof.A), String(proof.M1)).catch(() => null);
-  if (!r) return { user: null, failedUserId: h.userId };
-  const user = one<UserRow>("SELECT * FROM users WHERE id = ?", h.userId);
+  if (h.expires_at < Date.now() || !h.user_id) return { user: null, failedUserId: null };
+  let b: string;
+  try {
+    b = openSecret(h.eph_secret);
+  } catch {
+    return { user: null, failedUserId: null }; // sealed with another server secret (see docs/self-hosting.md)
+  }
+  const r = await srpServerVerify(h.verifier, { b, B: h.eph_public }, String(proof.A), String(proof.M1)).catch(() => null);
+  if (!r) return { user: null, failedUserId: h.user_id };
+  const user = one<UserRow>("SELECT * FROM users WHERE id = ?", h.user_id);
   // The credentials may have been replaced since the handshake started (password change, rotated service account
   // token): a proof made with the old ones no longer counts.
-  if (user && user.srp_verifier !== h.verifier) return { user: null, failedUserId: h.userId };
+  if (user && user.srp_verifier !== h.verifier) return { user: null, failedUserId: h.user_id };
   return user ? { user, M2: r.M2 } : { user: null, failedUserId: null };
 }
 
@@ -128,21 +152,23 @@ export async function checkTotp(user: UserRow, code: string, secretSealed = user
     const counter = Math.floor(t / 1000 / params.period);
     if (counter <= user.mfa_last_counter) continue;
     if ((await totp(params, t)).code === c) {
-      run("UPDATE users SET mfa_last_counter = ? WHERE id = ?", counter, user.id);
-      return true;
+      // Conditional, so of two requests with the same code (on any server process) only one gets it.
+      return Number(run("UPDATE users SET mfa_last_counter = ? WHERE id = ? AND mfa_last_counter < ?", counter, user.id, counter).changes) === 1;
     }
   }
   return false;
 }
 
 export function useRecoveryCode(user: UserRow, code: string): boolean {
-  const list = JSON.parse(user.mfa_recovery) as string[];
+  // The current list (not the one read at the start of the request), replaced only if nobody changed it meanwhile:
+  // each code works once, also when two requests (on any server process) bring it together.
+  const current = one<{ mfa_recovery: string }>("SELECT mfa_recovery FROM users WHERE id = ?", user.id)?.mfa_recovery ?? user.mfa_recovery;
+  const list = JSON.parse(current) as string[];
   const h = sha256hex(code.trim().toUpperCase().replace(/[^A-Z0-9]/g, ""));
   const i = list.indexOf(h);
   if (i < 0) return false;
   list.splice(i, 1);
-  run("UPDATE users SET mfa_recovery = ? WHERE id = ?", JSON.stringify(list), user.id);
-  return true;
+  return Number(run("UPDATE users SET mfa_recovery = ? WHERE id = ? AND mfa_recovery = ?", JSON.stringify(list), user.id, current).changes) === 1;
 }
 
 export function newRecoveryCodes(): { plain: string[]; hashed: string[] } {

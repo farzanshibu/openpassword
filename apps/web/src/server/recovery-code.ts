@@ -1,7 +1,7 @@
 import "server-only";
 import crypto from "node:crypto";
 import { srpDecoyVerifier, srpServerStart, srpServerVerify, type EncBlob, type RecoveryCodeStatus } from "@openpassword/core";
-import { all, one, run } from "./db";
+import { all, one, run, serialized } from "./db";
 import { duoRequired } from "./duo";
 import { HttpError, accountById, appUrl, clientIp, logActivity, serverSecret, sha256hex, type AccountRow, type UserRow } from "./http";
 import { sendMail } from "./mail";
@@ -177,6 +177,15 @@ export type VerifyOutcome =
 
 /** Step 2: the emailed code and the SRP proof of the recovery code. */
 export async function verifyRecoveryCode(req: Request, b: { attemptId: string; emailCode: string; A: string; M1: string }): Promise<VerifyOutcome> {
+  // The emailed code is checked and counted, and the SRP handshake taken, in one step (see serialized): concurrent
+  // requests can't get more guesses or use the handshake twice.
+  const { a, u, hs } = serialized(() => takeForVerify(req, b));
+  const rc = one<RecoveryCodeRow>("SELECT * FROM recovery_codes WHERE user_id = ?", u.id);
+  const r = hs && rc && rc.code_id === a.code_id ? await srpServerVerify(rc.srp_verifier, hs, String(b.A ?? ""), String(b.M1 ?? "")).catch(() => null) : null;
+  return afterProof(req, a, u, r);
+}
+
+function takeForVerify(req: Request, b: { attemptId: string; emailCode: string }) {
   const a = attemptFor(b.attemptId);
   if (a.stage !== "email") throw new HttpError(400, "recovery_expired", msg("This recovery attempt expired or was cancelled. Start again."));
   const u = one<UserRow>("SELECT * FROM users WHERE id = ?", a.user_id)!;
@@ -191,8 +200,10 @@ export async function verifyRecoveryCode(req: Request, b: { attemptId: string; e
   }
   const hs = a.srp ? (JSON.parse(a.srp) as { b: string; B: string }) : null;
   run("UPDATE recovery_code_attempts SET srp = NULL WHERE id = ?", a.id); // single use
-  const rc = one<RecoveryCodeRow>("SELECT * FROM recovery_codes WHERE user_id = ?", u.id);
-  const r = hs && rc && rc.code_id === a.code_id ? await srpServerVerify(rc.srp_verifier, hs, String(b.A ?? ""), String(b.M1 ?? "")).catch(() => null) : null;
+  return { a, u, hs };
+}
+
+function afterProof(req: Request, a: AttemptRow, u: UserRow, r: { M2: string } | null): VerifyOutcome {
   if (!r) {
     abortAttempt(a, true);
     logActivity(req, u.account_id, u.id, "recovery_code.failed", { type: "user", id: u.id }, { reason: "proof" });
@@ -232,10 +243,10 @@ export const readyAfterMfa = (a: AttemptRow, u: UserRow) => ready(a, u);
 /** Step 3: the attempt must be ready and the token match; marks it done (so the sign-in that follows doesn't cancel it). */
 export function takeReadyAttempt(attemptId: unknown, token: unknown): { attempt: AttemptRow; user: UserRow } {
   const a = attemptFor(attemptId);
-  if (a.stage !== "ready" || !a.token_hash || a.token_hash !== sha256hex(String(token ?? "")) || a.expires_at < Date.now()) {
-    throw new HttpError(400, "recovery_expired", msg("This recovery attempt expired or was cancelled. Start again."));
-  }
-  run("UPDATE recovery_code_attempts SET stage = 'done', token_hash = NULL WHERE id = ?", a.id);
+  const expired = () => new HttpError(400, "recovery_expired", msg("This recovery attempt expired or was cancelled. Start again."));
+  if (a.stage !== "ready" || !a.token_hash || a.token_hash !== sha256hex(String(token ?? "")) || a.expires_at < Date.now()) throw expired();
+  // single use, also when two requests (on any server process) present the token together
+  if (!Number(run("UPDATE recovery_code_attempts SET stage = 'done', token_hash = NULL WHERE id = ? AND stage = 'ready' AND token_hash = ?", a.id, a.token_hash).changes)) throw expired();
   return { attempt: a, user: one<UserRow>("SELECT * FROM users WHERE id = ?", a.user_id)! };
 }
 

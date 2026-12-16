@@ -26,7 +26,8 @@ export function endSessions(where: string, params: (string | number | null)[], r
   const now = Date.now();
   for (const r of rows) {
     run(
-      "INSERT OR REPLACE INTO session_revocations (token_hash, user_id, reason, wipe, created_at, expires_at) VALUES (?,?,?,?,?,?)",
+      `INSERT INTO session_revocations (token_hash, user_id, reason, wipe, created_at, expires_at) VALUES (?,?,?,?,?,?)
+       ON CONFLICT(token_hash) DO UPDATE SET user_id = excluded.user_id, reason = excluded.reason, wipe = excluded.wipe, created_at = excluded.created_at, expires_at = excluded.expires_at`,
       r.token_hash, r.user_id, reason, wipe ? 1 : 0, now, r.expires_at,
     );
   }

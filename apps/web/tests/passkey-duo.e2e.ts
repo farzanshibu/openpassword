@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { testDb } from "./test-db.ts";
 import {
   ApiClient,
   ApiError,
@@ -89,12 +89,7 @@ const mailsTo = (to: string) => {
 const lastMail = (to: string) => mailsTo(to).at(-1) ?? "";
 
 function dbRun(sql: string, ...params: (string | number | null)[]) {
-  const db = new DatabaseSync(path.join(DATA, "openpassword.db"), { timeout: 5000 });
-  try {
-    return db.prepare(sql).run(...params);
-  } finally {
-    db.close();
-  }
+  return testDb(DATA).run(sql, ...params);
 }
 
 async function signup(name: string, opts: { type?: "individual" | "business"; inviteToken?: string } = {}) {
@@ -415,9 +410,7 @@ if (duoAvailable) {
     assert.equal(view.redirectUri, `${BASE}/api/auth/duo/callback`);
     assert.equal((await owner.api.testDuo()).ok, true);
     assert.equal((await owner.api.updateDuoConfig({ enabled: true })).enabled, true);
-    const db = new DatabaseSync(path.join(DATA, "openpassword.db"), { readOnly: true });
-    assert.ok(!String((db.prepare("SELECT group_concat(duo) d FROM accounts").get() as { d: string }).d).includes(DUO_CLIENT_SECRET));
-    db.close();
+    assert.ok(!testDb(DATA).all<{ duo: string }>("SELECT duo FROM accounts").some((a) => a.duo.includes(DUO_CLIENT_SECRET)));
   });
 
   await step("Duo sign-in: only Duo counts; 409 duo_pending until the prompt is finished; single use", async () => {

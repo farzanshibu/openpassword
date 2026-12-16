@@ -496,11 +496,12 @@ export function sweepEmergency(now = Date.now()) {
     if (blocked(g, grantor, contact) || isStale(g, grantor, contact)) continue;
     const url = process.env.PUBLIC_URL?.replace(/\/$/, "") || g.url || "";
     if (g.available_at! <= now) {
-      run("UPDATE emergency_grants SET notified_at = ? WHERE id = ?", now, g.id);
+      // conditional, so a grant changed meanwhile (or claimed by another sweep) isn't announced twice
+      if (!Number(run("UPDATE emergency_grants SET notified_at = ? WHERE id = ? AND notified_at IS NULL", now, g.id).changes)) continue;
       void sendMail({ to: g.contact_email, subject: "Your emergency access is ready", title: "Access available", paragraphs: [`The waiting period is over. You can open ${grantor.name}'s account in Settings → Recovery.`], action: settingsAction(url) });
       void sendMail({ to: grantor.email, subject: "Your emergency contact can now get into your account", title: "Waiting period over", paragraphs: [`${g.contact_email} can now open your account. You can still reject the request if they haven't yet.`], action: rejectAction(url, g) });
     } else if (!g.reminded_at && now >= (g.requested_at! + g.available_at!) / 2) {
-      run("UPDATE emergency_grants SET reminded_at = ? WHERE id = ?", now, g.id);
+      if (!Number(run("UPDATE emergency_grants SET reminded_at = ? WHERE id = ? AND reminded_at IS NULL", now, g.id).changes)) continue;
       void sendMail({ to: grantor.email, subject: "Reminder: emergency access to your account is pending", title: "Still waiting for your answer", paragraphs: [`${g.contact_email} gets access on ${when(g.available_at!)} unless you reject the request.`], action: rejectAction(url, g) });
     }
   }

@@ -1,5 +1,5 @@
 import "server-only";
-import { all, one, run, tx } from "./db";
+import { all, claimJob, one, run, tx } from "./db";
 import { logger } from "./log";
 import { isFileId, removeBlobs, sweepBlobs } from "./storage";
 
@@ -13,9 +13,10 @@ export { isFileId };
  *  - deletes an item's attachments when the item is deleted permanently or purged from Recently Deleted, unless
  *    another item (a copy) still uses them;
  *  - deletes a vault's attachments with the vault;
- *  - garbage-collects (at startup and hourly): attachments of vaults that no longer exist, linked attachments no
- *    item uses any more (after an hour), links to items that were never saved (after a day), encrypted files on
- *    disk (or in the S3 bucket) without a database row (after an hour), and item-usage events past their retention.
+ *  - garbage-collects (at startup and hourly, in one server process at a time): attachments of vaults that no longer
+ *    exist, linked attachments no item uses any more (after an hour), links to items that were never saved (after a
+ *    day), encrypted files on disk (or in the S3 bucket) without a database row (after an hour), item-usage events
+ *    past their retention, and expired sign-in handshakes and one-time token records.
  * Attachments uploaded by older apps that never linked them are only removed by a reconcile, which sees every
  * item of the vault, or with their vault.
  */
@@ -36,7 +37,7 @@ function deleteFileRows(ids: string[]): { ids: string[]; bytes: number } {
 /** Links an uploaded or saved attachment to an item (only files of that vault). */
 export function linkFile(fileId: string, itemId: string, vaultId: string) {
   if (!one("SELECT 1 FROM files WHERE id = ? AND vault_id = ?", fileId, vaultId)) return false;
-  run("INSERT OR IGNORE INTO file_refs (file_id, item_id) VALUES (?, ?)", fileId, itemId);
+  run("INSERT INTO file_refs (file_id, item_id) VALUES (?, ?) ON CONFLICT DO NOTHING", fileId, itemId);
   run("UPDATE files SET linked = 1 WHERE id = ?", fileId);
   return true;
 }
@@ -122,6 +123,8 @@ export async function collectGarbage(now = Date.now()) {
       now - HOUR,
     ).map((r) => r.id);
     run("DELETE FROM item_usage WHERE created_at < ?", now - EVENTS_RETENTION_DAYS() * DAY);
+    run("DELETE FROM srp_handshakes WHERE expires_at < ?", now);
+    run("DELETE FROM used_tokens WHERE expires_at < ?", now);
     return deleteFileRows([...new Set([...gone, ...unused])]);
   });
   removeBlobs(doomed.ids);
@@ -133,10 +136,19 @@ export async function collectGarbage(now = Date.now()) {
 
 const g = globalThis as unknown as { __opwGc?: ReturnType<typeof setInterval> };
 
-/** Runs a pass now and then hourly (once per process). */
+/**
+ * Runs a pass now and then hourly. Every server process schedules it; with several of them (one database), the
+ * job_runs row lets only one run each hour's pass (a pass is safe to repeat, this just avoids doing the work N times).
+ */
 export function startGarbageCollection() {
   if (g.__opwGc) return;
   const pass = () => {
+    try {
+      if (!claimJob("garbage-collection", HOUR)) return;
+    } catch (e) {
+      logger.warn("attachment clean-up failed", { error: (e as Error).message });
+      return;
+    }
     collectGarbage().catch((e: Error) => logger.warn("attachment clean-up failed", { error: e.message }));
   };
   pass();

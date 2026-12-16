@@ -239,12 +239,24 @@ function cached(domain: string): Icon | null | undefined {
   }
 }
 
+/** Whole files only: written aside, then renamed — other server processes may share the data directory. */
+function writeWhole(file: string, data: string | Buffer) {
+  const tmp = `${file}.${process.pid}-${crypto.randomBytes(4).toString("hex")}.tmp`;
+  try {
+    fs.writeFileSync(tmp, data);
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
+}
+
 function store(domain: string, icon: Icon | null) {
   try {
     fs.mkdirSync(DIR, { recursive: true });
-    if (icon) fs.writeFileSync(`${fileFor(domain)}.bin`, icon.body);
+    if (icon) writeWhole(`${fileFor(domain)}.bin`, icon.body);
     const meta: Meta = { domain, ok: !!icon, type: icon?.type, fetchedAt: Date.now() };
-    fs.writeFileSync(`${fileFor(domain)}.json`, JSON.stringify(meta));
+    writeWhole(`${fileFor(domain)}.json`, JSON.stringify(meta));
   } catch {
     /* a cache, best effort */
   }
