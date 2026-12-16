@@ -57,6 +57,11 @@ Options:
 Attachments in S3 (ATTACHMENT_STORAGE=s3 and S3_*) are included unless BACKUP_ATTACHMENTS=false.
 `;
 
+const POSTGRES_NOTE =
+  "DATABASE_URL is set: this installation keeps its data in PostgreSQL, and backup.mjs backs up the SQLite database. " +
+  "Back up PostgreSQL with pg_dump — compose.ha.yml's pg-backup service (docker/pg-backup.sh) does it on a schedule, " +
+  "together with server.secret and the attachments on disk. See docs/self-hosting.md#backups-with-postgresql.";
+
 function intEnv(name, fallback, { min = 0 } = {}) {
   const raw = process.env[name];
   if (raw === undefined || raw === "") return fallback;
@@ -294,6 +299,7 @@ main(async () => {
   }
 
   if (cmd !== "now" && cmd !== "schedule") throw new UserError(`Unknown command "${cmd}".\n\n${HELP}`);
+  if (process.env.DATABASE_URL?.trim()) throw new UserError(POSTGRES_NOTE);
   const s3 = s3FromEnv(); // may read S3_SECRET_ACCESS_KEY_FILE, so before dropping privileges
   const includeAttachments = !/^(false|0|no)$/i.test(process.env.BACKUP_ATTACHMENTS?.trim() ?? "");
   if (!includeAttachments && !s3) throw new UserError("BACKUP_ATTACHMENTS=false only applies to attachments in S3 (ATTACHMENT_STORAGE=s3).");

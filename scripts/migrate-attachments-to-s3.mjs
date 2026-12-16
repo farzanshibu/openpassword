@@ -31,22 +31,35 @@ main(async () => {
   const dataDir = dataDirFrom(values["data-dir"]);
   const s3 = s3FromEnv({ required: true });
   const dbPath = path.join(dataDir, DB_FILE);
-  if (!fs.existsSync(dbPath)) throw new UserError(`No database at ${dbPath}.`);
+  const databaseUrl = process.env.DATABASE_URL?.trim(); // PostgreSQL, as for the server
+  if (!databaseUrl && !fs.existsSync(dbPath)) throw new UserError(`No database at ${dbPath}.`);
   dropPrivileges(dataDir);
 
-  const { DatabaseSync } = await sqlite();
-  const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 30_000 });
   let rows;
-  try {
-    rows = db.prepare("SELECT id, size FROM files ORDER BY created_at").all();
-  } finally {
-    db.close();
+  if (databaseUrl) {
+    const { default: pg } = await import("pg");
+    const client = new pg.Client({ connectionString: databaseUrl, application_name: "openpassword migrate-attachments-to-s3" });
+    await client.connect();
+    try {
+      rows = (await client.query("SELECT id, size FROM files ORDER BY created_at")).rows.map((r) => ({ id: r.id, size: Number(r.size) }));
+    } finally {
+      await client.end();
+    }
+  } else {
+    const { DatabaseSync } = await sqlite();
+    const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 30_000 });
+    try {
+      rows = db.prepare("SELECT id, size FROM files ORDER BY created_at").all();
+    } finally {
+      db.close();
+    }
   }
 
   // Refuse to mix two installations in one prefix: each would delete the other's objects as leftovers.
   const secretPath = path.join(dataDir, SECRET_FILE);
-  if (fs.existsSync(secretPath)) {
-    const mine = ownerMarker(fs.readFileSync(secretPath));
+  const secretFromEnv = process.env.OPENPASSWORD_SERVER_SECRET?.trim();
+  if (secretFromEnv || fs.existsSync(secretPath)) {
+    const mine = ownerMarker(secretFromEnv ? Buffer.from(secretFromEnv, "base64") : fs.readFileSync(secretPath));
     const found = await s3.get(OWNER_OBJECT);
     if (found && (await new Response(found.body).text()).trim() !== mine) {
       throw new UserError(`The prefix "${s3.config.prefix}" in ${s3.describe()} belongs to another OpenPassword installation. Use a bucket or S3_PREFIX of its own.`);

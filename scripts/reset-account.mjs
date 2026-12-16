@@ -7,6 +7,9 @@
  *
  *   node scripts/reset-account.mjs <email> [--transfer-to <email>] [--data-dir <dir>] [--url <server URL>] [--yes]
  *
+ * With DATABASE_URL set (PostgreSQL), it works on that database; the server secret comes from OPENPASSWORD_SERVER_SECRET
+ * or server.secret in the data directory, as for the server.
+ *
  * --transfer-to   when <email> is the only owner of an account other people use: makes this member an owner first
  * --yes           do it (without it, the command only says what it would do)
  */
@@ -33,31 +36,71 @@ const fail = (message) => {
 };
 
 if (!email) fail("Usage: node scripts/reset-account.mjs <email> [--transfer-to <email>] [--data-dir <dir>] [--url <server URL>] [--yes]");
+const databaseUrl = process.env.DATABASE_URL?.trim();
 const dbPath = path.join(dataDir, DB_FILE);
 const secretPath = path.join(dataDir, "server.secret");
-if (!fs.existsSync(dbPath) || !fs.existsSync(secretPath)) fail(`No OpenPassword data in ${dataDir} (set OPENPASSWORD_DATA_DIR or --data-dir).`);
+const secretFromEnv = process.env.OPENPASSWORD_SERVER_SECRET?.trim();
+if ((!databaseUrl && !fs.existsSync(dbPath)) || (!secretFromEnv && !fs.existsSync(secretPath))) {
+  fail(`No OpenPassword data in ${dataDir} (set OPENPASSWORD_DATA_DIR or --data-dir${databaseUrl ? ", or OPENPASSWORD_SERVER_SECRET" : ""}).`);
+}
+const serverSecret = secretFromEnv ? Buffer.from(secretFromEnv, "base64") : fs.readFileSync(secretPath);
 
-const db = new DatabaseSync(dbPath, { timeout: 10_000 });
-db.exec("PRAGMA foreign_keys = ON");
-if (db.prepare("PRAGMA user_version").get().user_version < 8) fail("Start the current version of OpenPassword once first, so the database is upgraded.");
+/** The database, SQLite or PostgreSQL (DATABASE_URL), behind the same few async calls. */
+async function openDatabase() {
+  if (!databaseUrl) {
+    const db = new DatabaseSync(dbPath, { timeout: 10_000 });
+    db.exec("PRAGMA foreign_keys = ON");
+    return {
+      get: async (sql, ...p) => db.prepare(sql).get(...p),
+      all: async (sql, ...p) => db.prepare(sql).all(...p),
+      run: async (sql, ...p) => db.prepare(sql).run(...p),
+      schemaVersion: async () => db.prepare("PRAGMA user_version").get().user_version,
+      begin: async () => db.exec("BEGIN IMMEDIATE"),
+      commit: async () => db.exec("COMMIT"),
+      close: async () => db.close(),
+    };
+  }
+  const { default: pg } = await import("pg");
+  // results as node:sqlite returns them (COUNT is a 64-bit integer)
+  const types = { getTypeParser: (oid, format) => (oid === 20 ? Number : pg.types.getTypeParser(oid, format)) };
+  const client = new pg.Client({ connectionString: databaseUrl, types, application_name: "openpassword reset-account" });
+  await client.connect();
+  const q = (sql, p) => {
+    let i = 0;
+    return client.query(sql.replace(/\?/g, () => `$${++i}`), p);
+  };
+  return {
+    get: async (sql, ...p) => (await q(sql, p)).rows[0],
+    all: async (sql, ...p) => (await q(sql, p)).rows,
+    run: async (sql, ...p) => q(sql, p),
+    schemaVersion: async () => (await client.query("SELECT version FROM schema_version").catch(() => ({ rows: [] }))).rows[0]?.version ?? 0,
+    // the write lock every OpenPassword writer takes (WRITE_LOCK in apps/web/src/server/pg-sync.ts)
+    begin: async () => client.query(`BEGIN; SELECT pg_advisory_xact_lock(${0x6f707701})`),
+    commit: async () => client.query("COMMIT"),
+    close: async () => client.end(),
+  };
+}
 
-const user = db.prepare("SELECT * FROM users WHERE email = ? AND kind = 'person'").get(email);
+const db = await openDatabase();
+if ((await db.schemaVersion()) < 8) fail("Start the current version of OpenPassword once first, so the database is upgraded.");
+
+const user = await db.get("SELECT * FROM users WHERE email = ? AND kind = 'person'", email);
 if (!user) fail(`Nobody has the address ${email}.`);
 if (user.auth_method === "sso") fail("This person signs in with single sign-on. An owner can approve a new device, or remove and invite them again.");
 if (user.state === "suspended") fail("This person is suspended. Unsuspend them first.");
-const account = db.prepare("SELECT * FROM accounts WHERE id = ?").get(user.account_id);
-const count = (sql, ...p) => db.prepare(sql).get(...p).n;
-const people = count("SELECT COUNT(*) n FROM users WHERE account_id = ? AND id != ? AND kind = 'person'", account.id, user.id);
-const everyone = count("SELECT COUNT(*) n FROM users WHERE account_id = ? AND id != ?", account.id, user.id);
-const otherOwners = count("SELECT COUNT(*) n FROM users WHERE account_id = ? AND id != ? AND role = 'owner' AND state = 'active' AND kind = 'person'", account.id, user.id);
+const account = await db.get("SELECT * FROM accounts WHERE id = ?", user.account_id);
+const count = async (sql, ...p) => Number((await db.get(sql, ...p)).n);
+const people = await count("SELECT COUNT(*) n FROM users WHERE account_id = ? AND id != ? AND kind = 'person'", account.id, user.id);
+const everyone = await count("SELECT COUNT(*) n FROM users WHERE account_id = ? AND id != ?", account.id, user.id);
+const otherOwners = await count("SELECT COUNT(*) n FROM users WHERE account_id = ? AND id != ? AND role = 'owner' AND state = 'active' AND kind = 'person'", account.id, user.id);
 
 let heir = null;
 if (user.role === "owner" && people > 0 && otherOwners === 0) {
   if (!transferTo) {
-    const members = db.prepare("SELECT email, name, role FROM users WHERE account_id = ? AND id != ? AND kind = 'person' AND state = 'active'").all(account.id, user.id);
+    const members = await db.all("SELECT email, name, role FROM users WHERE account_id = ? AND id != ? AND kind = 'person' AND state = 'active'", account.id, user.id);
     fail(`${email} is the only owner of “${account.name}”. Choose who owns it now with --transfer-to:\n${members.map((m) => `  ${m.email} (${m.name}, ${m.role})`).join("\n")}`);
   }
-  heir = db.prepare("SELECT * FROM users WHERE account_id = ? AND email = ? AND kind = 'person' AND state = 'active' AND id != ?").get(account.id, transferTo, user.id);
+  heir = await db.get("SELECT * FROM users WHERE account_id = ? AND email = ? AND kind = 'person' AND state = 'active' AND id != ?", account.id, transferTo, user.id);
   if (!heir) fail(`${transferTo} isn't an active member of “${account.name}”.`);
 } else if (transferTo) {
   fail("--transfer-to is only for the only owner of an account other people use.");
@@ -69,26 +112,30 @@ console.log(wholeAccount ? "Completing the link erases the whole account: nobody
 if (heir) console.log(`${heir.name} <${heir.email}> becomes an owner now.`);
 if (!yes) {
   console.log("\nNothing changed. Run again with --yes to continue.");
+  await db.close();
   process.exit(0);
 }
 
 const now = Date.now();
 const id = crypto.randomBytes(18).toString("base64url");
-db.exec("BEGIN IMMEDIATE");
+await db.begin();
 if (heir) {
-  db.prepare("UPDATE users SET role = 'owner' WHERE id = ?").run(heir.id);
-  const group = db.prepare("SELECT id FROM groups_ WHERE account_id = ? AND name = 'Owners' AND builtin = 1").get(account.id);
-  if (group) db.prepare("INSERT OR IGNORE INTO group_members (group_id, user_id) VALUES (?, ?)").run(group.id, heir.id);
+  await db.run("UPDATE users SET role = 'owner' WHERE id = ?", heir.id);
+  const group = await db.get("SELECT id FROM groups_ WHERE account_id = ? AND name = 'Owners' AND builtin = 1", account.id);
+  if (group) await db.run("INSERT INTO group_members (group_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING", group.id, heir.id);
 }
-db.prepare("UPDATE account_resets SET state = 'cancelled' WHERE user_id = ? AND state != 'done'").run(user.id);
-db.prepare("INSERT INTO account_resets (id, user_id, state, operator, created_at, ready_at, reminded_at, url, expires_at) VALUES (?,?,'waiting',?,?,?,?,?,?)").run(
+await db.run("UPDATE account_resets SET state = 'cancelled' WHERE user_id = ? AND state != 'done'", user.id);
+await db.run(
+  "INSERT INTO account_resets (id, user_id, state, operator, created_at, ready_at, reminded_at, url, expires_at) VALUES (?,?,'waiting',?,?,?,?,?,?)",
   id, user.id, JSON.stringify({ transferredTo: heir?.email ?? null }), now, now, now, url, now + 7 * 864e5,
 );
-db.prepare("INSERT INTO activity (id, account_id, user_id, action, target_type, target_id, details, created_at) VALUES (?,?,?,?,'user',?,?,?)").run(
+await db.run(
+  "INSERT INTO activity (id, account_id, user_id, action, target_type, target_id, details, created_at) VALUES (?,?,?,?,'user',?,?,?)",
   crypto.randomBytes(12).toString("hex"), account.id, user.id, "account_reset.scheduled", user.id, JSON.stringify({ operator: true, transferredTo: heir?.email ?? null }), now,
 );
-db.exec("COMMIT");
+await db.commit();
+await db.close();
 
 // The same derivation as apps/web/src/server/account-reset.ts.
-const token = crypto.createHmac("sha256", fs.readFileSync(secretPath)).update(`account-reset:finish:${id}`).digest("base64url");
+const token = crypto.createHmac("sha256", serverSecret).update(`account-reset:finish:${id}`).digest("base64url");
 console.log(`\nSend this link to ${user.name} over a channel you trust. It works once, for 7 days, until they sign in:\n\n  ${url}/recover/reset#${id}.${token}\n`);

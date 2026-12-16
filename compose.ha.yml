@@ -1,0 +1,149 @@
+# OpenPassword with two server processes behind Caddy's load balancer, on PostgreSQL — an example of running more than
+# one instance (for availability: one can restart or fail while the other serves). It's a separate project
+# (openpassword-ha) with its own volumes: it doesn't touch an installation started from docker-compose.yml.
+#
+#   cp .env.example .env        # set DOMAIN, and POSTGRES_PASSWORD (letters and digits, e.g. `openssl rand -hex 24`)
+#   docker compose -f compose.ha.yml up -d
+#
+# What the processes share: the PostgreSQL database (everything, including sign-in handshakes, rate limits, one-time
+# tokens and background-job runs) and the `data` volume — server.secret, and the attachments unless they are in S3.
+# Both processes run on this one host here. To put them on different hosts, use S3 for attachments
+# (ATTACHMENT_STORAGE=s3) and give every process the same OPENPASSWORD_SERVER_SECRET (`base64 < server.secret`)
+# instead of a shared volume. Full guide: docs/self-hosting.md#several-server-instances-postgresql
+
+name: openpassword-ha
+
+x-app-image: &app-image
+  image: ${OPENPASSWORD_IMAGE:-openpassword:local}
+  build:
+    context: .
+    dockerfile: Dockerfile
+
+x-database-url: &database-url postgres://openpassword:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/openpassword
+
+x-web: &web
+  <<: *app-image
+  restart: unless-stopped
+  init: true
+  depends_on:
+    postgres:
+      condition: service_healthy
+  environment:
+    DATABASE_URL: *database-url
+    OPENPASSWORD_SERVER_SECRET: ${OPENPASSWORD_SERVER_SECRET:-} # empty: server.secret in the shared data volume
+    ATTACHMENT_STORAGE: ${ATTACHMENT_STORAGE:-disk} # disk = the shared data volume; s3 for processes on several hosts
+    S3_ENDPOINT: ${S3_ENDPOINT:-}
+    S3_BUCKET: ${S3_BUCKET:-}
+    S3_REGION: ${S3_REGION:-us-east-1}
+    S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+    S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+    S3_PATH_STYLE: ${S3_PATH_STYLE:-}
+    S3_PREFIX: ${S3_PREFIX:-attachments/}
+    SECURITY_CONTACT: ${SECURITY_CONTACT:-}
+    DOMAIN: ${DOMAIN:-localhost}
+    HTTPS_PORT: ${HTTPS_PORT:-443}
+    PUBLIC_URL: ${PUBLIC_URL:-}
+    SMTP_URL: ${SMTP_URL-smtp://mailpit:1025}
+    MAIL_FROM: ${MAIL_FROM:-OpenPassword <no-reply@openpassword.local>}
+    ALLOW_SIGNUPS: ${ALLOW_SIGNUPS:-true}
+    SIGNUP_EMAIL_VERIFICATION: ${SIGNUP_EMAIL_VERIFICATION:-true}
+    ATTACHMENT_QUOTA_MB: ${ATTACHMENT_QUOTA_MB:-1024}
+    RECOVERY_COOLDOWN_HOURS: ${RECOVERY_COOLDOWN_HOURS:-24}
+    ALLOW_ACCOUNT_RESET: ${ALLOW_ACCOUNT_RESET:-true}
+    ACCOUNT_RESET_DELAY_HOURS: ${ACCOUNT_RESET_DELAY_HOURS:-168}
+    METRICS_TOKEN: ${METRICS_TOKEN:-} # scrape each process: web1:3000 and web2:3000 (counters are per process)
+    OPENPASSWORD_DUO_BYPASS: ${OPENPASSWORD_DUO_BYPASS:-}
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    LOG_FORMAT: ${LOG_FORMAT:-json}
+  volumes:
+    - data:/data
+  expose:
+    - "3000"
+  healthcheck:
+    test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+    interval: 30s
+    timeout: 5s
+    start_period: 20s
+    start_interval: 2s
+    retries: 3
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: openpassword
+      POSTGRES_DB: openpassword
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openpassword -d openpassword"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      start_interval: 1s
+      retries: 5
+
+  web1:
+    <<: *web
+  web2:
+    <<: *web
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      web1:
+        condition: service_healthy
+      web2:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      HTTP_PORT: ${HTTP_PORT:-80}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
+      HSTS_MAX_AGE: ${HSTS_MAX_AGE:-31536000}
+      CADDY_GLOBAL_OPTIONS: ${CADDY_GLOBAL_OPTIONS:-}
+    ports:
+      - "${HTTP_PORT:-80}:${HTTP_PORT:-80}"
+      - "${HTTPS_PORT:-443}:${HTTPS_PORT:-443}"
+      - "${HTTPS_PORT:-443}:${HTTPS_PORT:-443}/udp"
+    volumes:
+      - ./docker/Caddyfile.ha:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  # Catches all outgoing email (see docker-compose.yml). Its web UI is on 127.0.0.1 only — never publish it.
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    environment:
+      MP_MAX_MESSAGES: 500
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+
+  # pg_dump of the database plus server.secret and the attachments on disk, every BACKUP_INTERVAL_HOURS into
+  # ./backups (scripts/backup.mjs is for SQLite installations). Run one now:
+  #   docker compose -f compose.ha.yml exec pg-backup /pg-backup.sh now
+  pg-backup:
+    image: postgres:17-alpine # the server's version, so pg_dump matches it
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/pg-backup.sh"]
+    environment:
+      DATABASE_URL: *database-url
+      OPENPASSWORD_SERVER_SECRET: ${OPENPASSWORD_SERVER_SECRET:-}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+    volumes:
+      - ./docker/pg-backup.sh:/pg-backup.sh:ro
+      - data:/data
+      - ${BACKUP_DIR:-./backups}:/backups
+
+volumes:
+  data:
+  pgdata:
+  caddy_data:
+  caddy_config:

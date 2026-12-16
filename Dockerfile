@@ -2,7 +2,8 @@
 #
 # OpenPassword production image: the Next.js web app (standalone output) plus the backup/restore
 # scripts. Build from the repository root:  docker build -t openpassword .
-# node:sqlite (built into Node ≥ 22.13, no native modules) stores everything in /data.
+# node:sqlite (built into Node ≥ 22.13, no native modules) stores everything in /data — or, with
+# DATABASE_URL=postgres://…, the database is PostgreSQL (the pure-JS `pg` driver; compose.ha.yml).
 
 ARG NODE_VERSION=24
 
