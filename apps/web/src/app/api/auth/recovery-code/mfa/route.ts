@@ -25,6 +25,7 @@ export const POST = route(async (req) => {
     logActivity(req, user.account_id, user.id, "recovery_code.failed", { type: "user", id: user.id }, { reason: "mfa" });
     throw new HttpError(401, "bad_code", b.duo ? msg("Duo didn't approve this recovery. Start the Duo prompt again.") : b.webauthn ? msg("That security key wasn't accepted.") : b.recoveryCode ? msg("That two-factor recovery code isn't valid.") : msg("That code isn't right. Check your authenticator app."));
   }
-  run("DELETE FROM mfa_challenges WHERE token_hash = ?", tokenHash);
+  // Single use, also when two requests passed together (on any server process).
+  if (!one("DELETE FROM mfa_challenges WHERE token_hash = ? RETURNING token_hash", tokenHash)) throw new HttpError(401, "mfa_expired", msg("This recovery attempt expired. Start again."));
   return json(readyAfterMfa(attempt, user));
 });

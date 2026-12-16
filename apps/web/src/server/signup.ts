@@ -1,7 +1,7 @@
 import "server-only";
 import crypto from "node:crypto";
 import type { SignupConfig } from "@openpassword/core";
-import { one, run } from "./db";
+import { one, run, serialized } from "./db";
 import { HttpError, sha256hex } from "./http";
 import { sendMail } from "./mail";
 import { msg } from "@openpassword/core";
@@ -80,6 +80,11 @@ export async function startEmailVerification(email: string, signinUrl: string) {
 
 /** Checks the emailed code; returns a one-time token the signup request presents. */
 export function verifyEmailCode(verificationId: string, code: string): { emailToken: string } {
+  // one step (see serialized), so concurrent guesses can't exceed MAX_ATTEMPTS
+  return serialized(() => checkEmailCode(verificationId, code));
+}
+
+function checkEmailCode(verificationId: string, code: string): { emailToken: string } {
   const row = one<VerificationRow>("SELECT * FROM email_verifications WHERE id = ?", verificationId);
   const now = Date.now();
   if (!row || row.expires_at < now || row.attempts >= MAX_ATTEMPTS || row.token_hash) {

@@ -1,7 +1,7 @@
 import "server-only";
 import type { RecoveryOverview } from "@/lib/recovery-types";
 import { pendingReset, resetDelayHours, resetEnabled, sweepResets } from "./account-reset";
-import { all, one } from "./db";
+import { all, claimJob, one } from "./db";
 import { openRequests, readyContacts, contactsOf, sweepEmergency } from "./emergency";
 import { logger } from "./log";
 import { policiesOf, type AccountRow, type UserRow } from "./http";
@@ -39,10 +39,14 @@ export function recoveryOverview(u: UserRow, a: AccountRow): RecoveryOverview {
 
 const g = globalThis as unknown as { __opwRecoverySweep?: NodeJS.Timeout };
 
-/** Reminder emails for waiting emergency requests and resets: now, then hourly (from server startup). */
+/**
+ * Reminder emails for waiting emergency requests and resets: now, then hourly (from server startup). With several server
+ * processes on one database, the job_runs row lets only one of them send each hour's reminders.
+ */
 export function startRecoveryReminders() {
   const run = () => {
     try {
+      if (!claimJob("recovery-reminders", 3600_000)) return;
       sweepEmergency();
       sweepResets();
     } catch (e) {

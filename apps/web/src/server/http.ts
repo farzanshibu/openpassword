@@ -158,12 +158,45 @@ export const newId = () => crypto.randomBytes(16).toString("base64url").toLowerC
 export const sha256hex = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 
 let secretCache: Buffer | null = null;
-/** Per-installation secret for HMACs (fake salts for unknown emails). */
+/**
+ * Per-installation secret for HMACs (fake salts for unknown emails, rate-limit keys) and for sealing secrets at rest
+ * (two-factor secrets, sign-in handshakes). Every server process of an installation must use the same one: it is
+ * server.secret in the data directory (shared by the processes, or copied to each), or OPENPASSWORD_SERVER_SECRET
+ * (that file's bytes, base64) for processes that share no directory.
+ */
 export function serverSecret(): Buffer {
   if (secretCache) return secretCache;
   const p = path.join(DATA_DIR, "server.secret");
+  const given = process.env.OPENPASSWORD_SERVER_SECRET?.trim();
+  if (given) {
+    const secret = Buffer.from(given, "base64");
+    if (secret.length < 32) throw new Error("OPENPASSWORD_SERVER_SECRET must be at least 32 bytes, base64-encoded (for example `base64 < server.secret`).");
+    if (fs.existsSync(p) && !fs.readFileSync(p).equals(secret)) {
+      throw new Error(`OPENPASSWORD_SERVER_SECRET isn't the secret in ${p}: two-factor secrets sealed with that one would no longer open. Set it to \`base64 < server.secret\`, or remove one of them.`);
+    }
+    return (secretCache = secret);
+  }
   fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (!fs.existsSync(p)) fs.writeFileSync(p, crypto.randomBytes(32), { mode: 0o600 });
+  if (!fs.existsSync(p)) {
+    // Several server processes may share the data directory and start together: write the whole file under another
+    // name and link it into place, which fails if another process was first (and then its secret is the one).
+    const tmp = `${p}.${process.pid}-${crypto.randomBytes(4).toString("hex")}.tmp`;
+    fs.writeFileSync(tmp, crypto.randomBytes(32), { mode: 0o600 });
+    try {
+      fs.linkSync(tmp, p);
+    } catch (e) {
+      // file systems without hard links: exclusive create instead
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") {
+        try {
+          fs.writeFileSync(p, fs.readFileSync(tmp), { mode: 0o600, flag: "wx" });
+        } catch (e2) {
+          if ((e2 as NodeJS.ErrnoException).code !== "EEXIST") throw e2;
+        }
+      }
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+  }
   secretCache = fs.readFileSync(p);
   return secretCache;
 }

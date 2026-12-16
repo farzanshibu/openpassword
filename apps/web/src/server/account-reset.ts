@@ -4,7 +4,7 @@ import type { EncBlob, Keyset } from "@openpassword/core";
 import { RESET_PHRASE, type ResetPlan, type ResetStatus } from "@/lib/recovery-types";
 import { deviceLabel, throttle, validateKeyset, validateSrpSetup } from "./auth";
 import { endSessions, rotateCredentialStamp } from "./credentials";
-import { all, one, run, tx } from "./db";
+import { all, one, run, serialized, tx } from "./db";
 import { HttpError, accountById, appUrl, clientIp, logActivity, serverSecret, sha256hex, userById, type AccountRow, type UserRow } from "./http";
 import { sendMail } from "./mail";
 import { resetMfa } from "./mfa";
@@ -193,6 +193,11 @@ function assertAllowed(r: Pick<ResetRow, "user_id" | "operator">): UserRow {
 export function verifyReset(req: Request, resetId: string, code: string): ResetStatus {
   assertEnabled();
   throttle(`reset:${clientIp(req)}`, 30, 3600_000);
+  // one step (see serialized), so concurrent guesses can't exceed MAX_CODE_ATTEMPTS
+  return serialized(() => checkResetCode(resetId, code));
+}
+
+function checkResetCode(resetId: string, code: string): ResetStatus {
   const now = Date.now();
   const r = one<ResetRow>("SELECT * FROM account_resets WHERE id = ? AND state = 'email'", resetId);
   const bad = new HttpError(400, "bad_code", msg("That code isn't right, or it has expired."));
@@ -414,7 +419,8 @@ export function sweepResets(now = Date.now()) {
   for (const r of all<ResetRow>("SELECT * FROM account_resets WHERE state = 'waiting' AND expires_at > ? AND (reminded_at IS NULL OR reminded_at <= ?)", now, now - 864e5)) {
     const u = userById(r.user_id)!;
     const url = process.env.PUBLIC_URL?.replace(/\/$/, "") || r.url || "";
-    run("UPDATE account_resets SET reminded_at = ? WHERE id = ?", now, r.id);
+    // conditional on the value just read, so a reminder another sweep sent meanwhile isn't sent again
+    if (!Number(run("UPDATE account_resets SET reminded_at = ? WHERE id = ? AND reminded_at IS NOT DISTINCT FROM ?", now, r.id, r.reminded_at).changes)) continue;
     const ready = r.ready_at! <= now;
     void sendMail({
       to: u.email,

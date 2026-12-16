@@ -69,9 +69,19 @@ export async function sendMail(m: Mail): Promise<boolean> {
   try {
     const dir = path.join(DATA_DIR, "outbox");
     fs.mkdirSync(dir, { recursive: true });
-    // The sequence number keeps two messages to the same address in the same millisecond apart.
-    const file = path.join(dir, `${Date.now()}-${String(outboxSeq++ % 1000).padStart(3, "0")}-${m.to.replace(/[^a-z0-9@.]/gi, "_")}.eml`);
-    fs.writeFileSync(file, `From: ${from}\nTo: ${m.to}\nSubject: ${m.subject}\nContent-Type: text/plain; charset=utf-8\n\n${text}\n`);
+    // The sequence number keeps two messages to the same address in the same millisecond apart — also when several
+    // server processes share the data directory (exclusive create, next number if taken).
+    const content = `From: ${from}\nTo: ${m.to}\nSubject: ${m.subject}\nContent-Type: text/plain; charset=utf-8\n\n${text}\n`;
+    let file = "";
+    for (let tries = 0; ; tries++) {
+      file = path.join(dir, `${Date.now()}-${String(outboxSeq++ % 1000).padStart(3, "0")}-${m.to.replace(/[^a-z0-9@.]/gi, "_")}.eml`);
+      try {
+        fs.writeFileSync(file, content, { flag: "wx" });
+        break;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "EEXIST" || tries >= 1000) throw e;
+      }
+    }
     // The file name contains the address: log it only outside production.
     logger.info("mail: SMTP_URL not set, saved to the outbox", {
       subject: m.subject,
