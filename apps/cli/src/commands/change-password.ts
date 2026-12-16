@@ -1,5 +1,4 @@
 /** opw item change-password — change a login's password on its website, in a browser (docs/password-changer.md). */
-import { configDir } from "@openpassword/sdk/fs-util";
 import path from "node:path";
 import type { Invocation } from "../args.ts";
 import { changePassword, type ChangeOutcome } from "../changepw/flow.ts";
@@ -106,7 +105,7 @@ export async function itemChangePasswordCmd(inv: Invocation): Promise<number> {
     info(`${bold(`Change the password of "${item.title}"`)}${credentials.username ? ` (${credentials.username})` : ""} on ${site}.`);
     info(
       dim(
-        `OpenPassword opens ${endpoint ? `a tab in the browser at ${endpoint.host}` : "a browser window"}, makes a new password, saves it in the item as pending, and changes it on the site. ` +
+        `OpenPassword opens ${endpoint ? `a tab in the browser at ${endpoint.host}` : "a browser window of its own"}, makes a new password, saves it in the item as pending, and changes it on the site. ` +
           (model ? `When its rules don't know the next step it asks ${model.label}, sending an outline of the page: never a password, a code${inv.flags["model-sees-username"] ? "" : " or your username"}.` : "It uses its built-in rules only (add --model to let a model help find the page)."),
       ),
     );
@@ -133,8 +132,9 @@ export async function itemChangePasswordCmd(inv: Invocation): Promise<number> {
       else {
         const executable = flagStr(inv, "browser") ?? findBrowser();
         if (!executable) throw new CliError("No Chrome, Chromium, Edge or Brave was found.", { hint: "Install one, or Playwright's Chromium (npx playwright install chromium), or give its path with --browser. Or use a browser you started with --cdp-endpoint." });
-        const profileDir = path.resolve(flagStr(inv, "browser-profile") ?? path.join(configDir(), "change-password-browser"));
-        if (!isJson()) info(dim(`  Starting ${path.basename(executable)} (profile ${profileDir})`));
+        const kept = flagStr(inv, "browser-profile");
+        const profileDir = kept ? path.resolve(kept) : undefined;
+        if (!isJson()) info(dim(`  Starting ${path.basename(executable)} in a sandbox (${profileDir ? `profile ${profileDir}` : "a new, empty profile, deleted afterwards"}; nothing else can connect to it)`));
         browser = await launchBrowser({ executable, profileDir, headless: !!inv.flags.headless, signal: ac.signal });
         cdp = browser.cdp;
       }

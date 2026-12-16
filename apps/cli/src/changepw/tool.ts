@@ -1,8 +1,12 @@
 /**
  * `change_website_password` (opw mcp serve --allow-password-change): an agent asks OpenPassword to change a login's
- * password on its website, in the browser at the DevTools endpoint the person configured. The person approves every
- * change (MCP elicitation; a client that can't ask gets a refusal). OpenPassword generates the password, keeps it in
- * the item, fills the site's form and tells the agent only how it went.
+ * password on its website. The person approves every change (MCP elicitation; a client that can't ask gets a
+ * refusal). OpenPassword generates the password, keeps it in the item, fills the site's form and tells the agent only
+ * how it went.
+ *
+ * The change runs in a sandbox browser OpenPassword starts itself (browser.ts: DevTools on a pipe, a throwaway
+ * profile, no extensions), not in the agent's browser: nothing the agent drives can read the old or the new password
+ * from the page. Only `--password-change-browser agent` uses the browser at the agent's DevTools endpoint.
  */
 import { findItem, findVault, type Data } from "@openpassword/sdk/lookup";
 import { parseRef, resolveRef } from "@openpassword/sdk/refs";
@@ -10,9 +14,10 @@ import { clean, forbidden, vaultName } from "../mcp/exposure.ts";
 import { findProject } from "../mcp/hook/project.ts";
 import type { JsonSchema, Tool } from "../mcp/protocol.ts";
 import { Cdp, CdpError } from "../mcp/signin/cdp.ts";
-import { checkEndpoint, displayHost, projectProblem } from "../mcp/signin/policy.ts";
+import { checkEndpoint, DEFAULT_CDP_ENDPOINT, displayHost, projectProblem } from "../mcp/signin/policy.ts";
 import { itemQuery } from "../mcp/signin/tool.ts";
 import type { Ctx } from "../session.ts";
+import { findBrowser, SandboxBrowser } from "./browser.ts";
 import { changePassword, type ChangeLimits, type ChangeTiming } from "./flow.ts";
 import { assertNoSecrets, SecretLeakError } from "./outline.ts";
 import { PendingChange } from "./pending.ts";
@@ -21,7 +26,13 @@ import { changePolicy, changeProblem, changeStarts, changeWebsites, credentialsO
 
 /** What the person starting the server decided (flags on `opw mcp serve`). */
 export interface PasswordChangeSettings {
-  endpoint: string;
+  /**
+   * sandbox: a browser window OpenPassword starts (the default); headless: the same without a window (nobody can
+   * step in); agent: the agent's browser at `endpoint`, where anything with DevTools access can read what is filled
+   */
+  browser: "sandbox" | "headless" | "agent";
+  /** agent only */
+  endpoint: string | null;
   /** null: rules only */
   model: ModelSpec | null;
 }
@@ -34,6 +45,8 @@ export interface ChangeToolOptions {
   timing?: Partial<ChangeTiming>;
   limits?: Partial<ChangeLimits>;
   onModelRequest?: (p: Prompt) => void;
+  /** tests: the sandbox browser */
+  sandbox?: SandboxBrowser;
 }
 
 export const CHANGE_NOTE =
@@ -42,7 +55,15 @@ export const CHANGE_NOTE =
 const str = (description: string, maxLength = 500): JsonSchema => ({ type: "string", description, maxLength });
 
 export function changePasswordTool(o: ChangeToolOptions): Tool {
-  const endpoint = checkEndpoint(o.settings.endpoint);
+  const inAgentBrowser = o.settings.browser === "agent";
+  const endpoint = inAgentBrowser ? checkEndpoint(o.settings.endpoint ?? DEFAULT_CDP_ENDPOINT) : null;
+  const headless = o.settings.browser === "headless";
+  const sandbox = inAgentBrowser ? null : (o.sandbox ?? new SandboxBrowser({ executable: () => findBrowser({ env: o.env ?? process.env }), headless }));
+  const where = inAgentBrowser
+    ? "in your browser"
+    : headless
+      ? "in a hidden browser OpenPassword starts for it, which the agent can't reach"
+      : "in a browser window OpenPassword opens for it, which the agent can't reach";
   let tail: Promise<unknown> = Promise.resolve();
   const oneAtATime = <T>(fn: () => Promise<T>): Promise<T> => {
     const next = tail.then(fn, fn);
@@ -55,7 +76,7 @@ export function changePasswordTool(o: ChangeToolOptions): Tool {
     name: "change_website_password",
     title: "Change a website password",
     description:
-      "Change the password of a login from OpenPassword on its website, in the browser. OpenPassword opens the site's change-password page, signs in if the site asks, generates the new password, saves it in the item before submitting, fills the form and checks what the site says; you get only how it went, never a password. The user approves each change. A CAPTCHA, a second factor the login doesn't have or an email to confirm stops it (need_human): tell the user.",
+      `Change the password of a login from OpenPassword on its website. OpenPassword does it ${inAgentBrowser ? "in the browser at your DevTools endpoint" : "in a sandbox browser of its own, which you can't reach"}: it opens the site's change-password page, signs in if the site asks, generates the new password, saves it in the item before submitting, fills the form and checks what the site says; you get only how it went, never a password. The user approves each change. A CAPTCHA, a second factor the login doesn't have or an email to confirm stops it (need_human): tell the user.`,
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -94,7 +115,7 @@ export function changePasswordTool(o: ChangeToolOptions): Tool {
         }
         const answer = await elicit("approve_password_change", {
           message:
-            `An AI agent wants to change the password of "${clean(item.title, 120)}" (vault ${clean(vName, 80)}) on ${site}, in your browser. OpenPassword generates the new password, saves it in the item before submitting it, fills the site's form itself and keeps the old password in the item's history; the agent sees neither. ` +
+            `An AI agent wants to change the password of "${clean(item.title, 120)}" (vault ${clean(vName, 80)}) on ${site}, ${where}. OpenPassword generates the new password, saves it in the item before submitting it, fills the site's form itself and keeps the old password in the item's history; the agent sees neither. ` +
             (modelName ? `Outlines of the pages (never a password or code) may be sent to ${modelName}. ` : "") +
             "Allow it?",
           requestedSchema: { type: "object", properties: {} },
@@ -117,11 +138,12 @@ export function changePasswordTool(o: ChangeToolOptions): Tool {
           const pending = new PendingChange({ update: (m) => ctx.updateItem(item.id, m) }, { site, userId: ctx.user.id, item: item.id });
           let cdp: Cdp;
           try {
-            cdp = await Cdp.connect(endpoint, signal);
+            cdp = endpoint ? await Cdp.connect(endpoint, signal) : await sandbox!.cdp();
           } catch (e) {
             if (e instanceof CdpError) throw forbidden(e.message);
             throw e;
           }
+          let keepOpen = false;
           try {
             const outcome = await changePassword({
               cdp,
@@ -139,9 +161,11 @@ export function changePasswordTool(o: ChangeToolOptions): Tool {
               limits: o.limits,
               closeTabOnSuccess: true,
             });
+            // a window the person can still use (a CAPTCHA, a code, a look at what went wrong) stays a while
+            keepOpen = outcome.status !== "changed" && !headless;
             const result = {
               status: outcome.status,
-              message: outcome.message,
+              message: headless && outcome.status === "need_human" ? `${outcome.message.replace(/ Finish it in the browser window on [^,]*, then try again\./, "")} The browser is hidden, so nobody can step in: the user can change it with opw item change-password ${item.id}.` : outcome.message,
               site: outcome.site,
               item: { id: item.id, title: clean(item.title) },
               submitted: outcome.submitted,
@@ -158,9 +182,13 @@ export function changePasswordTool(o: ChangeToolOptions): Tool {
             }
             return result;
           } finally {
-            cdp.close();
+            if (sandbox) await sandbox.release(keepOpen);
+            else cdp.close();
           }
         });
       })(),
+    close: async () => {
+      await sandbox?.close();
+    },
   };
 }

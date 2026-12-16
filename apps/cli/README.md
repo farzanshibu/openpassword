@@ -308,8 +308,8 @@ Entra ID and Google: **[docs/scim.md](../../docs/scim.md)**.
 references, never values (`--vault`, `--environment`, `--read-only`; `--allow-run` and `--allow-mount` are opt-in).
 With `--allow-sign-in`, an agent that drives a browser can have OpenPassword sign it in to a website: the login is
 filled into the tab through the browser's DevTools endpoint and the agent hears only whether it worked. With
-`--allow-password-change`, it can ask OpenPassword to change a login's password on its website (you approve each one;
-see [docs/password-changer.md](../../docs/password-changer.md)).
+`--allow-password-change`, it can ask OpenPassword to change a login's password on its website, in a sandbox browser
+the agent can't reach (you approve each one; see [docs/password-changer.md](../../docs/password-changer.md)).
 `opw agent hook` is the hook that keeps those agents from reading `.env` files or printing secrets. Setup, the
 plugin and what this does not protect against: **[docs/ai-agents.md](../../docs/ai-agents.md)**.
 
@@ -628,9 +628,10 @@ All in the config directory (created 0700; files 0600, written atomically):
 | `offline/<user>.json` | Offline copy: ciphertext only, as on the server |
 | `sa-cache/<hash>.json` | Service account session cache, encrypted with a key derived from the token |
 | `plugins.d/<id>.json` | Your own shell plugin definitions (no secrets) |
-| `change-password-browser/` | The browser profile `item change-password` uses (cookies of the sites it signed in to) |
 
-Decrypted values only touch disk when you ask for it (`-o` files, `document get`).
+Decrypted values only touch disk when you ask for it (`-o` files, `document get`). `item change-password` keeps no
+browser profile here: its sandbox browser gets a new one in the system's temporary directory and deletes it
+afterwards (unless you name one with `--browser-profile`).
 
 ## Building and testing
 

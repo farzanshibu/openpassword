@@ -30,8 +30,9 @@ leak, and the hook refuses the usual ways of reading a value.
 - Files you attach yourself (`@.env` in Claude Code) reach the model without any tool call, so no hook runs.
 - **Signing in to websites** (`--allow-sign-in`) keeps the password and one-time code out of tool results, but an
   agent that has its own DevTools connection to that browser can read what was filled, or the request that sends
-  it. See [what it protects](#what-signing-in-protects-and-what-it-doesnt). The same goes for
-  [changing website passwords](#changing-website-passwords) (`--allow-password-change`).
+  it. See [what it protects](#what-signing-in-protects-and-what-it-doesnt).
+  [Changing website passwords](#changing-website-passwords) (`--allow-password-change`) doesn't have that gap: it
+  runs in a sandbox browser of OpenPassword's own, which the agent can't connect to.
 
 If a secret did reach a conversation, rotate it.
 
@@ -165,9 +166,10 @@ revision, and the `initialize` handshake of 2025-11-25 and earlier.
 | `--allow-mount` | adds `mount_environment` |
 | `--allow-sign-in` | adds `sign_in_to_website`; you approve each sign-in |
 | `--sign-in-site <site>` | sign-ins to this site (and its subdomains) don't ask you (repeatable) |
-| `--cdp-endpoint <url>` | the browser's DevTools endpoint (default `http://127.0.0.1:9222`), for signing in and changing passwords |
+| `--cdp-endpoint <url>` | the browser's DevTools endpoint (default `http://127.0.0.1:9222`), for signing in (and for `--password-change-browser agent`) |
 | `--sign-in-show-username` | results name the account that was signed in to |
 | `--allow-password-change` | adds `change_website_password`; you approve each change |
+| `--password-change-browser <sandbox\|headless\|agent>` | where changes run: a sandbox browser window OpenPassword starts, which the agent can't reach (`sandbox`, the default); the same without a window (`headless`); the agent's browser at `--cdp-endpoint` (`agent`) |
 | `--password-change-model <provider[:model]>` | a model that helps find the change-password form (page outlines only): `gemini`, `anthropic`, `openai:<model>` |
 | `--password-change-model-url <url>` | the OpenAI-compatible endpoint for `--password-change-model openai:<model>` |
 | `--account <name>` | which signed-in account |
@@ -286,7 +288,7 @@ blocks signing in.
 
 With `--allow-password-change`, an agent can ask OpenPassword to change a login's password on its website:
 `change_website_password` with the login (`item`, and optionally `vault` and a `url` to start from). OpenPassword
-opens a tab in the browser at `--cdp-endpoint`, finds the site's change-password form (its
+starts a [sandbox browser](password-changer.md#the-sandbox) of its own, finds the site's change-password form (its
 `/.well-known/change-password` URL, a list of known sites, its own rules), signs in if the site asks, generates the
 new password, **saves it in the item as a pending change before submitting it**, fills the form and checks what the
 site says. Once the site confirms, the new password becomes the item's password and the old one goes into its
@@ -296,11 +298,18 @@ password.
 - **You approve every change** in the agent's app (MCP elicitation); there is no pre-approval flag, and a client
   that can't ask you gets a refusal. Pages are checked as for signing in: HTTPS (or this machine), one of the
   login's websites, and the project's `signIn` limits in `.openpassword/agent.json`.
+- **Neither model gets the old or the new password.** The sandbox talks to OpenPassword over a pipe, not a
+  DevTools port, has a throwaway profile and no extensions, so the agent (and any browser tool it has) can't read the
+  page. `--password-change-browser agent` gives that up: the change then runs in the agent's browser, where anything
+  with DevTools access can read what is filled.
 - **A model is optional** (`--password-change-model`). It only sees a sanitized outline of the page (no field
-  values, passwords, codes, cookies or usernames) and answers with one action from a fixed list that is checked
-  before it is done. It is not the agent's model: the agent never sees the outline either.
+  values; passwords, codes and usernames removed wherever the page shows them; no cookies) and answers with one
+  action from a fixed list that is checked before it is done. It is not the agent's model: the agent never sees the
+  outline either.
 - **A CAPTCHA, a second factor the login doesn't have, a security question or an email to confirm** ends the call
-  with `need_human`: the tab stays open for the user.
+  with `need_human`: the sandbox window stays open for the user, and the agent's next try uses it (what the user did
+  there counts). It closes, and its profile is deleted, once a change works, after 15 minutes unused, or when the
+  server stops. `headless` has no window to step in: the user changes it with `opw item change-password`.
 - If the site doesn't confirm, the item keeps its old password and the pending one, marked unconfirmed, until the
   user settles it with `opw item change-password <item> --use-pending` or `--discard-pending`.
 

@@ -78,6 +78,8 @@ export interface Tool {
   heavy?: boolean;
   /** returns the result object; throwing makes a tool execution error the model can read */
   run: (args: Record<string, unknown>, o: ToolContext) => Promise<object>;
+  /** when the server stops: release what the tool started (a browser) */
+  close?: () => Promise<void>;
 }
 
 export interface ServerOptions {

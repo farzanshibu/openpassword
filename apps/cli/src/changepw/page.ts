@@ -9,13 +9,15 @@
  *   them to another element. Never a field's value: only whether it has one.
  * - "fill": values into elements by id, after checking every element is a field of the right kind (a password only
  *   ever goes into a password field), in the document of the origin the policy checked.
+ * - "target": where an element's form would be sent, and whether a value OpenPassword filled is in it, so a form
+ *   that sends elsewhere is refused before a password goes into it or it is submitted.
  * - "click", "href", "submit", "clear".
  */
 
 export type Placeholder = "USERNAME" | "CURRENT_PASSWORD" | "NEW_PASSWORD" | "CONFIRM_NEW_PASSWORD" | "OTP";
 
 export interface ChangeRequest {
-  op: "outline" | "fill" | "click" | "href" | "submit" | "clear";
+  op: "outline" | "fill" | "click" | "href" | "submit" | "clear" | "target";
   /** fill, click, submit: the origin the policy checked; nothing happens in a document of another origin */
   origin?: string;
   /** click, href, submit: the element */
@@ -88,6 +90,15 @@ export interface ClickResult {
   problem?: "origin" | "missing" | "disabled" | "link";
   /** a link: where it goes, for the policy to decide (the caller navigates) */
   href?: string;
+}
+
+export interface TargetResult {
+  ok: boolean;
+  problem?: "origin" | "missing";
+  /** the URL the element's form is sent to (its button's formaction, else the form's action); none outside a form */
+  url?: string;
+  /** a password or code OpenPassword filled is in that form */
+  secret?: boolean;
 }
 
 export async function changePageScript(req: ChangeRequest): Promise<unknown> {
@@ -309,6 +320,16 @@ export async function changePageScript(req: ChangeRequest): Promise<unknown> {
   if (!el || !isVisible(el)) return { ok: false, problem: "missing" } satisfies ClickResult;
 
   if (req.op === "href") return { ok: el instanceof HTMLAnchorElement && !!el.href, href: el instanceof HTMLAnchorElement ? el.href : undefined } satisfies ClickResult;
+
+  if (req.op === "target") {
+    const form = (el as HTMLInputElement).form ?? el.closest("form");
+    if (!form) return { ok: true } satisfies TargetResult;
+    // the prototype's getters: a field named "action" would shadow form.action
+    const action = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, "action")!.get!.call(form) as string;
+    const own = (el instanceof HTMLButtonElement || el instanceof HTMLInputElement) && el.hasAttribute("formaction") ? el.formAction : "";
+    const secret = ((g[STASH] as HTMLInputElement[] | undefined) ?? []).some((input) => input.isConnected && !!input.value && (input.form ?? input.closest("form")) === form);
+    return { ok: true, url: own || action || location.href, secret } satisfies TargetResult;
+  }
 
   if (req.op === "submit") {
     const form = (el as HTMLInputElement).form ?? el.closest("form");

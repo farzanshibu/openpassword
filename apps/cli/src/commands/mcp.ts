@@ -33,21 +33,34 @@ export function signInSettings(inv: Invocation): SignInSettings | null {
   return settings;
 }
 
-/** --allow-password-change and its options: also decided only by whoever writes the MCP configuration. */
+const CHANGE_BROWSERS = ["sandbox", "headless", "agent"] as const;
+
+/**
+ * --allow-password-change and its options: also decided only by whoever writes the MCP configuration. Changes run
+ * in a sandbox browser of OpenPassword's own (shown, or headless), which the agent can't reach; only
+ * --password-change-browser agent uses the agent's browser at --cdp-endpoint.
+ */
 export function passwordChangeSettings(inv: Invocation): PasswordChangeSettings | null {
   const model = flagStr(inv, "password-change-model");
   const url = flagStr(inv, "password-change-model-url");
+  const browserFlag = flagStr(inv, "password-change-browser");
   if (!inv.flags["allow-password-change"]) {
-    if (model || url) throw usageError("--password-change-model and --password-change-model-url need --allow-password-change.");
+    if (model || url || browserFlag) throw usageError("--password-change-model, --password-change-model-url and --password-change-browser need --allow-password-change.");
     return null;
   }
-  const endpoint = flagStr(inv, "cdp-endpoint") ?? DEFAULT_CDP_ENDPOINT;
+  const browser = (browserFlag ?? "sandbox").trim().toLowerCase() as PasswordChangeSettings["browser"];
+  if (!CHANGE_BROWSERS.includes(browser)) throw usageError(`--password-change-browser is sandbox (default), headless or agent, not "${browserFlag!.slice(0, 40)}".`);
+  const endpointFlag = flagStr(inv, "cdp-endpoint");
+  if (endpointFlag && browser !== "agent" && !inv.flags["allow-sign-in"]) {
+    throw usageError("--cdp-endpoint is for --allow-sign-in, or for --password-change-browser agent: password changes run in a sandbox browser of their own, which the agent can't reach.");
+  }
   try {
-    checkEndpoint(endpoint);
+    const endpoint = browser === "agent" ? (endpointFlag ?? DEFAULT_CDP_ENDPOINT) : null;
+    if (endpoint) checkEndpoint(endpoint);
     if (url && !model) throw new Error("--password-change-model-url needs --password-change-model openai:<model>.");
     const spec = model && model.trim().toLowerCase() !== "none" ? parseModelSpec(model, url) : null;
-    if (typeof WebSocket === "undefined") throw new Error("--allow-password-change needs Node.js 22 or newer (it uses the built-in WebSocket).");
-    return { endpoint, model: spec };
+    if (endpoint && typeof WebSocket === "undefined") throw new Error("--password-change-browser agent needs Node.js 22 or newer (it uses the built-in WebSocket).");
+    return { browser, endpoint, model: spec };
   } catch (e) {
     throw usageError((e as Error).message);
   }
@@ -88,14 +101,17 @@ export async function mcpServeCmd(inv: Invocation) {
   });
   const instructions = [INSTRUCTIONS, ...(signIn ? [SIGN_IN_NOTE] : []), ...(passwordChange ? [CHANGE_NOTE] : [])].join("\n");
   const server = new McpServer({ name: "openpassword", version: VERSION, instructions, tools, errorText: toolErrorText });
+  // a sandbox browser a tool started closes with the server, and its profile is deleted
+  const closeTools = () => Promise.all(tools.map((t) => t.close?.().catch(() => {})));
   const stop = () => {
-    void (mounts?.unmountAll() ?? Promise.resolve()).finally(() => process.exit(0));
+    void Promise.all([mounts?.unmountAll(), closeTools()]).finally(() => process.exit(0));
   };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   try {
     await serveStdio(server);
   } finally {
+    await closeTools();
     await mounts?.unmountAll();
     process.removeListener("SIGINT", stop);
     process.removeListener("SIGTERM", stop);

@@ -1,9 +1,11 @@
 # Changing website passwords
 
-"Change my GitHub password": OpenPassword opens the site in a browser, finds its change-password form, fills the
-current password and a new one it generates, submits it, checks what the site says, and updates the item. The
-passwords go from your vault into the page and nowhere else: when a model helps find the form, it gets an outline of
-the page, never a password, a one-time code, a cookie or (unless you allow it) your username.
+"Change my GitHub password": OpenPassword opens the site in a [sandbox browser](#the-sandbox), finds its
+change-password form, fills the current password and a new one it generates, submits it, checks what the site says,
+and updates the item. The passwords go from your vault into the site's form and nowhere else: when a model helps find
+the form, it gets an outline of the page, never the old or the new password, a one-time code, a cookie or (unless you
+allow it) your username, even where the page shows them; and an AI agent that asked for the change gets neither
+password, and can't reach the browser it happened in.
 
 ```sh
 opw item change-password GitHub
@@ -76,19 +78,42 @@ required). It prints each step, never a value. `--format json` prints the outcom
 `unconfirmed`, `need_human`, `failed`), `message`, `submitted`, `pending` (`kept`, `dropped`, `none`), `steps`,
 `modelCalls`. Exit codes: 0 changed, 6 needs you, 130 interrupted, 1 otherwise.
 
-**The browser.** Without `--cdp-endpoint` it starts a browser of its own: Chrome, Chromium, Edge or Brave as
+**The browser.** Without `--cdp-endpoint` it starts [a sandbox](#the-sandbox): Chrome, Chromium, Edge or Brave as
 installed, or the Chromium that Playwright installed (`npx playwright install chromium`), or `--browser <path>`
-(`OPENPASSWORD_BROWSER`). It uses a profile only for this (`change-password-browser` in opw's config directory, or
-`--browser-profile`), so it starts signed out of everything and signs in with the login; the browser's own password
-manager is off in it. It talks to that browser over a pipe (`--remote-debugging-pipe`), not a port: no other program
-on your computer can attach to it and read what is filled. The window is shown so you can step in; it stays open
-when something went wrong, until you press Enter.
+(`OPENPASSWORD_BROWSER`). The window is shown so you can step in; it stays open when something went wrong, until you
+press Enter. `--browser-profile <dir>` keeps its profile in that directory between runs (sites may then remember
+the device and ask for fewer codes) instead of a new one each time.
 
 With `--cdp-endpoint http://127.0.0.1:9222` it opens a tab in a browser you started with remote debugging instead
-(plain `http`/`ws` only on this machine). Anything else connected to that browser can read what is filled.
+(plain `http`/`ws` only on this machine). That is no sandbox: anything else connected to that browser can read what
+is filled.
 
 **Which account.** The browser must be signed in as the item's account, or signed out: the change applies to
-whoever the site thinks you are. The browser opw starts has no other sessions.
+whoever the site thinks you are. The sandbox starts signed out of everything.
+
+## The sandbox
+
+A browser OpenPassword starts for the change, and that only OpenPassword can drive:
+
+- **Nothing can attach to it.** OpenPassword talks to it over a pipe (`--remote-debugging-pipe`), never a DevTools
+  port, so no other program, and no AI agent with a browser tool of its own, can connect and read the page.
+- **Nothing comes in, nothing stays behind.** A new, empty profile in a private temporary directory (readable by you
+  only), deleted when the browser closes, even if opw is stopped with Ctrl-C. No other sign-ins, cookies or saved
+  data; the cache lives in that directory too.
+- **Nothing else runs in it.** No extensions (they can read every page), no crash reports (they can hold memory),
+  no downloads, no permission prompts (camera, notifications, clipboard: refused), no page translation, and the
+  browser's own password manager off. Chromium's own sandbox stays on: OpenPassword never starts a browser with
+  `--no-sandbox`.
+- **Passwords go only to the login's websites.** Before a password or code goes into a field, and before a form with
+  one is submitted, OpenPassword looks at where the form is sent (its `action`, or the button's `formaction`). If
+  that isn't one of the login's websites over HTTPS, it fills or submits nothing and stops.
+
+The site itself still gets the passwords: that's the point. A page's own scripts can read what is typed into it, as
+with any password you type.
+
+What the sandbox doesn't contain: a program running as you on this computer (an agent with a shell, say) can read
+your files and the memory of your programs, and with your opw session it can read any item. Give an agent a
+[service account](ai-agents.md#which-account) limited to the vaults it needs, and run it in a sandbox of its own.
 
 ## Models
 
@@ -151,7 +176,7 @@ button on the site; the worst it can do with the passwords is put them into pass
 
 ```sh
 claude mcp add openpassword -- opw mcp serve --vault "Agent logins" --allow-password-change \
-  --cdp-endpoint http://127.0.0.1:9222 --password-change-model gemini
+  --password-change-model gemini
 ```
 
 | Option of `opw mcp serve` | Effect |
@@ -159,17 +184,21 @@ claude mcp add openpassword -- opw mcp serve --vault "Agent logins" --allow-pass
 | `--allow-password-change` | adds `change_website_password` (off by default) |
 | `--password-change-model <provider[:model]>` | the model that helps, as `--model` above; its key comes from the server's environment |
 | `--password-change-model-url <url>` | the OpenAI-compatible endpoint, as `--model-url` |
-| `--cdp-endpoint <url>` | the browser (shared with `--allow-sign-in`) |
+| `--password-change-browser <mode>` | `sandbox` (default): a browser window opw starts, [the sandbox](#the-sandbox); `headless`: the same without a window, for a machine without a screen (a `need_human` then can't be done there); `agent`: a tab in the browser at `--cdp-endpoint`, where anything with DevTools access can read what is filled |
+| `--cdp-endpoint <url>` | the agent's browser, for `--password-change-browser agent` (and `--allow-sign-in`) |
 
 `change_website_password` takes `item` (title, id or `opw://` reference), `vault` and `url` (a page to start from).
 **You approve every change** in the agent's app (MCP elicitation, naming the login, the vault, the site and the
 model); there is no way to approve in advance. A client that can't ask you gets a refusal that tells the agent to
 tell you, and how to run it yourself. The agent gets back the status, a message, the site, whether anything was
-submitted and what the vault has (`pending`): never a password. It opens a tab of its own in the browser and closes
-it when the change worked; a `need_human` leaves it open for you.
+submitted and what the vault has (`pending`): never a password, checked once more before the result goes out.
 
-The same caveats as [signing in](ai-agents.md#what-signing-in-protects-and-what-it-doesnt) apply: an agent with its
-own DevTools connection to that browser can read what is filled.
+The server starts the sandbox when a change needs it, and closes it (deleting its profile) when the change worked.
+After a `need_human` the window stays open for you: do what the site asks there, and the agent's next try uses the
+same browser, so what you did counts. It closes after 15 minutes unused, and when the server stops. With
+`--password-change-browser agent`, the change runs in a tab of the agent's browser instead, with the same caveats as
+[signing in](ai-agents.md#what-signing-in-protects-and-what-it-doesnt): an agent with its own DevTools connection to
+that browser can read what is filled.
 
 ## Known sites
 

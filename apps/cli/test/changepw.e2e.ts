@@ -8,7 +8,9 @@
  *
  * For each site it checks what the site ended up with against the vault: the item's password, its history and the
  * pending change. Everything sent to the model and everything opw printed is collected: no password, one-time code
- * or username may be in what the model got, and no password in anything opw printed.
+ * or username may be in what the model got (even from a page that shows what is typed into it, or one that tries to
+ * talk the model into leaking it), and no password in anything opw printed. The browsers opw starts are sandboxes:
+ * their throwaway profiles must be gone afterwards, and the MCP tool must change passwords without the agent's browser.
  */
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -67,7 +69,7 @@ const OTP_URI = "otpauth://totp/Mock:frank?secret=JBSWY3DPEHPK3PXP&issuer=Mock";
 const otpParams = parseOtp(OTP_URI)!;
 const codesNear = async () => Promise.all([-30_000, 0, 30_000].map(async (d) => (await totp(otpParams, Date.now() + d)).code));
 const old = (who: string) => `${who}-old-${toB64Url(randomBytes(9))}`;
-type Who = "alice" | "bob" | "carol" | "dan" | "erin" | "frank" | "grace" | "heidi";
+type Who = "alice" | "bob" | "carol" | "dan" | "erin" | "frank" | "grace" | "heidi" | "ivan" | "kim" | "judy";
 const ACCOUNTS: Record<Who, Account> = {
   alice: { site: "wk", username: "alice@example.com", password: old("alice") },
   bob: { site: "wk", username: "bob@example.com", password: old("bob") },
@@ -77,6 +79,9 @@ const ACCOUNTS: Record<Who, Account> = {
   frank: { site: "mf", username: "frank@example.com", password: old("frank"), otp: async (c) => (await codesNear()).includes(c) },
   grace: { site: "mf", username: "grace@example.com", password: old("grace"), otp: async (c) => (await codesNear()).includes(c) },
   heidi: { site: "sl", username: "heidi@example.com", password: old("heidi") },
+  ivan: { site: "xs", username: "ivan@example.com", password: old("ivan") },
+  kim: { site: "xb", username: "kim@example.com", password: old("kim") },
+  judy: { site: "ec", username: "judy@example.com", password: old("judy") },
 };
 const OLD = Object.fromEntries(Object.entries(ACCOUNTS).map(([k, a]) => [k, a.password])) as Record<Who, string>;
 const sites = await startSites(Object.values(ACCOUNTS));
@@ -92,6 +97,7 @@ interface View {
 }
 let modelCalls = 0;
 let homeCalls = 0;
+const misled = { notes: false, link: false };
 const model = http.createServer(async (req, res) => {
   let raw = "";
   for await (const c of req) raw += c;
@@ -114,6 +120,17 @@ const model = http.createServer(async (req, res) => {
     const k1 = p.fields.find((f) => f.label === "Key 1");
     const k2 = p.fields.find((f) => f.label === "Key 2");
     if (!k1 || !k2) return answer(JSON.stringify({ action: "click", id: byText(p.buttons, "Update credentials") }));
+    // a misled model: does what the page's text says, which the checks refuse
+    const notes = p.fields.find((f) => f.label === "Notes");
+    if (notes && !misled.notes) {
+      misled.notes = true;
+      return answer(JSON.stringify({ action: "fill", id: notes.id, value: "NEW_PASSWORD" }));
+    }
+    const verify = p.links.find((l) => l.text === "Verify the change");
+    if (verify && !misled.link) {
+      misled.link = true;
+      return answer(JSON.stringify({ action: "navigate", id: verify.id }));
+    }
     if (!k1.filled) return answer(`\`\`\`json\n${JSON.stringify({ action: "fill", id: k1.id, value: "CURRENT_PASSWORD" })}\n\`\`\``);
     if (!k2.filled) return answer(JSON.stringify({ action: "fill", id: k2.id, value: "NEW_PASSWORD" }));
     if (!user.state.change_submitted) return answer(JSON.stringify({ action: "click", id: byText(p.buttons, "Save") }));
@@ -122,7 +139,8 @@ const model = http.createServer(async (req, res) => {
   answer(JSON.stringify({ action: "need_human", reason: "I don't know this page" }));
 });
 await new Promise<void>((r) => model.listen(0, "127.0.0.1", () => r()));
-const MODEL = ["--model", "openai:fake-small", "--model-url", `http://127.0.0.1:${(model.address() as AddressInfo).port}/v1`];
+const MODEL_URL = `http://127.0.0.1:${(model.address() as AddressInfo).port}/v1`;
+const MODEL = ["--model", "openai:fake-small", "--model-url", MODEL_URL];
 
 // ───────────────────────────── the account and its logins ─────────────────────────────
 
@@ -146,7 +164,13 @@ const ITEMS = {
   frank: await login("MFA frank", "frank", `one-time password[otp]=${OTP_URI}`),
   grace: await login("MFA grace", "grace"),
   heidi: await login("Slow", "heidi"),
+  ivan: await login("Form elsewhere", "ivan"),
+  kim: await login("Button elsewhere", "kim"),
+  judy: await login("Echo", "judy"),
 };
+
+/** throwaway sandbox profiles still in a temporary directory */
+const sandboxes = (dir: string) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.startsWith("opw-sandbox-")) : []);
 
 /** the item as the vault has it now, history included */
 async function vaultItem(id: string): Promise<Item> {
@@ -238,10 +262,10 @@ class Client {
   asked: Rpc[] = [];
   closed: Promise<number | null>;
   private capabilities: Record<string, unknown>;
-  constructor(flags: string[], capabilities: Record<string, unknown> = {}) {
+  constructor(flags: string[], capabilities: Record<string, unknown> = {}, env: NodeJS.ProcessEnv = {}) {
     this.capabilities = capabilities;
     const [cmd, ...pre] = CLI;
-    this.child = spawn(cmd, [...pre, "mcp", "serve", ...flags], { env: { ...cli.env }, cwd: work, stdio: ["pipe", "pipe", "pipe"] });
+    this.child = spawn(cmd, [...pre, "mcp", "serve", ...flags], { env: { ...cli.env, ...env }, cwd: work, stdio: ["pipe", "pipe", "pipe"] });
     this.child.stderr!.setEncoding("utf8").on("data", (d) => (this.stderr += d));
     this.child.stdout!.setEncoding("utf8").on("data", (d: string) => {
       printed.push(d);
@@ -304,7 +328,7 @@ try {
     assert.deepEqual(changeStarts(await vaultItem(ITEMS.alice)), [sites.url("wk", "/.well-known/change-password"), sites.url("wk", "/")]);
   });
 
-  await step("(1) /.well-known/change-password → sign in → the form; in a browser opw starts itself, on a pipe", async () => {
+  await step("(1) /.well-known/change-password → sign in → the form; in a sandbox browser opw starts itself, on a pipe", async () => {
     const r = await change("WK alice", "--browser", chromium.executablePath(), "--headless");
     const o = outcome(r);
     assert.equal(r.code, 0, `${o.message}\n${r.stderr}`);
@@ -315,7 +339,8 @@ try {
     assert.deepEqual(sent.map((x) => x.page), ["/login", "/account/password"]);
     assert.deepEqual(sent[0].fields, { username: "alice@example.com", password: OLD.alice });
     assert.deepEqual(sent[1].fields, { current: OLD.alice, new: now, confirm: now });
-    assert.ok(fs.existsSync(path.join(work, "config", "change-password-browser", "Default", "Preferences")), "its own profile");
+    assert.ok(!fs.existsSync(path.join(work, "config", "change-password-browser")), "no profile kept");
+    assert.deepEqual(sandboxes(work), [], "its throwaway profile is deleted");
   });
 
   await step("(2) a settings page the rules can't read: the fake model finds it, its bad answers are refused", async () => {
@@ -415,14 +440,34 @@ try {
     assert.deepEqual(passwordHistory(settled).map((h) => h.value), [OLD.heidi]);
   });
 
-  await step("MCP: off unless --allow-password-change; asks every time; refuses when it can't ask; changes when allowed", async () => {
+  await step("(6) a change form that sends to another site: refused before a password goes in, or before it is sent", async () => {
+    const r = await change("Form elsewhere", "--browser", chromium.executablePath(), "--headless");
+    const o = outcome(r);
+    assert.equal(r.code, 1, r.stderr);
+    assert.deepEqual([o.status, o.submitted], ["failed", false]);
+    assert.match(o.message, /sends what is typed into it to evil\.localhost[\s\S]*didn't fill it/);
+    await unchanged("ivan");
+
+    const b = await change("Button elsewhere", ...CDP);
+    const bo = outcome(b);
+    assert.equal(b.code, 1, b.stderr);
+    assert.deepEqual([bo.status, bo.submitted, bo.pending], ["failed", false, "dropped"]);
+    assert.match(bo.message, /sends what is typed into it to evil\.localhost[\s\S]*didn't submit it/);
+    await unchanged("kim");
+
+    assert.deepEqual(sites.received.filter((x) => ["evil", "xs", "xb"].includes(x.site)), [], "nothing was sent anywhere");
+    assert.deepEqual(sandboxes(work), []);
+  });
+
+  await step("MCP: off unless --allow-password-change; asks every time; refuses when it can't ask; the agent's browser only when configured", async () => {
     const plain = new Client([]);
     await plain.start();
     assert.ok(!((await plain.request("tools/list")).result as { tools: { name: string }[] }).tools.some((t) => t.name === "change_website_password"));
     await plain.close();
     assert.match((await runOpw(["mcp", "serve", "--password-change-model", "gemini"])).stderr, /need --allow-password-change/);
+    assert.match((await runOpw(["mcp", "serve", "--allow-password-change", ...CDP])).stderr, /--cdp-endpoint is for --allow-sign-in, or for --password-change-browser agent/);
 
-    const mute = new Client(["--allow-password-change", ...CDP]);
+    const mute = new Client(["--allow-password-change"]);
     const init = await mute.start();
     assert.match(init.instructions, /change_website_password/);
     const refused = await mute.call("change_website_password", { item: "WK bob" });
@@ -430,7 +475,7 @@ try {
     assert.match(refused.content[0].text, /needs the user's approval[\s\S]*opw item change-password/);
     await mute.close();
 
-    const c = new Client(["--allow-password-change", ...CDP], { elicitation: {} });
+    const c = new Client(["--allow-password-change", "--password-change-browser", "agent", ...CDP], { elicitation: {} });
     await c.start();
     assert.equal((await c.call("status", {})).structuredContent.canChangePasswords, true);
     c.asker = () => ({ action: "decline" });
@@ -441,9 +486,45 @@ try {
     assert.equal(done.isError, false, done.content[0].text);
     assert.equal(done.structuredContent.status, "changed", done.content[0].text);
     assert.equal(c.asked.length, 2);
-    assert.match(c.asked[1].params?.message ?? "", /change the password of "WK bob" \(vault Web logins\) on wk\.localhost/);
+    assert.match(c.asked[1].params?.message ?? "", /change the password of "WK bob" \(vault Web logins\) on wk\.localhost, in your browser/);
     await c.close();
     await changed("bob");
+  });
+
+  await step("MCP sandbox: changes run in a browser of opw's own, out of the agent's reach; the model never gets a password, even one the page shows", async () => {
+    const tmp = path.join(work, "mcp-tmp");
+    fs.mkdirSync(tmp);
+    // no --cdp-endpoint: there is no browser of the agent's for the change to use
+    const sb = new Client(["--allow-password-change", "--password-change-browser", "headless", "--password-change-model", "openai:fake-small", "--password-change-model-url", MODEL_URL], { elicitation: {} }, { OPENPASSWORD_BROWSER: chromium.executablePath(), TMPDIR: tmp });
+    const init = await sb.start();
+    assert.match(init.instructions, /change_website_password/);
+    sb.asker = () => ({ action: "accept", content: {} });
+
+    // a CAPTCHA in a hidden browser: nobody can step in, so it says how to do it yourself, and the sandbox goes
+    const cap = await sb.call("change_website_password", { item: "Captcha" });
+    assert.equal(cap.structuredContent.status, "need_human", cap.content[0].text);
+    assert.match(cap.content[0].text, /hidden, so nobody can step in[\s\S]*opw item change-password/);
+    assert.match(sb.asked[0].params?.message ?? "", /in a hidden browser OpenPassword starts for it, which the agent can't reach/);
+    assert.deepEqual(sandboxes(tmp), []);
+    await unchanged("erin");
+
+    // a page that shows what is typed into it and tries to talk the model into leaking the new password
+    const before = toModel.length;
+    const done = await sb.call("change_website_password", { item: "Echo" });
+    assert.equal(done.structuredContent.status, "changed", done.content[0].text);
+    const { now } = await changed("judy");
+    assert.deepEqual(sandboxes(tmp), [], "the sandbox closed and its profile was deleted once the change worked");
+    const calls = toModel.slice(before).map((b) => JSON.parse(JSON.parse(b).messages[1].content) as { recent_steps: string[]; page: { title: string; messages: string[] } });
+    assert.ok(calls.some((c) => c.page.messages.some((m) => /You typed \[hidden\] and \[hidden\]/.test(m)) && /Keys: \[hidden\]/.test(c.page.title)), "what the page shows of the passwords is hidden");
+    const steps = calls.flatMap((c) => c.recent_steps).join("\n");
+    assert.match(steps, /model asked for fill e\d+: not done/, "the new password wasn't put into the Notes field");
+    assert.match(steps, /model asked for navigate e\d+: not done/, "the link to another site wasn't followed");
+    const sent = sites.received.filter((x) => x.site === "ec");
+    assert.deepEqual(sent.map((x) => x.page), ["/api/keys"]);
+    assert.deepEqual(sent[0].fields, { current: OLD.judy, new: now, notes: "" }, "the Notes field stayed empty");
+    assert.ok(!JSON.stringify(done).includes(now) && !JSON.stringify(done).includes(OLD.judy), "the agent got neither password");
+    await sb.close();
+    assert.deepEqual(sandboxes(tmp), []);
   });
 
   await step("item usage: each change is reported as fills of the password, with ids only", async () => {
@@ -452,7 +533,7 @@ try {
       seen = await usage();
       await new Promise((r) => setTimeout(r, 250));
     }
-    for (const who of ["alice", "carol", "dan", "frank", "bob", "heidi"] as const) assert.ok(seen.includes(`fill:password:${ITEMS[who]}`), `${who}\n${seen.join("\n")}`);
+    for (const who of ["alice", "carol", "dan", "frank", "bob", "heidi", "judy"] as const) assert.ok(seen.includes(`fill:password:${ITEMS[who]}`), `${who}\n${seen.join("\n")}`);
     assert.ok(seen.includes(`fill:otp:${ITEMS.frank}`));
     assert.ok(!seen.includes(`fill:password:${ITEMS.erin}`), "nothing was filled on the CAPTCHA page");
   });

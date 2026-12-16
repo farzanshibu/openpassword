@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { newItem, newWebsite, passwordHistory, getPassword, DEFAULT_GENERATOR, type Item, type Vault } from "../../../packages/core/src/index.ts";
 import type { Invocation } from "../src/args.ts";
 import { actionProblem, parseAction, InvalidAnswer, type RunState } from "../src/changepw/actions.ts";
-import { browserArgs, browserCandidates, findBrowser } from "../src/changepw/browser.ts";
+import { browserArgs, browserCandidates, findBrowser, SandboxBrowser, type LaunchedBrowser, type LaunchOptions } from "../src/changepw/browser.ts";
 import { assertNoSecrets, modelView, redact, sanitizePath, SecretLeakError } from "../src/changepw/outline.ts";
 import { CHANGE_PAGE_SCRIPT, type Outline, type OutlineAction, type OutlineControl } from "../src/changepw/page.ts";
 import { PENDING_SECTION, PendingChange, pendingOf, withChangedPassword, withoutPending, type ItemStore } from "../src/changepw/pending.ts";
@@ -458,20 +458,80 @@ test("the browser: found where it's installed or where Playwright put it, starte
   assert.ok(!args.some((a) => a.startsWith("--remote-debugging-port")), "no port anyone could attach to");
   assert.ok(args.includes("--user-data-dir=/tmp/profile"));
   assert.ok(browserArgs("/p", true, "linux").includes("--headless=new"));
+  // a sandbox: Chromium's own sandbox on, nothing else running in it, nothing left outside the profile
+  for (const platform of ["darwin", "linux", "win32"] as const) {
+    const a = browserArgs("/p", platform === "linux", platform);
+    assert.ok(!a.some((x) => /^--(no-sandbox|disable-setuid-sandbox|remote-debugging-port|remote-debugging-address|load-extension)/.test(x)), platform);
+    for (const want of ["--disable-extensions", "--disable-breakpad", "--deny-permission-prompts", "--disable-sync"]) assert.ok(a.includes(want), `${platform}: ${want}`);
+    assert.ok(a.some((x) => x.startsWith("--disk-cache-dir=/p")), "the cache in the profile");
+  }
+});
+
+test("the sandbox browser of opw mcp serve: started when needed, closed after a change that worked, kept for the person otherwise", async () => {
+  const launched: { o: LaunchOptions; closed: boolean }[] = [];
+  const launch = async (o: LaunchOptions): Promise<LaunchedBrowser> => {
+    const rec = { o, closed: false };
+    launched.push(rec);
+    const cdp = { get isClosed() {
+      return rec.closed;
+    } } as unknown as LaunchedBrowser["cdp"];
+    return { cdp, profileDir: "/tmp/x", throwaway: true, get exited() {
+      return rec.closed;
+    }, close: async () => void (rec.closed = true) };
+  };
+  const none = new SandboxBrowser({ executable: () => null, headless: false, launch });
+  await assert.rejects(none.cdp(), /No Chrome, Chromium, Edge or Brave was found[\s\S]*OPENPASSWORD_BROWSER/);
+
+  const sb = new SandboxBrowser({ executable: () => "/opt/chrome", headless: true, launch, idleMs: 20 });
+  assert.equal(sb.running, false, "nothing is started before a change");
+  const first = await sb.cdp();
+  assert.equal(launched.length, 1);
+  assert.equal(launched[0].o.profileDir, undefined, "a throwaway profile");
+  assert.equal(launched[0].o.headless, true);
+  assert.equal(await sb.cdp(), first, "the same browser while it runs");
+  await sb.release(false);
+  assert.ok(launched[0].closed, "closed once a change worked");
+  assert.equal(sb.running, false);
+
+  await sb.cdp();
+  assert.equal(launched.length, 2, "a new one for the next change");
+  await sb.release(true);
+  assert.ok(!launched[1].closed, "kept for the person (a CAPTCHA, a code)");
+  await sb.cdp();
+  assert.equal(launched.length, 2, "and used again by the next try");
+  await sb.release(true);
+  await new Promise((r) => setTimeout(r, 60));
+  assert.ok(launched[1].closed, "closed when nobody used it for a while");
+
+  await sb.cdp();
+  launched[2].closed = true; // the person closed the window
+  await sb.cdp();
+  assert.equal(launched.length, 4, "started again when it was closed");
+  await sb.close();
+  assert.ok(launched[3].closed, "closed with the server");
 });
 
 test("mcp serve flags: --allow-password-change and its options", () => {
   const inv = (flags: Record<string, unknown>) => ({ flags }) as unknown as Invocation;
   assert.equal(passwordChangeSettings(inv({})), null);
-  assert.deepEqual(passwordChangeSettings(inv({ "allow-password-change": true })), { endpoint: "http://127.0.0.1:9222", model: null });
-  assert.deepEqual(passwordChangeSettings(inv({ "allow-password-change": true, "cdp-endpoint": "http://127.0.0.1:9333", "password-change-model": "gemini" })), {
-    endpoint: "http://127.0.0.1:9333",
+  // a sandbox browser of its own by default: no endpoint the agent could share
+  assert.deepEqual(passwordChangeSettings(inv({ "allow-password-change": true })), { browser: "sandbox", endpoint: null, model: null });
+  assert.deepEqual(passwordChangeSettings(inv({ "allow-password-change": true, "password-change-browser": "headless", "password-change-model": "gemini" })), {
+    browser: "headless",
+    endpoint: null,
     model: { provider: "gemini", model: "gemini-3.5-flash-lite" },
   });
+  assert.deepEqual(passwordChangeSettings(inv({ "allow-password-change": true, "password-change-browser": "agent" })), { browser: "agent", endpoint: "http://127.0.0.1:9222", model: null });
+  assert.deepEqual(passwordChangeSettings(inv({ "allow-password-change": true, "password-change-browser": "agent", "cdp-endpoint": "http://127.0.0.1:9333" })), { browser: "agent", endpoint: "http://127.0.0.1:9333", model: null });
+  // with sign-in, --cdp-endpoint is the sign-in tool's; password changes stay in the sandbox
+  assert.deepEqual(passwordChangeSettings(inv({ "allow-password-change": true, "allow-sign-in": true, "cdp-endpoint": "http://127.0.0.1:9333" })), { browser: "sandbox", endpoint: null, model: null });
+  assert.throws(() => passwordChangeSettings(inv({ "allow-password-change": true, "cdp-endpoint": "http://127.0.0.1:9333" })), /--cdp-endpoint is for --allow-sign-in, or for --password-change-browser agent/);
+  assert.throws(() => passwordChangeSettings(inv({ "allow-password-change": true, "password-change-browser": "mine" })), /sandbox \(default\), headless or agent/);
+  assert.throws(() => passwordChangeSettings(inv({ "password-change-browser": "agent" })), /need --allow-password-change/);
   assert.throws(() => passwordChangeSettings(inv({ "password-change-model": "gemini" })), /need --allow-password-change/);
   assert.throws(() => passwordChangeSettings(inv({ "allow-password-change": true, "password-change-model-url": "http://127.0.0.1:1/v1" })), /needs --password-change-model/);
-  assert.throws(() => passwordChangeSettings(inv({ "allow-password-change": true, "cdp-endpoint": "http://10.0.0.1:9222" })), /isn't on this machine/);
-  // --cdp-endpoint serves both tools
+  assert.throws(() => passwordChangeSettings(inv({ "allow-password-change": true, "password-change-browser": "agent", "cdp-endpoint": "http://10.0.0.1:9222" })), /isn't on this machine/);
+  // --cdp-endpoint passes signInSettings with either tool
   assert.equal(signInSettings(inv({ "allow-password-change": true, "cdp-endpoint": "http://127.0.0.1:9333" })), null);
   assert.throws(() => signInSettings(inv({ "cdp-endpoint": "http://127.0.0.1:9333" })), /need --allow-sign-in/);
 });
@@ -483,7 +543,7 @@ test("the MCP tool refuses before touching the browser, and always asks", async 
   pendingItem.sections = [...pendingItem.sections, { id: "s", title: PENDING_SECTION, fields: [{ id: "f", type: "concealed", label: "pending new password", value: NEW }] }];
   const data = { vaults: [vault], items: { [item.id]: item, [pendingItem.id]: pendingItem } };
   const ctx = { used: () => {}, requireOnline: () => {}, user: { id: "u1" } } as unknown as Ctx;
-  const tool = changePasswordTool({ load: async () => ({ ctx, data }), settings: { endpoint: "http://127.0.0.1:9", model: null }, cwd: "/" });
+  const tool = changePasswordTool({ load: async () => ({ ctx, data }), settings: { browser: "agent", endpoint: "http://127.0.0.1:9", model: null }, cwd: "/" });
   const run = (args: Record<string, unknown>, elicit: Elicit | null) => tool.run(args, { signal: new AbortController().signal, elicit });
   await assert.rejects(run({ item: "Example" }, null), (e: Error & { hint?: string }) => /needs the user's approval/.test(e.message) && /opw item change-password item-1/.test(e.hint ?? ""));
   await assert.rejects(run({ item: "Pending" }, null), /still unconfirmed/);
@@ -494,4 +554,16 @@ test("the MCP tool refuses before touching the browser, and always asks", async 
   assert.ok(!asked[0].includes(PASSWORD) && !asked[0].includes(USER));
   // approved: on to the browser, which isn't there
   await assert.rejects(run({ item: "Example" }, async () => ({ action: "accept" as const })), /No browser answers at http:\/\/127\.0\.0\.1:9/);
+
+  // the default: a sandbox browser of its own, never the agent's; the person is told so
+  const launches: LaunchOptions[] = [];
+  const sandbox = new SandboxBrowser({ executable: () => "/opt/none", headless: false, launch: async (o) => (launches.push(o), Promise.reject(new (await import("../src/mcp/signin/cdp.ts")).CdpError("The browser at /opt/none didn't start."))) });
+  const own = changePasswordTool({ load: async () => ({ ctx, data }), settings: { browser: "sandbox", endpoint: null, model: null }, cwd: "/", sandbox });
+  assert.match(own.description, /sandbox browser of its own, which you can't reach/);
+  const said: string[] = [];
+  await assert.rejects(own.run({ item: "Example" }, { signal: new AbortController().signal, elicit: async (_k, q) => (said.push(q.message), { action: "accept" as const }) }), /The browser at \/opt\/none didn't start/);
+  assert.match(said[0], /in a browser window OpenPassword opens for it, which the agent can't reach/);
+  assert.equal(launches.length, 1);
+  assert.equal(launches[0].profileDir, undefined, "a throwaway profile");
+  await own.close?.();
 });

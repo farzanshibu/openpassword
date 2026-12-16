@@ -147,7 +147,7 @@ Set `SMTP_URL` (for example `smtps://user:pass@smtp.example.com:465`) and `MAIL_
 
 **Infrastructure** ([docs/infrastructure.md](docs/infrastructure.md), [docs/automation-python.md](docs/automation-python.md)): clients and integrations built on Connect for Go, Terraform, Kubernetes, Python, Ansible and Pulumi.
 
-**AI agents** ([docs/ai-agents.md](docs/ai-agents.md)): `opw mcp serve` lets an agent work with secrets without seeing their values, with hooks and plugins for Claude Code and Cursor. With `--allow-sign-in` an agent can sign in to websites in a browser it drives — OpenPassword fills the login, the agent never sees it. `opw item change-password` (and an MCP tool) changes a website's password: rules first, an optional small model (Gemini, Claude or a local one) that never sees a password, and the new password saved as pending before the site gets it ([docs/password-changer.md](docs/password-changer.md)).
+**AI agents** ([docs/ai-agents.md](docs/ai-agents.md)): `opw mcp serve` lets an agent work with secrets without seeing their values, with hooks and plugins for Claude Code and Cursor. With `--allow-sign-in` an agent can sign in to websites in a browser it drives — OpenPassword fills the login, the agent never sees it. `opw item change-password` (and an MCP tool) changes a website's password: run in a sandbox browser the agent can't reach, rules first, an optional small model (Gemini, Claude or a local one) that never sees the old or new password, and the new password saved as pending before the site gets it ([docs/password-changer.md](docs/password-changer.md)).
 
 **Editor and SSH**: a [VS Code extension](integrations/vscode/README.md) and SSH agent setup including WSL ([docs/ssh.md](docs/ssh.md)).
 

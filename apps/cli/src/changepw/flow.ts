@@ -19,7 +19,7 @@ import type { PageScan } from "../mcp/signin/page.ts";
 import { displayHost } from "../mcp/signin/policy.ts";
 import { actionProblem, InvalidAnswer, parseAction, type Action, type Constraints } from "./actions.ts";
 import { assertNoSecrets, modelView, redact, sanitizePath, SecretLeakError, type Secrets } from "./outline.ts";
-import { CHANGE_PAGE_SCRIPT, type ClickResult, type FillResult, type Outline, type Placeholder } from "./page.ts";
+import { CHANGE_PAGE_SCRIPT, type ClickResult, type FillResult, type Outline, type Placeholder, type TargetResult } from "./page.ts";
 import type { PendingChange } from "./pending.ts";
 import { buildPrompt } from "./prompt.ts";
 import type { ModelProvider, Prompt } from "./providers.ts";
@@ -281,8 +281,24 @@ export async function changePassword(plan: ChangePlan): Promise<ChangeOutcome> {
         return credentials.otp();
     }
   };
+  /**
+   * A form that would send a password or code somewhere the policy doesn't allow (another site, or plain http): why,
+   * or null. `filling`: asked before a secret goes into one of its fields; otherwise before it is submitted, and only
+   * when something OpenPassword filled is in it. A form sent by the page's own script (javascript:, fetch) is the
+   * site's to send.
+   */
+  const sendsElsewhere = async (id: string, origin: string, filling: boolean): Promise<Stop | null> => {
+    const r = await tab.run<TargetResult>({ op: "target", origin, id }, CHANGE_PAGE_SCRIPT).catch(() => null);
+    if (!r?.ok || !r.url || !(filling || r.secret) || !/^https?:/i.test(r.url)) return null;
+    const problem = plan.check(r.url);
+    if (!problem) return null;
+    st.history.push(`a form that sends to ${displayHost(r.url)} was refused`);
+    return stop("failed", `The form on this page sends what is typed into it to ${displayHost(r.url)} (${problem}), so OpenPassword didn't ${filling ? "fill" : "submit"} it`);
+  };
   /** clicks (or submits) and waits for the page; a click after the new password was filled submits it */
   const press = async (id: string, origin: string, how: "click" | "submit"): Promise<Stop | "link" | null> => {
+    const away = await sendsElsewhere(id, origin, false);
+    if (away) return away;
     const frame = await tab.frame();
     const before = signature(await look());
     const submitting = st.newFilled;
@@ -307,6 +323,11 @@ export async function changePassword(plan: ChangePlan): Promise<ChangeOutcome> {
     return null;
   };
   const fill = async (origin: string, fills: { id: string; kind: Placeholder }[]): Promise<Stop | null> => {
+    for (const f of fills) {
+      if (f.kind === "USERNAME") continue;
+      const away = await sendsElsewhere(f.id, origin, true);
+      if (away) return away;
+    }
     const values: { id: string; kind: Placeholder; value: string }[] = [];
     for (const f of fills) {
       const value = await resolve(f.kind);
