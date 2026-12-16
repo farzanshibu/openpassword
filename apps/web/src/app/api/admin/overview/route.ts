@@ -5,7 +5,7 @@ import { recentActivity } from "@/server/admin";
 
 export const GET = route(async (req) => {
   const { account } = requireAdmin(req);
-  const n = (sql: string) => one<{ n: number }>(sql, account.id)!.n;
+  const n = (sql: string, ...more: number[]) => one<{ n: number }>(sql, account.id, ...more)!.n;
   return json({
     account: toAccount(account),
     counts: {
@@ -17,7 +17,7 @@ export const GET = route(async (req) => {
       vaults: n("SELECT COUNT(*) n FROM vaults WHERE account_id = ?"),
       items: n("SELECT COUNT(*) n FROM items i JOIN vaults v ON v.id = i.vault_id WHERE v.account_id = ? AND i.deleted = 0"),
       groups: n("SELECT COUNT(*) n FROM groups_ WHERE account_id = ?"),
-      shares: n("SELECT COUNT(*) n FROM shares WHERE account_id = ? AND revoked = 0 AND expires_at > strftime('%s','now') * 1000"),
+      shares: n("SELECT COUNT(*) n FROM shares WHERE account_id = ? AND revoked = 0 AND expires_at > ?", Date.now()),
     },
     recentActivity: recentActivity(account.id, { limit: 8 }),
   });

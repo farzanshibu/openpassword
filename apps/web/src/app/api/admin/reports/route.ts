@@ -1,6 +1,6 @@
 import type { AdminReports } from "@openpassword/core";
 import { requireAdmin } from "@/server/auth";
-import { all, one } from "@/server/db";
+import { all, one, sqlDay } from "@/server/db";
 import { json, route } from "@/server/http";
 import { memberCount } from "@/server/vaults";
 
@@ -8,8 +8,8 @@ export const GET = route(async (req) => {
   const { account } = requireAdmin(req);
   const since = Date.now() - 30 * 864e5;
   const days = all<{ day: string; ok: number; failed: number }>(
-    `SELECT strftime('%Y-%m-%d', created_at / 1000, 'unixepoch') day,
-            SUM(action = 'signin') ok, SUM(action = 'signin.failed') failed
+    `SELECT ${sqlDay("created_at")} AS day,
+            SUM(CASE WHEN action = 'signin' THEN 1 ELSE 0 END) ok, SUM(CASE WHEN action = 'signin.failed' THEN 1 ELSE 0 END) failed
        FROM activity WHERE account_id = ? AND created_at >= ? AND action IN ('signin', 'signin.failed')
       GROUP BY day ORDER BY day`,
     account.id,
@@ -34,7 +34,7 @@ export const GET = route(async (req) => {
   );
   const sh = one<{ created: number; viewed: number; active: number }>(
     `SELECT COUNT(*) created, COALESCE(SUM(views), 0) viewed,
-            COALESCE(SUM(revoked = 0 AND expires_at > ? AND NOT (one_time = 1 AND views > 0)), 0) active
+            COALESCE(SUM(CASE WHEN revoked = 0 AND expires_at > ? AND NOT (one_time = 1 AND views > 0) THEN 1 ELSE 0 END), 0) active
        FROM shares WHERE account_id = ?`,
     Date.now(),
     account.id,
@@ -46,18 +46,18 @@ export const GET = route(async (req) => {
   );
   const topItems = (
     usage(
-      `SELECT item_id, vault_id, COUNT(*) n, MAX(created_at) last FROM item_usage WHERE account_id = ? AND created_at >= ?
-        GROUP BY item_id, vault_id ORDER BY n DESC, last DESC LIMIT 20`,
-    ) as { item_id: string; vault_id: string; n: number; last: number }[]
-  ).map((r) => ({ itemId: r.item_id, vaultId: r.vault_id, count: r.n, lastAt: r.last }));
+      `SELECT item_id, vault_id, COUNT(*) n, MAX(created_at) last_at FROM item_usage WHERE account_id = ? AND created_at >= ?
+        GROUP BY item_id, vault_id ORDER BY n DESC, last_at DESC LIMIT 20`,
+    ) as { item_id: string; vault_id: string; n: number; last_at: number }[]
+  ).map((r) => ({ itemId: r.item_id, vaultId: r.vault_id, count: r.n, lastAt: r.last_at }));
   // service accounts read items too (opw, the SDK): they aren't in the member list, so name them here
   const byMember = (
     usage(
-      `SELECT i.user_id, COUNT(*) n, MAX(i.created_at) last, MAX(CASE WHEN u.kind = 'service' THEN u.name END) service_name
+      `SELECT i.user_id, COUNT(*) n, MAX(i.created_at) last_at, MAX(CASE WHEN u.kind = 'service' THEN u.name END) service_name
         FROM item_usage i LEFT JOIN users u ON u.id = i.user_id WHERE i.account_id = ? AND i.created_at >= ? AND i.user_id IS NOT NULL
         GROUP BY i.user_id ORDER BY n DESC LIMIT 50`,
-    ) as { user_id: string; n: number; last: number; service_name: string | null }[]
-  ).map((r) => ({ userId: r.user_id, count: r.n, lastAt: r.last, ...(r.service_name !== null ? { serviceAccount: r.service_name } : {}) }));
+    ) as { user_id: string; n: number; last_at: number; service_name: string | null }[]
+  ).map((r) => ({ userId: r.user_id, count: r.n, lastAt: r.last_at, ...(r.service_name !== null ? { serviceAccount: r.service_name } : {}) }));
   const report: AdminReports = {
     signins: days.map((d) => ({ day: d.day, count: d.ok, failed: d.failed })),
     members: members.map((m) => ({ id: m.id, name: m.name, email: m.email, role: m.role as never, state: m.state as never, lastAuthAt: m.last_auth_at, vaults: m.vaults, sessions: m.sessions })),

@@ -152,7 +152,7 @@ export function memberCount(vaultId: string): number {
        SELECT gk.user_id FROM vault_group_access vga
          JOIN group_members gm ON gm.group_id = vga.group_id
          JOIN group_keys gk ON gk.group_id = gm.group_id AND gk.user_id = gm.user_id
-        WHERE vga.vault_id = ?)`,
+        WHERE vga.vault_id = ?) AS people`,
     vaultId,
     vaultId,
   )!.n;

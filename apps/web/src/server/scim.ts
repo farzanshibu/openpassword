@@ -419,16 +419,16 @@ function addMember(accountId: string, g: Group, id: string) {
   const now = Date.now();
   if (r.kind === "invitation") {
     if (marker) makeGuest(accountId, id);
-    run("INSERT OR IGNORE INTO pending_invitation_memberships (group_id, invitation_id, created_at) VALUES (?,?,?)", g.id, id, now);
+    run("INSERT INTO pending_invitation_memberships (group_id, invitation_id, created_at) VALUES (?,?,?) ON CONFLICT DO NOTHING", g.id, id, now);
     return;
   }
   if (one("SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?", g.id, id)) return;
   // owners and administrators may hold the key already: they're members at once
   if (!marker && one("SELECT 1 FROM group_keys WHERE group_id = ? AND user_id = ?", g.id, id)) {
-    run("INSERT OR IGNORE INTO group_members (group_id, user_id) VALUES (?,?)", g.id, id);
+    run("INSERT INTO group_members (group_id, user_id) VALUES (?,?) ON CONFLICT DO NOTHING", g.id, id);
     return;
   }
-  run("INSERT OR IGNORE INTO pending_memberships (group_id, user_id, created_at) VALUES (?,?,?)", g.id, id, now);
+  run("INSERT INTO pending_memberships (group_id, user_id, created_at) VALUES (?,?,?) ON CONFLICT DO NOTHING", g.id, id, now);
 }
 
 /** Removals take effect at once: the server can delete a wrapped key, it just can't create one. */
@@ -727,7 +727,7 @@ export function scimJoined(invitationId: string, userId: string) {
   if (!i || i.scim_name === null) return;
   run("UPDATE users SET scim_provisioned = 1, external_id = ? WHERE id = ?", i.external_id, userId);
   run(
-    "INSERT OR IGNORE INTO pending_memberships (group_id, user_id, created_at) SELECT group_id, ?, created_at FROM pending_invitation_memberships WHERE invitation_id = ?",
+    "INSERT INTO pending_memberships (group_id, user_id, created_at) SELECT group_id, ?, created_at FROM pending_invitation_memberships WHERE invitation_id = ? ON CONFLICT DO NOTHING",
     userId, i.id,
   );
   run("DELETE FROM pending_invitation_memberships WHERE invitation_id = ?", i.id);
@@ -822,8 +822,8 @@ export function provisionerConfirm(req: Request, accountId: string, bridgeId: st
 
 function applyMembership(groupId: string, userId: string, encGroupKey: string) {
   needWrappedKey(encGroupKey, "Invalid group key");
-  run("INSERT OR IGNORE INTO group_members (group_id, user_id) VALUES (?,?)", groupId, userId);
-  run("INSERT OR IGNORE INTO group_keys (group_id, user_id, enc_group_key) VALUES (?,?,?)", groupId, userId, encGroupKey);
+  run("INSERT INTO group_members (group_id, user_id) VALUES (?,?) ON CONFLICT DO NOTHING", groupId, userId);
+  run("INSERT INTO group_keys (group_id, user_id, enc_group_key) VALUES (?,?,?) ON CONFLICT DO NOTHING", groupId, userId, encGroupKey);
   run("DELETE FROM pending_memberships WHERE group_id = ? AND user_id = ?", groupId, userId);
 }
 
@@ -859,7 +859,7 @@ export function provisionerMemberships(req: Request, accountId: string, bridgeId
       const pending = one("SELECT 1 FROM pending_memberships WHERE group_id = ? AND user_id = ?", groupId, u.id);
       if (pending) applyMembership(groupId, u.id, k.encGroupKey);
       else if (isManager(u.role) || one("SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?", groupId, u.id)) {
-        run("INSERT OR IGNORE INTO group_keys (group_id, user_id, enc_group_key) VALUES (?,?,?)", groupId, u.id, needWrappedKey(k.encGroupKey, "Invalid group key"));
+        run("INSERT INTO group_keys (group_id, user_id, enc_group_key) VALUES (?,?,?) ON CONFLICT DO NOTHING", groupId, u.id, needWrappedKey(k.encGroupKey, "Invalid group key"));
       } else continue;
       logActivity(req, accountId, bridgeId, "scim.member.group", { type: "group", id: groupId }, { userId: u.id, email: u.email });
     }

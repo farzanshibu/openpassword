@@ -36,7 +36,7 @@ export const POST = route(async (req) => {
     scimJoined(inv.id, userId);
     const tm = one<{ id: string }>("SELECT id FROM groups_ WHERE account_id = ? AND name = 'Team Members' AND builtin = 1", p.accountId);
     // Guests use one shared vault: no Personal vault and not in Team Members.
-    if (tm && inv.role !== "guest") run("INSERT OR IGNORE INTO group_members (group_id, user_id) VALUES (?,?)", tm.id, userId);
+    if (tm && inv.role !== "guest") run("INSERT INTO group_members (group_id, user_id) VALUES (?,?) ON CONFLICT DO NOTHING", tm.id, userId);
     if (inv.role !== "guest") {
       run("INSERT INTO vaults (id, account_id, type, enc_attrs, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?)", b.vault.id, p.accountId, "personal", JSON.stringify(b.vault.encAttrs), userId, now, now);
       run("INSERT INTO vault_access (vault_id, user_id, enc_vault_key, permission, permissions, granted_at) VALUES (?,?,?,?,?,?)", b.vault.id, userId, b.vault.encVaultKey, "manage", 4095, now);

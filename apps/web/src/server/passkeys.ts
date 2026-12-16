@@ -79,7 +79,7 @@ export function assertPasskeysAllowed(user: UserRow) {
 function newChallenge(key: string, userId: string | null): string {
   const challenge = crypto.randomBytes(32).toString("base64url");
   run("DELETE FROM passkey_challenges WHERE expires_at < ?", Date.now());
-  run("INSERT OR REPLACE INTO passkey_challenges (key, user_id, challenge, expires_at) VALUES (?,?,?,?)", key, userId, challenge, Date.now() + CHALLENGE_TTL);
+  run("INSERT INTO passkey_challenges (key, user_id, challenge, expires_at) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET user_id = excluded.user_id, challenge = excluded.challenge, expires_at = excluded.expires_at", key, userId, challenge, Date.now() + CHALLENGE_TTL);
   return challenge;
 }
 

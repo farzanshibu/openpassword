@@ -1,7 +1,7 @@
 import "server-only";
 import fs from "node:fs";
 import path from "node:path";
-import { DATA_DIR, DB_FILE, SCHEMA_VERSION, one } from "./db";
+import { DATA_DIR, SCHEMA_VERSION, databaseSize, one } from "./db";
 import { APP_VERSION } from "./version";
 
 /**
@@ -87,14 +87,6 @@ class Out {
   }
 }
 
-function fileSize(p: string): number {
-  try {
-    return fs.statSync(p).size;
-  } catch {
-    return 0;
-  }
-}
-
 /** Last successful backup, from the status file scripts/backup.mjs writes into the data directory. */
 export function lastBackup(): { at: number; file?: string } | null {
   try {
@@ -170,9 +162,8 @@ export function renderMetrics(): string {
   o.metric("opw_attachments", "gauge", "Stored attachments.").sample("opw_attachments", files.n);
   o.metric("opw_attachment_bytes", "gauge", "Total size of stored (encrypted) attachments.").sample("opw_attachment_bytes", files.bytes);
 
-  o.metric("opw_database_size_bytes", "gauge", "Size of the SQLite database, by file (main database and write-ahead log).");
-  o.sample("opw_database_size_bytes", fileSize(DB_FILE), { file: "db" });
-  o.sample("opw_database_size_bytes", fileSize(DB_FILE + "-wal"), { file: "wal" });
+  o.metric("opw_database_size_bytes", "gauge", "Size of the database (SQLite: by file, main database and write-ahead log; PostgreSQL: the whole database).");
+  for (const [file, bytes] of Object.entries(databaseSize())) o.sample("opw_database_size_bytes", bytes, { file });
 
   const backup = lastBackup();
   o.metric("opw_backup_last_success_timestamp_seconds", "gauge", "When the last successful backup finished (absent until the first one).");

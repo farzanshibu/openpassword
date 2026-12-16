@@ -79,8 +79,9 @@ export const isStream = (s: string): s is EventStream => (EVENT_STREAMS as reado
 // ───────────────────────────── cursors ─────────────────────────────
 
 /**
- * Pages follow insertion order (SQLite rowid), so an event recorded after a page was read always comes after its
- * cursor, even when clocks or timestamps tie.
+ * Pages follow insertion order (SQLite rowid; on PostgreSQL an identity column of that name, drawn under the write lock
+ * so rows become visible in its order: db.ts, pg-sync.ts), so an event recorded after a page was read always comes
+ * after its cursor, even when clocks or timestamps tie.
  */
 interface Cursor {
   /** stream */
