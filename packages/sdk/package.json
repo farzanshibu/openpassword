@@ -1,7 +1,7 @@
 {
   "name": "@openpassword/sdk",
   "license": "AGPL-3.0-only",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "OpenPassword JavaScript SDK: read secrets and manage items from scripts and services",

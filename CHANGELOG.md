@@ -10,6 +10,8 @@ binaries, desktop installers and extension zips with that section as release not
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
 ### Added
 
 - Agent website sign-in: `opw mcp serve --allow-sign-in` gives agents a `sign_in_to_website` tool that fills a vault
