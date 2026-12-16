@@ -304,6 +304,7 @@
   "Save this address in OpenPassword?": "この住所を OpenPassword に保存しますか？",
   "Save this login for {site} in OpenPassword?": "{site} のこのログインを OpenPassword に保存しますか？",
   "Save this login in OpenPassword?": "このログインを OpenPassword に保存しますか？",
+  "OpenPassword suggested this password on {site}, but the form wasn't reported as sent. Save it if you created the account or changed the password.": "OpenPassword は {site} でこのパスワードを提案しましたが、フォームの送信は報告されていません。アカウントを作成した場合やパスワードを変更した場合は保存してください。",
   "What was entered": "入力された内容",
   "(no username)": "（ユーザー名なし）",
   "username": "ユーザー名",

@@ -52,3 +52,11 @@
 "Couldn't create the autofill key: %@" = "无法创建自动填充密钥：%@";
 "Biometrics aren't available on this device." = "此设备不支持生物识别。";
 "Couldn't store the key (%@). Set a device passcode and Face ID first." = "无法存储密钥（%@）。请先设置设备密码和面容 ID。";
+"Not Now" = "以后再说";
+"New Password" = "新密码";
+"Suggested passwords for %@" = "为 %@ 建议的密码";
+"These follow the site's password rules." = "这些密码符合该网站的密码规则。";
+"Length" = "长度";
+"Words" = "单词数";
+"Regenerate" = "重新生成";
+"Use Password" = "使用密码";

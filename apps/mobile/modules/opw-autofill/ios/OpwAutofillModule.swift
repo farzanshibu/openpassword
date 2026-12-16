@@ -36,6 +36,8 @@ public class OpwAutofillModule: Module {
       try OpwIndex.write(accountId: accountId, meta: meta, secrets: secrets)
       guard let data = meta.data(using: .utf8) else { return }
       let m = try JSONDecoder().decode(IndexMeta.self, from: data)
+      // the extension reads this before registering a password it saved (it can't open the index without Face ID)
+      OpwIndex.setQuickType(m.quickType != false)
       await Self.replaceIdentities(accountId: accountId, meta: m.quickType == false ? nil : m)
     }
 
@@ -88,7 +90,10 @@ public class OpwAutofillModule: Module {
     }
 
     AsyncFunction("ackInbound") { (ids: [String]) in
-      OpwIndex.ackInbound(ids)
+      // a password the extension saved: its fill copy goes with it, and so does its "not yet saved" QuickType entry
+      // (the index written after the save registers the vault item instead)
+      let tokens = OpwIndex.ackInbound(ids)
+      if !tokens.isEmpty { await Self.removePendingIdentities(tokens) }
     }
 
     AsyncFunction("copy") { (text: String, sensitive: Bool, expireSeconds: Int) in
@@ -99,6 +104,16 @@ public class OpwAutofillModule: Module {
         UIPasteboard.general.setItems([[UIPasteboard.typeAutomatic: text]], options: options)
       }
     }
+  }
+
+  /// Removes the QuickType entries of passwords the extension saved ("pending|pw|<token>").
+  static func removePendingIdentities(_ tokens: [String]) async {
+    guard #available(iOS 17.4, *) else { return }
+    let store = ASCredentialIdentityStore.shared
+    guard await store.state().isEnabled else { return }
+    let records = Set(tokens.map { "pending|pw|\($0)" })
+    let mine = await store.credentialIdentities(forService: nil, credentialIdentityTypes: [.password]).filter { records.contains($0.recordIdentifier ?? "") }
+    if !mine.isEmpty { try? await store.removeCredentialIdentities(mine) }
   }
 
   /// Replaces this account's QuickType identities (recordIdentifier "<accountId>|<itemId>|…").
@@ -118,6 +133,7 @@ public class OpwAutofillModule: Module {
     }
     guard let meta else { return }
     var ids: [ASCredentialIdentity] = []
+    var appIds: [ASCredentialIdentity] = []
     for e in meta.entries where e.type == "login" {
       for u in e.urls {
         guard let host = URLComponents(string: u.url)?.host else { continue }
@@ -133,6 +149,12 @@ public class OpwAutofillModule: Module {
         guard let cid = Data(base64url: p.credentialId), let uh = Data(base64url: p.userHandle) else { continue }
         ids.append(ASPasskeyCredentialIdentity(relyingPartyIdentifier: p.rpId, userName: p.userName, credentialID: cid, userHandle: uh, recordIdentifier: "\(prefix)\(e.id)|pk|\(p.credentialId)"))
       }
+      // logins saved from an app without a website ("iosapp://<App ID>"): App ID identities (iOS 26.2+)
+      if e.hasPassword, #available(iOS 26.2, *) {
+        for app in e.iosApps ?? [] {
+          appIds.append(ASPasswordCredentialIdentity(serviceIdentifier: ASCredentialServiceIdentifier(identifier: app, type: .app), user: e.username.isEmpty ? e.title : e.username, recordIdentifier: "\(prefix)\(e.id)|pw|app"))
+        }
+      }
     }
     if !ids.isEmpty {
       do {
@@ -141,6 +163,14 @@ public class OpwAutofillModule: Module {
       } catch {
         lastIdentityResult = "save failed: \(error.localizedDescription)"
         NSLog("OpenPassword: saving credential identities failed: %@", String(describing: error))
+      }
+    }
+    // a separate call: if the system refuses App ID identities, the website ones above still stand
+    if !appIds.isEmpty {
+      do {
+        try await store.saveCredentialIdentities(appIds)
+      } catch {
+        NSLog("OpenPassword: saving app credential identities failed: %@", String(describing: error))
       }
     }
   }

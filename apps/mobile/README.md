@@ -15,8 +15,9 @@ passkeys:
   prompts (`SaveInfo` → "Save to OpenPassword" screen: new item or update an existing login).
 * **Android passkeys** — Credential Manager `CredentialProviderService` (passkey sign-in and creation, passwords).
 * **iOS AutoFill** — Credential Provider extension (Swift): passwords, passkeys (sign-in and creation), one-time codes
-  (iOS 18+), text insertion of card / address / login values (iOS 18+), save-password and generate-password requests
-  (iOS 26.2+), QuickType identities.
+  (iOS 18+), text insertion of card / address / login values (iOS 18+), saving passwords typed or generated in Safari
+  and other apps with OpenPassword's own "Save password?" sheet and suggesting new passwords that follow the site's
+  password rules (iOS 26.2+), QuickType identities.
 
 Everything uses `packages/core` (`@openpassword/core`): SRP sign-in, 2SKD key derivation, keysets, sync, item encryption,
 offline copies, setup codes, passkeys, TOTP, generator, Watchtower, social sign-in methods.
@@ -108,9 +109,25 @@ In the app: **Settings → Autofill & Passkeys → Use OpenPassword for Autofill
 1. Tap **Open AutoFill Settings** (or Settings → General → AutoFill & Passwords) and turn on **OpenPassword**.
 2. Passwords appear in the QuickType bar / key icon; passkeys in the system passkey sheet; codes (iOS 18+) from the
    same switch; "AutoFill → Passwords" in a field's edit menu opens OpenPassword's list.
-3. iOS does not let third-party apps show save prompts for other apps' sign-ins. On iOS 26.2+ the system can send
-   "save password" and "generate password" requests to the provider (`SupportsSavePasswordCredentials`,
-   `SupportsGeneratePasswordCredentials`) — both are implemented; passkey creation always saves to OpenPassword.
+3. **Saving passwords (iOS 26.2+).** When a sign-in, sign-up or change-password form is submitted in Safari or an
+   app, iOS hands the login to the AutoFill provider (`SupportsSavePasswordCredentials`, `ASSavePasswordRequest`) and
+   OpenPassword asks **Save password for example.com?** in its own sheet (user name editable; account picker with
+   several accounts). Saving needs no Face ID — the login is encrypted to the app's inbound key at once. Not asked
+   again: a password OpenPassword filled itself in the last 15 minutes (nothing to save) and one it generated for
+   that form (saved straight away). "Save" choices made in the system's own UI arrive already confirmed.
+4. **Suggesting passwords (iOS 26.2+).** New-password fields get OpenPassword's suggestions
+   (`SupportsGeneratePasswordCredentials`): strong, letters-and-numbers and passphrase, each following the field's
+   `passwordrules` or Apple's password-manager-resources quirks (required / allowed classes, min / max length,
+   max-consecutive); choosing "OpenPassword" opens a picker with length / word count and regenerate.
+5. **Until the app is opened** a saved password can already be filled — from the list ("Not yet saved") and the
+   QuickType bar. The next time OpenPassword is unlocked it adds confirmed new logins to the Personal vault without
+   asking again, drops ones the vault already has, and opens the Save screen for anything that would change an
+   existing login (or a generated password whose form never reported a submit). Logins saved in apps without a
+   website get an `iosapp://<App ID>` link, which the index and QuickType use to suggest them in that app.
+6. **What iOS doesn't allow.** iOS 17–26.1 have no save API: add logins in the app there (passkeys are saved on every
+   version). The system decides which submitted forms it reports (those its AutoFill recognises as sign-in / sign-up
+   forms) and, with several providers on, which one gets them; OpenPassword can't watch other apps' fields itself.
+   An extension can't open its app or reach the server, so the vault gets the login when the app is next unlocked.
 
 ## Languages
 
@@ -170,7 +187,8 @@ Which items match (Android `OpwMatch.kt`, iOS `OpwShared.swift`, JS `src/lib/aut
 
 Passkeys created by the Android provider or
 iOS extension are queued encrypted to the app and saved into the vault (same `passkey` field / `PasskeyData` as the
-web app and browser extension) the next time the app is unlocked; until then they're usable from a pending copy.
+web app and browser extension) the next time the app is unlocked; until then they're usable from a pending copy. The
+same goes for passwords the iOS extension saves (`src/lib/save-request.ts` decides what needs the Save screen).
 
 Vault permissions (`docs/vault-permissions.md`, `vaultCan` from `@openpassword/core`): new items, the Save screen and passkeys
 saved from autofill only go to vaults with **Create items** (guests have no Personal vault); Edit, favorites, Archive

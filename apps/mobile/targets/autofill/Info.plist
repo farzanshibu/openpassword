@@ -28,6 +28,8 @@
 				<true/>
 				<key>SupportsGeneratePasswordCredentials</key>
 				<true/>
+				<key>SupportsGeneratePasswordCredentialsWithUI</key>
+				<true/>
 				<key>ShowsConfigurationUI</key>
 				<false/>
 			</dict>

@@ -309,6 +309,7 @@
   "Save this address in OpenPassword?": "¿Guardar esta dirección en OpenPassword?",
   "Save this login for {site} in OpenPassword?": "¿Guardar este inicio de sesión de {site} en OpenPassword?",
   "Save this login in OpenPassword?": "¿Guardar este inicio de sesión en OpenPassword?",
+  "OpenPassword suggested this password on {site}, but the form wasn't reported as sent. Save it if you created the account or changed the password.": "OpenPassword sugirió esta contraseña en {site}, pero no se informó de que el formulario se enviara. Guárdala si creaste la cuenta o cambiaste la contraseña.",
   "What was entered": "Lo que se ha introducido",
   "(no username)": "(sin nombre de usuario)",
   "username": "nombre de usuario",

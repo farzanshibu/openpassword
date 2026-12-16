@@ -52,3 +52,11 @@
 "Couldn't create the autofill key: %@" = "自動入力の鍵を作成できませんでした: %@";
 "Biometrics aren't available on this device." = "このデバイスでは生体認証を利用できません。";
 "Couldn't store the key (%@). Set a device passcode and Face ID first." = "鍵を保存できませんでした（%@）。先にデバイスのパスコードと Face ID を設定してください。";
+"Not Now" = "今はしない";
+"New Password" = "新しいパスワード";
+"Suggested passwords for %@" = "%@ の推奨パスワード";
+"These follow the site's password rules." = "サイトのパスワードルールに沿っています。";
+"Length" = "長さ";
+"Words" = "単語数";
+"Regenerate" = "再生成";
+"Use Password" = "パスワードを使用";

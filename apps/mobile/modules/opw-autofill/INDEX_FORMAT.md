@@ -18,6 +18,8 @@ encrypts it immediately; JavaScript never sees the native keys.
     "urls": [{ "url": "https://github.com", "match": "default" | "exact", "domain": "github.com" }],   // "never" websites are left out;
                                                                                // domain = registrable domain (full PSL), null for a bare suffix
     "apps": ["com.github.android"],                                            // from androidapp://<package> websites
+    "iosApps": ["ABCDE12345.com.example.app"],                                 // optional: from iosapp://<App ID> websites
+                                                                               // (logins saved in iOS apps without a website)
     "hasPassword": true, "hasOtp": false,
     "passkeys": [{ "credentialId": "<b64url>", "rpId": "github.com", "userName": "mia", "userHandle": "<b64url>" }],
     "signIn": [{ "provider": "google", "name": "Google", "account": "me@gmail.com" }],   // optional reminders
@@ -81,10 +83,27 @@ App Group container `group.<bundle>/opw-autofill/`:
 * `index-<account>.bin` — ECIES(unlock.pub, `{"meta":…,"secrets":…}`)
   (`kSecKeyAlgorithmECIESEncryptionCofactorVariableIVX963SHA256AESGCM`)
 * `pending/<credentialId>.bin` — ECIES(unlock.pub, PendingPasskey) so a passkey created in the extension signs in right away
-* `inbound/<time>-<uuid>.bin` — ECIES(inbound.pub, event) — same events as Android
+* `pending-pw/<token>.bin` — ECIES(unlock.pub, PendingPassword `{id, accountId, host, app, title, user, password,
+  generated, createdAt}`): a password saved through an iOS 26.2 save request, fillable until the app has it; deleted
+  with its inbound file (`ackInbound`)
+* `pending-pw/<token>.gen` — `salt(16) ‖ SHA-256(salt ‖ password)` of a password OpenPassword generated and the system
+  filled into a form (`generatedPasswordFilled`), so the same form's submit is saved without asking again
+* `inbound/<time>-<token>.bin` — ECIES(inbound.pub, event) — same events as Android. `<token>` is a fresh UUID, or for
+  saved passwords `s` + 24 hex digits of SHA-256(the form's `sessionID`): a later event of the same form replaces the
+  earlier file. iOS save events carry `{"type":"save","kind":"login","source":"ios-extension","username","password",
+  "webDomain","webScheme" | "iosApp","title"?,"accountId" ("" = whichever account is unlocked),"event":"userInitiated" |
+  "formDidDisappear" | "generatedPasswordFilled","confirmed","generated"}`; the app adds confirmed new logins without
+  asking, drops ones the vault has and shows the Save screen for the rest (`src/lib/save-request.ts`)
+
+Keychain item `com.openpassword.autofill.recent-fills` (shared group, `WhenUnlockedThisDeviceOnly`, no user presence):
+salted SHA-256s of site (registrable domain or `app:<App ID>`), user name and password that the extension filled in
+the last 15 minutes — a save request for one of them is answered "saved" without asking.
 
 The extension bundles `public_suffix_list.txt` (targets/autofill, scripts/gen-psl.mjs); without it, matching falls
 back to the same host only.
 
 The app also mirrors the index into `ASCredentialIdentityStore` (QuickType): password identities per website host,
-passkey identities, and (iOS 18+) one-time-code identities; `recordIdentifier` is `<account>|<item>|pw|otp|pk|…`.
+passkey identities, (iOS 18+) one-time-code identities and (iOS 26.2+) App ID identities for `iosApps`;
+`recordIdentifier` is `<account>|<item>|pw|otp|pk|…` (`<account>|<item>|pw|app` for App IDs). The extension adds
+`pending|pw|<token>` for a password it saved (when the app's QuickType setting, mirrored to the App Group defaults
+as `opwQuickType`, is on); `ackInbound` removes it once the app has the login.

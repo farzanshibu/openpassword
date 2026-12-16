@@ -9,7 +9,8 @@
  *  - The Android autofill service, Credential Manager provider and the iOS AutoFill extension hand back what they
  *    captured — "Save to OpenPassword" requests and newly created passkeys — through takeInbound(). Passkeys are saved
  *    into the vault (same item format as the web app and browser extension: a `passkey` field with PasskeyData);
- *    save requests open the Save screen.
+ *    save requests open the Save screen. iOS saves the person already confirmed in the extension are added right
+ *    away when they're new, and dropped when the vault has them already (src/lib/save-request.ts).
  */
 import { router } from "expo-router";
 import { useSyncExternalStore } from "react";
@@ -31,8 +32,10 @@ import {
   updateItem,
 } from "./vault";
 
-import { buildIndex, type CardSecret, type IdentitySecret } from "./autofill-index";
+import { buildIndex } from "./autofill-index";
+import { classifySave, draftFor, type SaveRequest } from "./save-request";
 export * from "./autofill-index";
+export * from "./save-request";
 
 // ───────────────────────────── writing ─────────────────────────────
 
@@ -81,28 +84,6 @@ export async function openAutofillSettings() {
 }
 
 // ───────────────────────────── inbound: saves & passkeys ─────────────────────────────
-
-export interface SaveRequest {
-  type: "save";
-  kind: "login" | "card" | "identity";
-  /** login */
-  username?: string;
-  password?: string;
-  webDomain?: string;
-  /** "http" / "https" as the browser reported it */
-  webScheme?: string;
-  packageName?: string;
-  /** SHA-256 of the app's signing certificate (Android), pinned on the androidapp:// link */
-  packageCert?: string;
-  /** card */
-  card?: Partial<CardSecret>;
-  /** identity / address */
-  identity?: Partial<IdentitySecret>;
-  title?: string;
-  source: "android-autofill" | "android-credential-manager" | "ios-extension";
-  /** native queue id (acknowledged once handled) */
-  _id?: string;
-}
 
 export interface PasskeyEvent {
   type: "passkey";
@@ -164,6 +145,13 @@ export async function pendingInbound(): Promise<void> {
     const events = (JSON.parse(raw || "[]") as Inbound[]).filter(Boolean);
     lastInbound = `${new Date().toLocaleTimeString()}: ${events.map((e) => (e.type === "save" ? `save/${e.kind}` : e.type)).join(", ") || "none"}`;
     const reported: string[] = [];
+    // a save the extension has since replaced (a later event of the same form) or that's gone: off the Save screen
+    const present = new Set(events.map((e) => e._id));
+    const stale = saveQueue.filter((q) => q._id && !present.has(q._id));
+    if (stale.length) {
+      for (const q of stale) saveQueue.splice(saveQueue.indexOf(q), 1);
+      for (const l of queueListeners) l();
+    }
     for (const ev of events) {
       if (ev.type === "usage") {
         if (ev.accountId !== s.accountId) continue; // another account's: reported when that account is unlocked
@@ -179,7 +167,15 @@ export async function pendingInbound(): Promise<void> {
         } catch (e) {
           console.warn("OpenPassword: couldn't save a passkey from autofill (will retry)", e);
         }
-      } else if (ev.type === "save" && !saveQueue.some((q) => q._id && q._id === ev._id)) saveQueue.push(ev);
+      } else if (ev.type === "save") {
+        if (ev.accountId && ev.accountId !== s.accountId) continue; // chosen for another account: waits for it
+        if (saveQueue.some((q) => q._id && q._id === ev._id)) continue; // already on the Save screen
+        if (ev.source === "ios-extension" && (await settleIosSave(ev))) {
+          if (ev._id) await Native.ackInbound([ev._id]).catch(() => {});
+          continue;
+        }
+        saveQueue.push(ev);
+      }
     }
     if (reported.length) await Native.ackInbound(reported).catch(() => {});
     if (saveQueue.length) {
@@ -197,6 +193,26 @@ export async function pendingInbound(): Promise<void> {
   }
 }
 let retry = false;
+
+/**
+ * An iOS save that needs no question: already in the vault (dropped), or confirmed in the extension and new (added
+ * to the Personal vault). False: the Save screen asks.
+ */
+async function settleIosSave(ev: SaveRequest): Promise<boolean> {
+  const st = getState();
+  const verdict = classifySave(ev, Object.values(st.items));
+  if (verdict === "duplicate") return true;
+  if (verdict !== "new") return false;
+  const vault = personalVault();
+  if (!vault) return false;
+  try {
+    await createItem(draftFor(ev, vault.id, st.user?.id));
+    return true;
+  } catch (e) {
+    console.warn("OpenPassword: couldn't add a saved password from AutoFill (asking instead)", e);
+    return false;
+  }
+}
 
 /** Stores a passkey created by the iOS extension / Android provider (same layout as the browser extension). */
 async function savePasskey(ev: PasskeyEvent) {

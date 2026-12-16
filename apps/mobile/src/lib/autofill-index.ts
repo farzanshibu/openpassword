@@ -42,6 +42,8 @@ export interface IndexEntry {
   apps: string[];
   /** signing-certificate SHA-256s pinned on those links ("androidapp://<package>#sha256=AB:CD:…") */
   appCerts?: Record<string, string[]>;
+  /** iOS App IDs from "iosapp://<TEAMID>.<bundle id>" websites (logins saved in apps without a website, iOS 26.2+) */
+  iosApps?: string[];
   hasPassword: boolean;
   hasOtp: boolean;
   passkeys: { credentialId: string; rpId: string; userName: string; userHandle: string }[];
@@ -72,6 +74,12 @@ export interface IndexOptions {
 export function parseAppLink(url: string): { pkg: string; cert: string | null } | null {
   const m = /^androidapp:\/\/([A-Za-z0-9._]+)\/?(?:#sha256=([0-9A-Fa-f:]{64,95}))?$/.exec(url.trim());
   return m ? { pkg: m[1], cert: m[2] ? m[2].toUpperCase() : null } : null;
+}
+
+/** "iosapp://ABCDE12345.com.example.app" → the App ID, as iOS 26.2 names an app in save requests */
+export function parseIosAppLink(url: string): string | null {
+  const m = /^iosapp:\/\/([A-Za-z0-9][A-Za-z0-9.-]*)\/?$/.exec(url.trim());
+  return m ? m[1] : null;
 }
 
 export interface CardSecret {
@@ -130,12 +138,16 @@ export function buildIndex(items: Item[], account: { id: string; name: string; e
       const urls: IndexUrl[] = [];
       const apps: string[] = [];
       const appCerts: Record<string, string[]> = {};
+      const iosApps: string[] = [];
       for (const w of it.websites) {
         if (!w.url || w.autofill === "never") continue;
         const link = parseAppLink(w.url);
+        const iosApp = link ? null : parseIosAppLink(w.url);
         if (link) {
           if (!apps.includes(link.pkg)) apps.push(link.pkg);
           if (link.cert) (appCerts[link.pkg] ??= []).push(link.cert);
+        } else if (iosApp) {
+          if (!iosApps.includes(iosApp)) iosApps.push(iosApp);
         } else {
           const url = normalizeUrl(w.url);
           urls.push({ url, match: w.autofill === "exact" ? "exact" : "default", domain: registrableDomain(hostname(url)) });
@@ -155,6 +167,7 @@ export function buildIndex(items: Item[], account: { id: string; name: string; e
         urls,
         apps,
         ...(Object.keys(appCerts).length ? { appCerts } : {}),
+        ...(iosApps.length ? { iosApps } : {}),
         hasPassword: !!password,
         hasOtp: !!otp,
         passkeys: passkeyFields.map((f) => ({ credentialId: f.passkey.credentialId, rpId: f.passkey.rpId, userName: f.passkey.userName, userHandle: f.passkey.userHandle })),

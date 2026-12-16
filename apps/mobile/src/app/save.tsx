@@ -1,59 +1,13 @@
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Text, View } from "react-native";
-import { getPassword, getUsername, hostname, itemState, newItem, newWebsite, type Item, t } from "@openpassword/core";
-import { finishSaveRequest, lastInbound, nextSaveRequest, pendingInbound, setSaveScreenOpen, useSaveRequest, type SaveRequest } from "@/lib/autofill";
+import { getPassword, getUsername, type Item, t } from "@openpassword/core";
+import { classifySave, draftFor, finishSaveRequest, lastInbound, loginsFor, nextSaveRequest, pendingInbound, setSaveScreenOpen, siteFor, useSaveRequest } from "@/lib/autofill";
 import { openEditorWithDraft } from "@/lib/editor-bridge";
 import { canEdit, createItem, personalVault, updateItem, UserError, useVault } from "@/lib/vault";
 import { ItemRow } from "@/components/item-row";
 import { Button, Empty, I, Row, Screen, Section } from "@/ui/kit";
 import { useColors } from "@/ui/theme";
-
-const urlFor = (r: SaveRequest) =>
-  r.webDomain ? `${r.webScheme === "http" ? "http" : "https"}://${r.webDomain}` : r.packageName ? `androidapp://${r.packageName}${r.packageCert ? `#sha256=${r.packageCert}` : ""}` : "";
-
-function draftFor(r: SaveRequest, vaultId: string, userId?: string): Item {
-  if (r.kind === "card") {
-    const it = newItem("CREDIT_CARD", vaultId, userId);
-    const set = (label: string, v?: string) => {
-      const f = it.sections.flatMap((s) => s.fields).find((x) => x.label === label);
-      if (f && v) f.value = v;
-    };
-    set("cardholder name", r.card?.holder);
-    set("number", r.card?.number?.replace(/\s/g, ""));
-    set("verification number", r.card?.cvv);
-    if (r.card?.expYear && r.card.expMonth) set("expiry date", `${r.card.expYear.length === 2 ? "20" + r.card.expYear : r.card.expYear}-${r.card.expMonth.padStart(2, "0")}`);
-    it.title = r.title || t("Credit Card");
-    return it;
-  }
-  if (r.kind === "identity") {
-    const it = newItem("IDENTITY", vaultId, userId);
-    const fields = it.sections.flatMap((s) => s.fields);
-    const set = (label: string, v?: string) => {
-      const f = fields.find((x) => x.label === label);
-      if (f && v) f.value = v;
-    };
-    const id = r.identity ?? {};
-    set("first name", id.firstName);
-    set("last name", id.lastName);
-    set("email", id.email);
-    set("cell", id.phone);
-    set("company", id.company);
-    const addr = fields.find((f) => f.type === "address");
-    if (addr) addr.address = { street: id.street ?? "", city: id.city ?? "", state: id.state ?? "", zip: id.zip ?? "", country: id.country ?? "" };
-    it.title = r.title || [id.firstName, id.lastName].filter(Boolean).join(" ") || t("Identity");
-    return it;
-  }
-  const it = newItem("LOGIN", vaultId, userId);
-  const u = it.sections[0].fields.find((f) => f.purpose === "USERNAME");
-  const p = it.sections[0].fields.find((f) => f.purpose === "PASSWORD");
-  if (u) u.value = r.username ?? "";
-  if (p) p.value = r.password ?? "";
-  const url = urlFor(r);
-  it.websites = url ? [{ ...newWebsite(url) }] : [];
-  it.title = r.title || (r.webDomain ? hostname(r.webDomain) : r.packageName?.split(".").slice(-2).join(".") ?? t("Login"));
-  return it;
-}
 
 /** "Save to OpenPassword": a login, card or address captured by the Android autofill service (or iOS extension). */
 export default function Save() {
@@ -71,15 +25,8 @@ export default function Save() {
 
   const matches = useMemo(() => {
     if (!req || req.kind !== "login") return [];
-    const host = req.webDomain?.toLowerCase().replace(/^www\./, "");
-    const pkgUrl = req.packageName ? `androidapp://${req.packageName}` : null;
-    return Object.values(items).filter(
-      (i) =>
-        itemState(i) === "active" &&
-        i.category === "LOGIN" &&
-        canEdit(i.vaultId) && // updating needs "Edit items" in its vault
-        i.websites.some((w) => (host && hostname(w.url).toLowerCase() === host) || (pkgUrl && w.url.trim().split("#")[0] === pkgUrl)),
-    );
+    // same host / registrable domain, Android package or iOS app; updating needs "Edit items" in its vault
+    return loginsFor(req, Object.values(items)).filter((i) => i.category === "LOGIN" && canEdit(i.vaultId));
   }, [items, req]);
 
   function next() {
@@ -91,6 +38,8 @@ export default function Save() {
     if (!req) return;
     const vault = personalVault();
     if (!vault) return Alert.alert(t("There's no vault you can save to."));
+    // saved in the meantime (the same form reported twice, or saved on another device): nothing to add
+    if (!edit && req.source === "ios-extension" && classifySave(req, Object.values(items)) === "duplicate") return next();
     const draft = draftFor(req, vault.id, user?.id);
     if (edit) {
       setSaveScreenOpen(false);
@@ -130,7 +79,7 @@ export default function Save() {
   }
 
   if (!req) return <Empty icon={I.check} title={t("Nothing to save")} subtitle={lastInbound ? t("Last check {when}", { when: lastInbound }) : undefined} />;
-  const site = req.webDomain ?? req.packageName ?? "";
+  const site = siteFor(req);
   // whole sentences per kind, so that translations can decline them
   const question =
     req.kind === "card"
@@ -143,6 +92,11 @@ export default function Save() {
       <Text style={{ color: c.text, fontSize: 17, marginHorizontal: 20, marginTop: 16, lineHeight: 24 }}>
         {question}
       </Text>
+      {req.generated && !req.confirmed ? (
+        <Text style={{ color: c.secondary, fontSize: 13, marginHorizontal: 20, marginTop: 8, lineHeight: 18 }}>
+          {t("OpenPassword suggested this password on {site}, but the form wasn't reported as sent. Save it if you created the account or changed the password.", { site })}
+        </Text>
+      ) : null}
       <Section title={t("What was entered")}>
         {req.kind === "login" ? <Row title={req.username || t("(no username)")} subtitle={t("username")} chevron={false} /> : null}
         {req.kind === "login" ? <Row title={"•".repeat(Math.min(12, req.password?.length ?? 0)) || t("(no password)")} subtitle={t("password")} chevron={false} /> : null}

@@ -52,3 +52,11 @@
 "Couldn't create the autofill key: %@" = "Der Schlüssel zum automatischen Ausfüllen konnte nicht erstellt werden: %@";
 "Biometrics aren't available on this device." = "Biometrie ist auf diesem Gerät nicht verfügbar.";
 "Couldn't store the key (%@). Set a device passcode and Face ID first." = "Der Schlüssel konnte nicht gespeichert werden (%@). Richten Sie zuerst einen Gerätecode und Face ID ein.";
+"Not Now" = "Nicht jetzt";
+"New Password" = "Neues Passwort";
+"Suggested passwords for %@" = "Vorgeschlagene Passwörter für %@";
+"These follow the site's password rules." = "Sie entsprechen den Passwortregeln der Website.";
+"Length" = "Länge";
+"Words" = "Wörter";
+"Regenerate" = "Neu erzeugen";
+"Use Password" = "Passwort verwenden";

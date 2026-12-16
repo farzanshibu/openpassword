@@ -304,6 +304,7 @@
   "Save this address in OpenPassword?": "要将这个地址保存到 OpenPassword 吗？",
   "Save this login for {site} in OpenPassword?": "要将 {site} 的这个登录信息保存到 OpenPassword 吗？",
   "Save this login in OpenPassword?": "要将这个登录信息保存到 OpenPassword 吗？",
+  "OpenPassword suggested this password on {site}, but the form wasn't reported as sent. Save it if you created the account or changed the password.": "OpenPassword 在 {site} 上建议了这个密码，但未收到表单已提交的通知。如果你创建了账户或更改了密码，请保存它。",
   "What was entered": "输入的内容",
   "(no username)": "（无用户名）",
   "username": "用户名",

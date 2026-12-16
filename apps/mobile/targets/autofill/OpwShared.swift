@@ -7,12 +7,16 @@
 //     inbound.pub                 public half of the app's "inbound" P-256 key (X9.63)
 //     index-<accountId>.bin       ECIES(unlock.pub, {"meta":…, "secrets":…})        written by the app
 //     pending/<uuid>.bin          ECIES(unlock.pub, passkey created in the extension) so it can sign in right away
-//     inbound/<uuid>.bin          ECIES(inbound.pub, passkey / save request)          read + deleted by the app
+//     pending-pw/<token>.bin      ECIES(unlock.pub, password saved by the extension) so it can be filled right away
+//     inbound/<time>-<token>.bin  ECIES(inbound.pub, passkey / save request)          read + deleted by the app
 //   Keychain
 //     com.openpassword.autofill.unlock   private key, shared access group, kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
 //                                       access control .userPresence (Face ID / Touch ID / passcode for every use)
 //     com.openpassword.autofill.inbound  private key, the app's own access group (the extension can't read it),
 //                                       kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+//     com.openpassword.autofill.recent-fills  salted SHA-256s of what the extension filled in the last 15 minutes
+//                                       (shared group, WhenUnlockedThisDeviceOnly), so a save request for a password
+//                                       that came from OpenPassword unchanged doesn't ask to save it again
 // ECIES = kSecKeyAlgorithmECIESEncryptionCofactorVariableIVX963SHA256AESGCM (ephemeral ECDH + X9.63 KDF + AES-GCM).
 import CryptoKit
 import Foundation
@@ -227,6 +231,8 @@ public struct IndexEntry: Codable {
   public let username: String
   public let urls: [IndexUrl]
   public let apps: [String]
+  /// iOS App IDs ("<TEAMID>.<bundle id>") from "iosapp://…" websites: logins saved from apps without a website
+  public let iosApps: [String]?
   public let hasPassword: Bool
   public let hasOtp: Bool
   public let passkeys: [IndexPasskeyRef]
@@ -277,6 +283,40 @@ public struct PendingPasskey: Codable {
   public let createdAt: Double
 }
 
+/// A password saved through an iOS 26.2 save request, kept for filling until the app has added it to the vault.
+public struct PendingPassword: Codable {
+  /// also names the inbound file ("<time>-<id>.bin") and the QuickType record ("pending|pw|<id>")
+  public let id: String
+  public let accountId: String
+  /// website host, or "" for an app
+  public let host: String
+  /// iOS App ID when it was saved in an app without a website
+  public let app: String?
+  public let title: String
+  public let user: String
+  public let password: String
+  /// a generated password filled into a form that hasn't been submitted (yet)
+  public let generated: Bool
+  public let createdAt: Double
+
+  public init(id: String, accountId: String, host: String, app: String?, title: String, user: String, password: String, generated: Bool, createdAt: Double) {
+    self.id = id; self.accountId = accountId; self.host = host; self.app = app; self.title = title; self.user = user
+    self.password = password; self.generated = generated; self.createdAt = createdAt
+  }
+
+  /// "the form session" token: later save events for the same form replace earlier ones
+  public static func token(session: String) -> String {
+    guard !session.isEmpty else { return UUID().uuidString }
+    return "s" + SHA256.hash(data: Data(session.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+  }
+}
+
+public struct IndexContents {
+  public let accounts: [AccountIndex]
+  public let pending: [PendingPasskey]
+  public let passwords: [PendingPassword]
+}
+
 // MARK: - index store
 
 public enum OpwIndex {
@@ -314,18 +354,32 @@ public enum OpwIndex {
     }
     if accountId == nil && !keepKeys {
       try? FileManager.default.removeItem(at: base.appendingPathComponent("pending"))
+      try? FileManager.default.removeItem(at: base.appendingPathComponent("pending-pw"))
       OpwKeys.deleteAll()
       try? FileManager.default.removeItem(at: base.appendingPathComponent("unlock.pub"))
     }
   }
 
-  public static var hasAny: Bool {
-    guard let base = OpwConfig.containerURL, let files = try? FileManager.default.contentsOfDirectory(atPath: base.path) else { return false }
-    return files.contains { $0.hasPrefix("index-") }
+  public static var hasAny: Bool { accountCount > 0 }
+
+  /// signed-in accounts with an index (from the file names: nothing is decrypted)
+  public static var accountCount: Int {
+    guard let base = OpwConfig.containerURL, let files = try? FileManager.default.contentsOfDirectory(atPath: base.path) else { return 0 }
+    return files.filter { $0.hasPrefix("index-") && $0.hasSuffix(".bin") }.count
+  }
+
+  /// the app's "Suggestions in QuickType bar" setting (App Group defaults, written with the index): the extension
+  /// registers a saved password with the system only when it's on
+  public static let quickTypeKey = "opwQuickType"
+  public static var quickTypeOn: Bool {
+    UserDefaults(suiteName: OpwConfig.appGroup)?.object(forKey: quickTypeKey) as? Bool ?? false
+  }
+  public static func setQuickType(_ on: Bool) {
+    UserDefaults(suiteName: OpwConfig.appGroup)?.set(on, forKey: quickTypeKey)
   }
 
   /// Extension: decrypts every account's index (needs an LAContext that passed user presence).
-  public static func readAll(context: LAContext) throws -> (accounts: [AccountIndex], pending: [PendingPasskey]) {
+  public static func readAll(context: LAContext) throws -> IndexContents {
     guard let base = OpwConfig.containerURL else { throw OpwError.noContainer }
     let files = (try? FileManager.default.contentsOfDirectory(atPath: base.path)) ?? []
     var out: [AccountIndex] = []
@@ -344,14 +398,51 @@ public enum OpwIndex {
             let p = try? dec.decode(PendingPasskey.self, from: pt) else { continue }
       pending.append(p)
     }
-    return (out, pending)
+    var passwords: [PendingPassword] = []
+    let wdir = base.appendingPathComponent("pending-pw")
+    for f in ((try? FileManager.default.contentsOfDirectory(atPath: wdir.path)) ?? []).sorted() where f.hasSuffix(".bin") {
+      guard let ct = try? Data(contentsOf: wdir.appendingPathComponent(f)),
+            let pt = try? OpwKeys.open(ct, tag: OpwKeys.unlockTag, group: OpwConfig.sharedKeychainGroup, context: context),
+            let p = try? dec.decode(PendingPassword.self, from: pt) else { continue }
+      passwords.append(p)
+    }
+    return IndexContents(accounts: out, pending: pending, passwords: passwords)
   }
 
-  /// Extension: queue something for the app (encrypted to the app-only inbound key).
-  public static func queueInbound(_ json: [String: Any]) throws {
+  /// Extension: queue something for the app (encrypted to the app-only inbound key). With a `token`, whatever was
+  /// queued earlier under the same token (an earlier event of the same form) is replaced.
+  public static func queueInbound(_ json: [String: Any], token: String? = nil) throws {
     let data = try JSONSerialization.data(withJSONObject: json)
     let ct = try OpwKeys.seal(data, to: "inbound.pub")
-    try ct.write(to: dir("inbound").appendingPathComponent("\(Int(Date().timeIntervalSince1970 * 1000))-\(UUID().uuidString).bin"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    let d = try dir("inbound")
+    let name = safe(token ?? UUID().uuidString)
+    if token != nil {
+      for f in (try? FileManager.default.contentsOfDirectory(atPath: d.path)) ?? [] where f.hasSuffix("-\(name).bin") {
+        try? FileManager.default.removeItem(at: d.appendingPathComponent(f))
+      }
+    }
+    try ct.write(to: d.appendingPathComponent("\(Int(Date().timeIntervalSince1970 * 1000))-\(name).bin"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+  }
+
+  public static func addPending(_ p: PendingPassword) throws {
+    let ct = try OpwKeys.seal(try JSONEncoder().encode(p), to: "unlock.pub")
+    try ct.write(to: dir("pending-pw").appendingPathComponent(safe(p.id) + ".bin"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+  }
+
+  /// Extension: a password OpenPassword generated was filled into this form (generatedPasswordFilled). Kept as
+  /// salt ‖ SHA-256(salt ‖ password) — of a random generated password, so it reveals nothing — so that the form's
+  /// submit can be saved without asking again.
+  public static func noteGenerated(token: String, password: String) {
+    var salt = Data(count: 16)
+    _ = salt.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 16, $0.baseAddress!) }
+    guard let url = try? dir("pending-pw").appendingPathComponent(safe(token) + ".gen") else { return }
+    try? (salt + Data(SHA256.hash(data: salt + Data(password.utf8)))).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+  }
+
+  public static func wasGenerated(token: String, password: String) -> Bool {
+    guard let url = try? dir("pending-pw").appendingPathComponent(safe(token) + ".gen"), let d = try? Data(contentsOf: url), d.count == 48 else { return false }
+    let salt = d.prefix(16)
+    return Data(SHA256.hash(data: salt + Data(password.utf8))) == d.suffix(32)
   }
 
   public static func addPending(_ p: PendingPasskey) throws {
@@ -378,9 +469,28 @@ public enum OpwIndex {
     return out
   }
 
-  public static func ackInbound(_ ids: [String]) {
-    guard let d = try? dir("inbound") else { return }
-    for id in ids where !id.contains("/") { try? FileManager.default.removeItem(at: d.appendingPathComponent(id)) }
+  /// Deletes handled inbound files. A saved password's fill copy (pending-pw/<token>.bin) goes with its file; the
+  /// tokens of those are returned (their QuickType identities are "pending|pw|<token>"). An id whose file is already
+  /// gone (replaced by a later event of the same form) leaves the newer copy alone.
+  @discardableResult
+  public static func ackInbound(_ ids: [String]) -> [String] {
+    guard let d = try? dir("inbound") else { return [] }
+    var tokens: [String] = []
+    for id in ids where !id.contains("/") && !id.isEmpty {
+      let url = d.appendingPathComponent(id)
+      guard FileManager.default.fileExists(atPath: url.path) else { continue }
+      try? FileManager.default.removeItem(at: url)
+      guard let dash = id.firstIndex(of: "-") else { continue }
+      let token = String(id[id.index(after: dash)...]).replacingOccurrences(of: ".bin", with: "")
+      guard let pdir = try? dir("pending-pw") else { continue }
+      try? FileManager.default.removeItem(at: pdir.appendingPathComponent(token + ".gen"))
+      let p = pdir.appendingPathComponent(token + ".bin")
+      if FileManager.default.fileExists(atPath: p.path) {
+        try? FileManager.default.removeItem(at: p)
+        tokens.append(token)
+      }
+    }
+    return tokens
   }
 
   /// App: pending passkeys are in the vault (and the index) once the app saved them.
@@ -552,6 +662,11 @@ public enum OpwMatch {
     }
     return best
   }
+
+  /// 2 when the login was saved for this iOS App ID ("iosapp://<app id>" website), else 0
+  public static func quality(_ e: IndexEntry, app: String) -> Int {
+    (e.iosApps ?? []).contains(app) ? 2 : 0
+  }
 }
 
 // MARK: - Public Suffix List (full list incl. private domains; same algorithm as src/lib/psl.ts and OpwPsl.kt)
@@ -607,17 +722,306 @@ public enum OpwPsl {
 
 final class PslBundleToken {}
 
-// MARK: - password generator (for iOS 26.2 generate-password requests)
+// MARK: - recently filled passwords (so a save request for one of them doesn't ask again)
+
+/// What the extension filled in the last 15 minutes, as salted SHA-256s of site, user name and password, in the
+/// shared Keychain group (readable without user presence; older entries are ignored and dropped on the next write).
+/// iOS may send a save request when a form that OpenPassword filled is submitted; the extension then knows the
+/// password is already saved without opening the encrypted index.
+public enum OpwRecentFills {
+  static let service = "com.openpassword.autofill.recent-fills"
+  static let ttl: Double = 15 * 60
+  struct Entry: Codable { let s: String; let h: String; let t: Double }
+
+  /// "login.example.co.uk", "https://example.co.uk/x" → "example.co.uk"; "app:<App ID>" stays as it is
+  public static func site(_ service: String) -> String {
+    guard !service.hasPrefix("app:"), let host = OpwMatch.host(service) else { return service }
+    return OpwPsl.registrableDomain(host) ?? host
+  }
+
+  static func digest(salt: Data, service: String, user: String, password: String) -> String {
+    var d = salt
+    d.append(Data("\(site(service))\u{0}\(user)\u{0}\(password)".utf8))
+    return Data(SHA256.hash(data: d)).base64EncodedString()
+  }
+
+  static func query() -> [String: Any] {
+    var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "v1"]
+    if let g = OpwConfig.sharedKeychainGroup { q[kSecAttrAccessGroup as String] = g }
+    return q
+  }
+
+  static func load() -> [Entry] {
+    var q = query()
+    q[kSecReturnData as String] = true
+    q[kSecMatchLimit as String] = kSecMatchLimitOne
+    var out: CFTypeRef?
+    guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data,
+          let list = try? JSONDecoder().decode([Entry].self, from: data) else { return [] }
+    let now = Date().timeIntervalSince1970
+    return list.filter { now - $0.t < ttl }
+  }
+
+  static func store(_ list: [Entry]) {
+    SecItemDelete(query() as CFDictionary)
+    guard !list.isEmpty, let data = try? JSONEncoder().encode(list) else { return }
+    var q = query()
+    q[kSecValueData as String] = data
+    q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    SecItemAdd(q as CFDictionary, nil)
+  }
+
+  public static func note(service: String, user: String, password: String) {
+    guard !password.isEmpty else { return }
+    var salt = Data(count: 16)
+    _ = salt.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 16, $0.baseAddress!) }
+    let e = Entry(s: salt.base64EncodedString(), h: digest(salt: salt, service: service, user: user, password: password), t: Date().timeIntervalSince1970)
+    store(Array((load() + [e]).suffix(20)))
+  }
+
+  public static func contains(service: String, user: String, password: String) -> Bool {
+    load().contains { e in Data(base64Encoded: e.s).map { digest(salt: $0, service: service, user: user, password: password) == e.h } ?? false }
+  }
+}
+
+// MARK: - password rules ("passwordrules" / UITextInputPasswordRules language)
+
+/// The password rules a website or app states (`passwordrules="required: upper; required: digit; maxlength: 16"`), or
+/// that Apple's password-manager-resources quirks list has for it. Semantics as Apple documents them in "Customizing
+/// Password AutoFill rules": classes in one property are a union; every `required` property needs one of its
+/// characters; with no `allowed`, the required characters are allowed; with neither, all ASCII printable characters.
+public struct OpwPasswordRules: Equatable {
+  public var required: [Set<Character>] = []
+  public var allowed: Set<Character> = []
+  public var maxConsecutive: Int?
+  public var minLength: Int?
+  public var maxLength: Int?
+
+  public init() {}
+
+  static let upper = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+  static let lower = Set("abcdefghijklmnopqrstuvwxyz")
+  static let digit = Set("0123456789")
+  static let special = Set("-~!@#$%^&*_+=`|(){}[:;\"'<>,.? ]")
+  static let asciiPrintable = Set((0x20...0x7e).compactMap { UnicodeScalar($0).map(Character.init) })
+
+  /// every character a password may contain
+  public var allowedSet: Set<Character> {
+    if allowed.isEmpty && required.isEmpty { return Self.asciiPrintable }
+    return required.reduce(allowed) { $0.union($1) }
+  }
+
+  /// nil when there's no rule this parser understands (then the defaults apply)
+  public static func parse(_ text: String?) -> OpwPasswordRules? {
+    guard let text else { return nil }
+    var r = OpwPasswordRules()
+    var understood = false
+    for rule in split(text, on: ";") {
+      guard let colon = rule.firstIndex(of: ":") else { continue }
+      let name = rule[..<colon].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+      let value = rule[rule.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
+      switch name {
+      case "required":
+        let s = classes(value)
+        if !s.isEmpty && !r.required.contains(s) { r.required.append(s); understood = true }
+      case "allowed":
+        let s = classes(value)
+        if !s.isEmpty { r.allowed.formUnion(s); understood = true }
+      case "max-consecutive":
+        if let n = Int(value), n > 0 { r.maxConsecutive = min(r.maxConsecutive ?? n, n); understood = true }
+      case "minlength":
+        if let n = Int(value), n >= 0 { r.minLength = max(r.minLength ?? n, n); understood = true }
+      case "maxlength":
+        if let n = Int(value), n > 0 { r.maxLength = min(r.maxLength ?? n, n); understood = true }
+      default:
+        continue
+      }
+    }
+    return understood ? r : nil
+  }
+
+  /// Splits on `sep` outside custom classes ("[…]"; a "]" right after the "[" belongs to the class).
+  static func split(_ s: String, on sep: Character) -> [String] {
+    var out: [String] = [], cur = "", inClass = false, atClassStart = false
+    for ch in s {
+      if inClass {
+        cur.append(ch)
+        if ch == "]" && !atClassStart { inClass = false }
+        atClassStart = false
+      } else if ch == "[" {
+        inClass = true
+        atClassStart = true
+        cur.append(ch)
+      } else if ch == sep {
+        out.append(cur)
+        cur = ""
+      } else {
+        cur.append(ch)
+      }
+    }
+    if !cur.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { out.append(cur) }
+    return out
+  }
+
+  /// "upper, digit, [-_.]" → the union of those characters (unknown names are ignored)
+  static func classes(_ value: String) -> Set<Character> {
+    var out = Set<Character>()
+    for part in split(value, on: ",") {
+      let p = part.trimmingCharacters(in: .whitespacesAndNewlines)
+      if p.count >= 2 && p.hasPrefix("[") && p.hasSuffix("]") {
+        out.formUnion(p.dropFirst().dropLast().filter { asciiPrintable.contains($0) })
+        continue
+      }
+      switch p.lowercased() {
+      case "upper": out.formUnion(upper)
+      case "lower": out.formUnion(lower)
+      case "digit", "digits": out.formUnion(digit)
+      case "special": out.formUnion(special)
+      case "ascii-printable", "unicode": out.formUnion(asciiPrintable)
+      default: continue
+      }
+    }
+    return out
+  }
+
+  public func accepts(_ password: String) -> Bool {
+    let chars = Array(password)
+    if let m = minLength, chars.count < m { return false }
+    if let m = maxLength, chars.count > m { return false }
+    let ok = allowedSet
+    guard chars.allSatisfy({ ok.contains($0) }) else { return false }
+    for r in required where !chars.contains(where: { r.contains($0) }) { return false }
+    if let m = maxConsecutive, OpwGenerator.longestRun(chars) > m { return false }
+    return true
+  }
+}
+
+// MARK: - password generator (iOS 26.2 generate-password requests; same character sets as packages/core generator.ts)
 
 public enum OpwGenerator {
-  public static func strong(length: Int = 20) -> String {
-    let lower = Array("abcdefghijkmnopqrstuvwxyz"), upper = Array("ABCDEFGHJKLMNPQRSTUVWXYZ"), digits = Array("0123456789"), symbols = Array("!@#$%^&*.-_=+?")
-    let all = lower + upper + digits + symbols
-    func pick(_ a: [Character]) -> Character { a[Int(UInt32.random(in: 0..<UInt32(a.count)))] }
-    var chars = [pick(lower), pick(upper), pick(digits), pick(symbols)]
-    while chars.count < length { chars.append(pick(all)) }
-    chars.shuffle()
-    if let i = chars.firstIndex(where: { $0.isLetter }), i > 0 { chars.swapAt(0, i) }
-    return String(chars)
+  static let lower = Array("abcdefghijkmnopqrstuvwxyz"), upper = Array("ABCDEFGHJKLMNPQRSTUVWXYZ"), digits = Array("0123456789"), symbols = Array("!@#$%^&*.-_=+?")
+
+  /// strong: letters, digits and symbols; alphanumeric: letters and digits; passphrase: words (bundled list)
+  public enum Kind: String, CaseIterable { case strong, alphanumeric, passphrase }
+
+  /// SystemRandomNumberGenerator is the kernel CSPRNG on Apple platforms
+  static func pick<T>(_ a: [T]) -> T { a[Int.random(in: 0..<a.count)] }
+
+  static func longestRun(_ chars: [Character]) -> Int {
+    var best = 0, run = 0
+    var prev: Character?
+    for ch in chars {
+      run = ch == prev ? run + 1 : 1
+      best = max(best, run)
+      prev = ch
+    }
+    return best
   }
+
+  public static func strong(length: Int = 20) -> String {
+    generate(.strong, rules: nil, length: length) ?? ""
+  }
+
+  /// lengths a person may pick for strong / alphanumeric passwords: at least 12 (or the site's minimum) unless the
+  /// site's maximum is lower, at most the site's maximum (64 without one)
+  public static func lengthRange(_ rules: OpwPasswordRules?) -> ClosedRange<Int> {
+    let hi = max(1, rules?.maxLength ?? 64)
+    let lo = min(hi, max(rules?.minLength ?? 0, 12))
+    return lo...hi
+  }
+
+  public static func defaultLength(_ rules: OpwPasswordRules?) -> Int {
+    let r = lengthRange(rules)
+    return min(max(20, r.lowerBound), r.upperBound)
+  }
+
+  /// A password of this kind that the rules accept, or nil if the kind can't meet them (e.g. alphanumeric where a
+  /// symbol is required, a passphrase where the maximum length is too short).
+  public static func generate(_ kind: Kind, rules: OpwPasswordRules?, length: Int? = nil, words: Int = 4) -> String? {
+    if kind == .passphrase { return passphrase(rules: rules, words: words) }
+    let allowed = rules?.allowedSet ?? OpwPasswordRules.asciiPrintable
+    let alnum: (Character) -> Bool = { $0.isASCII && ($0.isLetter || $0.isNumber) }
+    var pool = allowed.intersection(lower + upper + digits + (kind == .strong ? symbols : [])).sorted()
+    if pool.count < 2 {
+      // unusual rules (say digits and "*" only): whatever they allow, except a space
+      pool = allowed.subtracting([" "]).filter { kind == .strong || alnum($0) }.sorted()
+    }
+    guard pool.count >= 2 else { return nil }
+    var required: [[Character]] = []
+    if let rules, !rules.required.isEmpty {
+      for r in rules.required {
+        var c = r.intersection(pool)
+        if c.isEmpty { c = r.intersection(allowed).subtracting([" "]) }
+        if c.isEmpty { c = r.intersection(allowed) }
+        if kind == .alphanumeric { c = c.filter(alnum) }
+        guard !c.isEmpty else { return nil }
+        required.append(c.sorted())
+      }
+    } else {
+      // no stated requirements: one of every kind of character the pool has, like the app's generator
+      for cls in [lower, upper, digits] + (kind == .strong ? [symbols] : []) {
+        let c = Set(cls).intersection(pool)
+        if !c.isEmpty { required.append(c.sorted()) }
+      }
+    }
+    let range = lengthRange(rules)
+    let n = max(min(max(length ?? defaultLength(rules), range.lowerBound), range.upperBound), min(required.count, range.upperBound))
+    for _ in 0..<500 {
+      var chars = Array(required.map { pick($0) }.prefix(n))
+      while chars.count < n { chars.append(pick(pool)) }
+      chars.shuffle()
+      // start with a letter where possible: friendlier to type and to forms
+      if let i = chars.firstIndex(where: { $0.isLetter }), i > 0 { chars.swapAt(0, i) }
+      let pw = String(chars)
+      if rules?.accepts(pw) ?? true { return pw }
+    }
+    return nil
+  }
+
+  /// Four words from the bundled list (packages/core wordlist.ts), one capitalised, a digit, "-" between them —
+  /// adjusted to the rules where it can be (another separator, fewer / more words).
+  public static func passphrase(rules: OpwPasswordRules?, words count: Int = 4) -> String? {
+    let list = OpwWords.list
+    guard list.count >= 1024 else { return nil }
+    let allowed = rules?.allowedSet ?? OpwPasswordRules.asciiPrintable
+    guard OpwPasswordRules.lower.isSubset(of: allowed) else { return nil }
+    let symbolOnly = (rules?.required ?? []).filter { r in !r.contains { $0.isLetter || $0.isNumber } }
+    let seps = Array("-._~+=!*#").filter { s in allowed.contains(s) && symbolOnly.allSatisfy { $0.contains(s) } }
+    guard let sep = seps.first else { return nil }
+    let caps = OpwPasswordRules.upper.isSubset(of: allowed)
+    let digit = OpwPasswordRules.digit.isSubset(of: allowed)
+    var n = max(3, min(count, 10))
+    for _ in 0..<100 {
+      var ws = (0..<n).map { _ in pick(list) }
+      if caps {
+        let i = Int.random(in: 0..<n)
+        ws[i] = ws[i].prefix(1).uppercased() + ws[i].dropFirst()
+      }
+      if digit {
+        let i = Int.random(in: 0..<n)
+        ws[i] += String(pick(digits))
+      }
+      let pw = ws.joined(separator: String(sep))
+      if let max = rules?.maxLength, pw.count > max {
+        if n > 3 { n -= 1; continue }
+        return nil
+      }
+      if let min = rules?.minLength, pw.count < min, n < 10 { n += 1; continue }
+      if rules?.accepts(pw) ?? true { return pw }
+    }
+    return nil
+  }
+}
+
+/// The word list for passphrases (targets/autofill/wordlist.txt, written by scripts/gen-wordlist.mjs from
+/// packages/core wordlist.ts). Empty when it isn't bundled: no passphrases then.
+public enum OpwWords {
+  public static var list: [String] = {
+    for b in [Bundle.main, Bundle(for: PslBundleToken.self)] {
+      if let url = b.url(forResource: "wordlist", withExtension: "txt"), let text = try? String(contentsOf: url, encoding: .utf8) {
+        return text.split(separator: "\n").map(String.init).filter { !$0.isEmpty && !$0.hasPrefix("//") }
+      }
+    }
+    return []
+  }()
 }

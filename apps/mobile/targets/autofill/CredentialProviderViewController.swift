@@ -4,7 +4,18 @@
 // private half has the .userPresence access control, so nothing can be decrypted without it — not even QuickType
 // fills, which return userInteractionRequired and come back through prepareInterfaceToProvideCredential.
 // New passkeys and saved passwords are queued (encrypted to the app's inbound key) for the app to save to the vault
-// the next time it's unlocked; a copy encrypted to the unlock key lets a new passkey sign in before that.
+// the next time it's unlocked; a copy encrypted to the unlock key lets a new passkey sign in / a new password be
+// filled before that.
+//
+// Saving passwords (iOS 26.2+, SupportsSavePasswordCredentials): queuing only needs the two public keys, so a save
+// never needs Face ID. The system sends three kinds of save event:
+//   generatedPasswordFilled  a password OpenPassword generated was filled into a form not submitted yet: kept silently
+//                            (no UI allowed) so it can't be lost; the app asks about it if no submit follows
+//   userInitiated            the person chose to save: saved silently (with one account and a user name)
+//   formDidDisappear         a form was submitted without the system asking: OpenPassword shows its own "Save
+//                            password?" sheet — unless the password is one it filled itself in the last 15 minutes
+//                            (nothing to save) or one it generated for this form (saved silently)
+// Later events of the same form (sessionID) replace earlier ones in the queue.
 import AuthenticationServices
 import LocalAuthentication
 import SwiftUI
@@ -80,23 +91,50 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
 
   @available(iOS 26.2, *)
   override func performWithoutUserInteractionIfPossible(savePasswordRequest: ASSavePasswordRequest) {
-    extensionContext.cancelRequest(withError: NSError(domain: ASExtensionErrorDomain, code: ASExtensionError.userInteractionRequired.rawValue))
+    let s = SaveInfo(savePasswordRequest)
+    guard !s.password.isEmpty else { return cancel(.failed) }
+    // filled by OpenPassword a moment ago and unchanged: it's saved already
+    if OpwRecentFills.contains(service: s.service, user: s.user, password: s.password) { return completeSave() }
+    guard OpwIndex.hasAny else {
+      // not set up: explain it when the person asked to save, otherwise stay out of the way
+      return cancel(s.event == .userInitiated ? .userInteractionRequired : .failed)
+    }
+    if s.event == .generatedPasswordFilled { return save(s, user: s.user, accountId: "", confirmed: false) }
+    // the person chose to save, or submitted the form OpenPassword generated this password for
+    let decided = s.event == .userInitiated || OpwIndex.wasGenerated(token: s.token, password: s.password)
+    if decided && OpwIndex.accountCount == 1 && !s.user.isEmpty { return save(s, user: s.user, accountId: "", confirmed: true) }
+    // submitted without a prompt (a new password or a changed one?), no user name, or several accounts: ask
+    cancel(.userInteractionRequired)
   }
 
   @available(iOS 26.2, *)
   override func prepareInterface(for savePasswordRequest: ASSavePasswordRequest) {
-    model.start(.savePassword(service: savePasswordRequest.serviceIdentifier.identifier, user: savePasswordRequest.credential.user, password: savePasswordRequest.credential.password, title: savePasswordRequest.title))
+    let s = SaveInfo(savePasswordRequest)
+    // a generated password in a form that isn't submitted: nothing to ask (and nothing would reach the form)
+    if s.event == .generatedPasswordFilled, OpwIndex.hasAny { return save(s, user: s.user, accountId: "", confirmed: false) }
+    model.startSave(s)
   }
 
   @available(iOS 26.2, *)
   override func performWithoutUserInteraction(generatePasswordsRequest: ASGeneratePasswordsRequest) {
-    let results = [ASGeneratedPassword(kind: .strong, value: OpwGenerator.strong(length: 20)), ASGeneratedPassword(kind: .alphanumeric, value: OpwGenerator.strong(length: 24).filter { $0.isLetter || $0.isNumber })]
-    extensionContext.completeGeneratePasswordRequest(results: results, completionHandler: nil)
+    let info = GenerateInfo(generatePasswordsRequest)
+    let results = OpwGenerator.Kind.allCases.compactMap { kind in info.suggestion(kind).map { ASGeneratedPassword(kind: kind.system, value: $0) } }
+    extensionContext.completeGeneratePasswordRequest(results: results.isEmpty ? [ASGeneratedPassword(kind: .strong, value: OpwGenerator.strong())] : results, completionHandler: nil)
   }
 
   @available(iOS 26.2, *)
   override func prepareInterface(for generatePasswordsRequest: ASGeneratePasswordsRequest) {
-    performWithoutUserInteraction(generatePasswordsRequest: generatePasswordsRequest)
+    model.startGenerate(GenerateInfo(generatePasswordsRequest))
+  }
+
+  /// queue + fill copy + QuickType suggestion, then tell the system it's saved
+  func save(_ s: SaveInfo, user: String, accountId: String, confirmed: Bool) {
+    do {
+      try OpwSaveQueue.save(s, user: user, accountId: accountId, confirmed: confirmed) { [weak self] in self?.completeSave() }
+    } catch {
+      NSLog("OpenPassword: couldn't queue a saved password: %@", String(describing: error))
+      cancel(.failed)
+    }
   }
 
   // MARK: completion helpers used by the model
@@ -105,8 +143,17 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     extensionContext.cancelRequest(withError: NSError(domain: ASExtensionErrorDomain, code: code.rawValue))
   }
 
-  func complete(password user: String, _ password: String) {
+  /// `service`: the site or app it was filled for ("app:<App ID>" for an app), remembered for 15 minutes so that
+  /// submitting the form doesn't offer to save the same password again
+  func complete(password user: String, _ password: String, service: String?) {
+    if let service { OpwRecentFills.note(service: service, user: user, password: password) }
     extensionContext.completeRequest(withSelectedCredential: ASPasswordCredential(user: user, password: password), completionHandler: nil)
+  }
+
+  func completeGenerated(kind: OpwGenerator.Kind, value: String) {
+    if #available(iOS 26.2, *) {
+      extensionContext.completeGeneratePasswordRequest(results: [ASGeneratedPassword(kind: kind.system, value: value)], completionHandler: nil)
+    }
   }
 
   func complete(assertion: ASPasskeyAssertionCredential) {
@@ -127,6 +174,150 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
 
   func completeSave() {
     if #available(iOS 26.2, *) { extensionContext.completeSavePasswordRequest(completionHandler: nil) }
+  }
+}
+
+// MARK: - save / generate requests as plain data (the system's classes are iOS 26.2+)
+
+struct SaveInfo {
+  enum Event: String { case userInitiated, formDidDisappear, generatedPasswordFilled }
+  /// website host; "" when it was an app without a website
+  var host = ""
+  var scheme = "https"
+  /// iOS App ID ("<TEAMID>.<bundle id>") for an app without a website
+  var app: String?
+  /// the site or app as the system names it
+  var display = ""
+  var user = ""
+  var password = ""
+  var title: String?
+  var session = ""
+  var event = Event.formDidDisappear
+
+  var token: String { PendingPassword.token(session: session) }
+  /// key for OpwRecentFills
+  var service: String { app.map { "app:\($0)" } ?? host }
+}
+
+extension SaveInfo {
+  @available(iOS 26.2, *)
+  init(_ r: ASSavePasswordRequest) {
+    let sid = r.serviceIdentifier
+    switch sid.type {
+    case .app:
+      app = sid.identifier
+    case .URL:
+      let u = URLComponents(string: sid.identifier)
+      host = u?.host?.lowercased() ?? sid.identifier.lowercased()
+      if u?.scheme?.lowercased() == "http" { scheme = "http" }
+    default:
+      host = sid.identifier.lowercased()
+    }
+    if host.hasSuffix(".") { host.removeLast() }
+    display = sid.displayName ?? (host.isEmpty ? sid.identifier : host)
+    user = r.credential.user
+    password = r.credential.password
+    title = r.title
+    session = r.sessionID
+    switch r.event {
+    case .userInitiated: event = .userInitiated
+    case .generatedPasswordFilled: event = .generatedPasswordFilled
+    default: event = .formDidDisappear
+    }
+  }
+}
+
+struct GenerateInfo {
+  var display = ""
+  /// the site's rules: Apple's quirks list, else the password field's / confirmation field's passwordrules
+  var rules: OpwPasswordRules?
+
+  func suggestion(_ kind: OpwGenerator.Kind, length: Int? = nil, words: Int = 4) -> String? {
+    OpwGenerator.generate(kind, rules: rules, length: length, words: words)
+  }
+}
+
+extension GenerateInfo {
+  @available(iOS 26.2, *)
+  init(_ r: ASGeneratePasswordsRequest) {
+    let sid = r.serviceIdentifier
+    display = sid.displayName ?? sid.identifier
+    rules = OpwPasswordRules.parse(r.passwordRulesFromQuirks) ?? OpwPasswordRules.parse(r.passwordFieldPasswordRules)
+      ?? OpwPasswordRules.parse(r.confirmPasswordFieldPasswordRules)
+  }
+}
+
+extension OpwGenerator.Kind {
+  @available(iOS 26.2, *)
+  var system: ASGeneratedPassword.Kind {
+    switch self {
+    case .strong: return .strong
+    case .alphanumeric: return .alphanumeric
+    case .passphrase: return .passphrase
+    }
+  }
+
+  /// the system's name for the kind ("Strong Password", …), in the device language
+  var localizedName: String {
+    if #available(iOS 26.2, *) { return ASGeneratedPassword(kind: system, value: "").localizedName }
+    return rawValue
+  }
+}
+
+/// Queues a saved password for the app (inbound, encrypted to the app-only key), keeps a copy for filling
+/// (pending-pw, encrypted to the unlock key) and registers it with QuickType.
+enum OpwSaveQueue {
+  static func record(_ token: String) -> String { "pending|pw|\(token)" }
+
+  static func save(_ s: SaveInfo, user: String, accountId: String, confirmed: Bool, done: @escaping () -> Void) throws {
+    let token = s.token
+    let generated = s.event == .generatedPasswordFilled
+    var ev: [String: Any] = [
+      "type": "save", "kind": "login", "source": "ios-extension", "username": user, "password": s.password,
+      "accountId": accountId, "event": s.event.rawValue, "confirmed": confirmed, "generated": generated,
+    ]
+    if let app = s.app {
+      ev["iosApp"] = app
+      ev["title"] = s.title ?? s.display
+    } else {
+      ev["webDomain"] = s.host
+      ev["webScheme"] = s.scheme
+      if let t = s.title, !t.isEmpty { ev["title"] = t }
+    }
+    try OpwIndex.queueInbound(ev, token: token)
+    if generated { OpwIndex.noteGenerated(token: token, password: s.password) }
+    let title = s.title ?? s.display
+    try OpwIndex.addPending(PendingPassword(id: token, accountId: accountId, host: s.host, app: s.app, title: title, user: user, password: s.password, generated: generated, createdAt: Date().timeIntervalSince1970 * 1000))
+    Task {
+      // a generated password in a form that wasn't submitted isn't an account yet: no suggestion for it
+      await updateIdentity(token: token, s: s, user: user.isEmpty ? title : user, add: !generated && OpwIndex.quickTypeOn)
+      DispatchQueue.main.async { done() }
+    }
+  }
+
+  /// "You are responsible for updating the ASCredentialIdentityStore" (completeSavePasswordRequest)
+  static func updateIdentity(token: String, s: SaveInfo, user: String, add: Bool) async {
+    let store = ASCredentialIdentityStore.shared
+    guard await store.state().isEnabled else { return }
+    let rec = record(token)
+    if #available(iOS 17.4, *) {
+      let old = await store.credentialIdentities(forService: nil, credentialIdentityTypes: [.password]).filter { $0.recordIdentifier == rec }
+      if !old.isEmpty { try? await store.removeCredentialIdentities(old) }
+    }
+    guard add else { return }
+    let sid: ASCredentialServiceIdentifier
+    if let app = s.app {
+      guard #available(iOS 26.2, *) else { return }
+      sid = ASCredentialServiceIdentifier(identifier: app, type: .app)
+    } else {
+      guard !s.host.isEmpty else { return }
+      sid = ASCredentialServiceIdentifier(identifier: s.host, type: .domain)
+    }
+    do {
+      try await store.saveCredentialIdentities([ASPasswordCredentialIdentity(serviceIdentifier: sid, user: user, recordIdentifier: rec)])
+    } catch {
+      NSLog("OpenPassword: couldn't add the saved password to QuickType: %@", String(describing: error))
+    }
   }
 }
 
@@ -154,7 +345,8 @@ final class AutofillModel: ObservableObject {
     case textToInsert
     case provide(ASCredentialRequest)
     case register(ASPasskeyCredentialRequest)
-    case savePassword(service: String, user: String, password: String, title: String?)
+    case savePassword(SaveInfo)
+    case generate(GenerateInfo)
   }
   enum Phase: Equatable { case idle, locked, unlocked, working, done(String), failed(String) }
 
@@ -162,18 +354,43 @@ final class AutofillModel: ObservableObject {
   @Published var query = ""
   @Published var accounts: [AccountIndex] = []
   @Published var pending: [PendingPasskey] = []
+  /// passwords saved here that the app hasn't added to the vault yet
+  @Published var pendingPasswords: [PendingPassword] = []
   @Published var chosenAccount: String?
+  /// save sheet: the user name (editable — some forms don't send one)
+  @Published var saveUser = ""
+  /// generate sheet
+  struct GenOption: Identifiable { let id: OpwGenerator.Kind; let value: String }
+  @Published var genOptions: [GenOption] = []
+  @Published var genSelected: OpwGenerator.Kind = .strong
+  @Published var genLength = 20 { didSet { if genLength != oldValue { regenerate() } } }
+  @Published var genWords = 4 { didSet { if genWords != oldValue { regenerate() } } }
   var mode: Mode = .textToInsert
   var viewVisible = false
   private var unlockPending = false
   weak var vc: CredentialProviderViewController?
   private var context = LAContext()
 
-  var serviceHosts: [String] {
+  var services: [ASCredentialServiceIdentifier] {
     switch mode {
-    case .passwords(let s, _), .oneTimeCodes(let s): return s.map(\.identifier)
+    case .passwords(let s, _), .oneTimeCodes(let s): return s
     default: return []
     }
+  }
+
+  static func isApp(_ sid: ASCredentialServiceIdentifier) -> Bool {
+    if #available(iOS 26.2, *) { return sid.type == .app }
+    return false
+  }
+
+  /// the site / app a fill is for, as OpwRecentFills keys it
+  static func serviceKey(_ sid: ASCredentialServiceIdentifier) -> String {
+    isApp(sid) ? "app:\(sid.identifier)" : sid.identifier
+  }
+
+  /// 2 = same host / app, 1 = subdomain, 0 = no match (best over the services the system asked about)
+  func quality(_ e: IndexEntry) -> Int {
+    services.map { Self.isApp($0) ? OpwMatch.quality(e, app: $0.identifier) : OpwMatch.quality(e, service: $0.identifier) }.max() ?? 0
   }
 
   func start(_ mode: Mode) {
@@ -187,6 +404,54 @@ final class AutofillModel: ObservableObject {
       self.unlockPending = true
       self.unlockIfPending()
     }
+  }
+
+  /// "Save password?": queuing needs no Face ID; only choosing between several accounts unlocks the index
+  func startSave(_ s: SaveInfo) {
+    mode = .savePassword(s)
+    saveUser = s.user
+    DispatchQueue.main.async {
+      if !OpwIndex.hasAny {
+        self.phase = .failed(L("Open OpenPassword, unlock it and turn on Settings → Autofill & Passkeys first."))
+      } else if OpwIndex.accountCount > 1 {
+        self.phase = .locked
+        self.unlockPending = true
+        self.unlockIfPending()
+      } else {
+        self.phase = .unlocked
+      }
+    }
+  }
+
+  /// "Suggest a password": no vault needed
+  func startGenerate(_ g: GenerateInfo) {
+    mode = .generate(g)
+    let len = OpwGenerator.defaultLength(g.rules)
+    DispatchQueue.main.async {
+      self.genLength = len
+      self.regenerate()
+      self.genSelected = self.genOptions.first?.id ?? .strong
+      self.phase = .unlocked
+    }
+  }
+
+  func regenerate() {
+    guard case .generate(let g) = mode else { return }
+    var out: [GenOption] = []
+    for kind in OpwGenerator.Kind.allCases {
+      guard let v = g.suggestion(kind, length: genLength, words: genWords) else { continue }
+      // "letters and numbers" adds nothing when the site allows no symbols anyway
+      if kind == .alphanumeric, let strong = out.first(where: { $0.id == .strong }), strong.value.allSatisfy({ $0.isLetter || $0.isNumber }) { continue }
+      out.append(GenOption(id: kind, value: v))
+    }
+    if out.isEmpty { out = [GenOption(id: .strong, value: OpwGenerator.strong())] }
+    genOptions = out
+    if !out.contains(where: { $0.id == genSelected }) { genSelected = out[0].id }
+  }
+
+  func useGenerated() {
+    guard let o = genOptions.first(where: { $0.id == genSelected }) ?? genOptions.first else { return }
+    vc?.completeGenerated(kind: o.id, value: o.value)
   }
 
   func unlockIfPending() {
@@ -208,6 +473,7 @@ final class AutofillModel: ObservableObject {
           let r = try OpwIndex.readAll(context: self.context)
           self.accounts = r.accounts
           self.pending = r.pending
+          self.pendingPasswords = r.passwords
           self.chosenAccount = r.accounts.first?.meta.accountId
           self.phase = .unlocked
           self.afterUnlock()
@@ -219,12 +485,9 @@ final class AutofillModel: ObservableObject {
   }
 
   private func afterUnlock() {
-    // the system sheet already asked "Save a passkey / password to OpenPassword?": with one account there's nothing
-    // more to choose, so finish right away
-    if accounts.count == 1 {
-      if case .register = mode { register(); return }
-      if case .savePassword = mode { savePassword(); return }
-    }
+    // the system sheet already asked "Save a passkey to OpenPassword?": with one account there's nothing more to
+    // choose, so finish right away
+    if accounts.count == 1, case .register = mode { register(); return }
     // the site named exactly which credential it wants (allowCredentials) and it's one of ours: use it
     if case .passwords(_, let params?) = mode, !params.allowedCredentials.isEmpty {
       let candidates = passkeysForRequest()
@@ -240,6 +503,12 @@ final class AutofillModel: ObservableObject {
       } else { phase = .failed(L("This passkey is no longer in OpenPassword.")) }
       return
     }
+    let service = (req.credentialIdentity as? ASPasswordCredentialIdentity).map { Self.serviceKey($0.serviceIdentifier) }
+    // a password saved here that the app hasn't added to the vault yet ("pending|pw|<token>")
+    if parts.count >= 3, parts[0] == "pending", parts[1] == "pw" {
+      if let p = pendingPasswords.first(where: { $0.id == parts[2] }) { vc?.complete(password: p.user, p.password, service: service) } else { phase = .failed(L("This item is no longer in OpenPassword.")) }
+      return
+    }
     guard parts.count >= 3, let c = candidate(account: parts[0], item: parts[1]) else {
       phase = .failed(L("This item is no longer in OpenPassword."))
       return
@@ -248,7 +517,29 @@ final class AutofillModel: ObservableObject {
       if let otp = c.secret.otp, let code = OpwTotp.code(otp) { filled(c, "otp"); vc?.complete(code: code.code) } else { phase = .failed(L("No one-time password.")) }
     } else {
       filled(c, "password")
-      vc?.complete(password: c.entry.username, c.secret.password ?? "")
+      vc?.complete(password: c.entry.username, c.secret.password ?? "", service: service)
+    }
+  }
+
+  /// fill from the list: remembered for the site the system asked about
+  func fill(_ c: Candidate) {
+    filled(c, "password")
+    vc?.complete(password: c.entry.username, c.secret.password ?? "", service: services.first.map(Self.serviceKey))
+  }
+
+  func fill(_ p: PendingPassword) {
+    vc?.complete(password: p.user, p.password, service: services.first.map(Self.serviceKey))
+  }
+
+  /// passwords saved here and not in the vault yet, for the services asked about (all of them when searching)
+  func pendingLogins() -> [PendingPassword] {
+    let ql = query.lowercased()
+    return pendingPasswords.filter { p in
+      if !ql.isEmpty { return p.title.lowercased().contains(ql) || p.user.lowercased().contains(ql) || p.host.contains(ql) }
+      let entry = IndexEntry(id: p.id, vaultId: "", type: "login", title: p.title, subtitle: p.user, username: p.user,
+                             urls: p.host.isEmpty ? [] : [IndexUrl(url: "https://\(p.host)", match: "default")], apps: [],
+                             iosApps: p.app.map { [$0] }, hasPassword: true, hasOtp: false, passkeys: [], signIn: nil)
+      return quality(entry) > 0
     }
   }
 
@@ -268,7 +559,7 @@ final class AutofillModel: ObservableObject {
     var out: [(String, IndexSignIn)] = []
     for a in accounts {
       for e in a.meta.entries where e.type == "login" {
-        let q = serviceHosts.map { OpwMatch.quality(e, service: $0) }.max() ?? 0
+        let q = quality(e)
         if q > 0 { for m in e.signIn ?? [] { out.append((e.title, m)) } }
       }
     }
@@ -280,7 +571,7 @@ final class AutofillModel: ObservableObject {
     var out: [Candidate] = []
     for a in accounts {
       for e in a.meta.entries where e.type == "login" && (requireOtp ? e.hasOtp : e.hasPassword) {
-        let q = serviceHosts.map { OpwMatch.quality(e, service: $0) }.max() ?? 0
+        let q = quality(e)
         out.append(Candidate(id: "\(a.meta.accountId)|\(e.id)", account: a.meta, entry: e, secret: a.secrets.entries[e.id] ?? EntrySecret(), quality: q))
       }
     }
@@ -381,12 +672,14 @@ final class AutofillModel: ObservableObject {
 
   // MARK: save password (iOS 26.2+)
 
+  /// the person tapped Save in the sheet: confirmed, so the app adds it without asking again (unless it would change
+  /// an existing login)
   func savePassword() {
-    guard case .savePassword(let service, let user, let password, let title) = mode else { return }
-    let host = URLComponents(string: service.contains("://") ? service : "https://\(service)")?.host ?? service
+    guard case .savePassword(let s) = mode else { return }
+    phase = .working
+    let account = accounts.count > 1 ? (chosenAccount ?? "") : ""
     do {
-      try OpwIndex.queueInbound(["type": "save", "kind": "login", "username": user, "password": password, "webDomain": host, "title": title ?? host, "source": "ios-extension", "accountId": chosenAccount ?? ""])
-      vc?.completeSave()
+      try OpwSaveQueue.save(s, user: saveUser.trimmingCharacters(in: .whitespacesAndNewlines), accountId: account, confirmed: true) { [weak self] in self?.vc?.completeSave() }
     } catch {
       phase = .failed(error.localizedDescription)
     }
@@ -415,6 +708,7 @@ struct AutofillView: View {
     case .oneTimeCodes: return L("Verification Codes")
     case .textToInsert: return L("Insert from OpenPassword")
     case .savePassword: return L("Save Password")
+    case .generate: return L("New Password")
     default: return "OpenPassword"
     }
   }
@@ -450,8 +744,10 @@ struct AutofillView: View {
       TextInsertList(model: model)
     case .register(let req):
       RegisterView(model: model, request: req)
-    case .savePassword(let service, let user, _, _):
-      SaveView(model: model, service: service, user: user)
+    case .savePassword(let s):
+      SaveView(model: model, info: s)
+    case .generate(let g):
+      GenerateView(model: model, info: g)
     case .provide:
       ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -492,6 +788,15 @@ struct PasswordList: View {
       if !suggested.isEmpty && model.query.isEmpty {
         Section(L("Suggested")) { rows(suggested) }
       }
+      let unsaved = model.pendingLogins()
+      if !unsaved.isEmpty {
+        Section(L("Not yet saved")) {
+          ForEach(unsaved, id: \.id) { p in
+            Button { model.fill(p) } label: { EntryRow(title: p.title, subtitle: p.user, systemImage: "key.fill") }
+              .accessibilityIdentifier("pending-\(p.title)")
+          }
+        }
+      }
       let reminders = model.signInReminders()
       if !reminders.isEmpty && model.query.isEmpty {
         Section {
@@ -507,7 +812,7 @@ struct PasswordList: View {
 
   func rows(_ list: [Candidate]) -> some View {
     ForEach(list) { c in
-      Button { model.filled(c, "password"); model.vc?.complete(password: c.entry.username, c.secret.password ?? "") } label: {
+      Button { model.fill(c) } label: {
         EntryRow(title: c.entry.title, subtitle: c.entry.username, systemImage: "key.fill")
       }.accessibilityIdentifier("login-\(c.entry.title)")
     }
@@ -637,18 +942,73 @@ struct RegisterView: View {
   }
 }
 
+/// "Save password?" — OpenPassword's own prompt for a submitted form (iOS 26.2+). No Face ID: saving only encrypts
+/// to public keys; with several accounts the index is unlocked first to choose one.
 struct SaveView: View {
   @ObservedObject var model: AutofillModel
-  let service: String
-  let user: String
+  let info: SaveInfo
   var body: some View {
     Form {
       Section {
-        Label(L("Save password for %@", service), systemImage: "key.fill").font(.headline)
-        Text(user).foregroundStyle(.secondary)
+        Label(L("Save password for %@", info.display), systemImage: "key.fill").font(.headline)
+        TextField(L("Username"), text: $model.saveUser)
+          .textInputAutocapitalization(.never)
+          .autocorrectionDisabled()
+          .accessibilityIdentifier("save-username")
+        HStack {
+          Text(L("Password"))
+          Spacer()
+          Text(String(repeating: "•", count: min(12, info.password.count))).foregroundStyle(.secondary)
+        }
       } footer: { Text(L("OpenPassword adds it to your vault the next time you open the app.")) }
       AccountPicker(model: model)
-      Section { Button { model.savePassword() } label: { Text(L("Save")).frame(maxWidth: .infinity).bold() } }
+      Section {
+        Button { model.savePassword() } label: { Text(L("Save")).frame(maxWidth: .infinity).bold() }
+          .accessibilityIdentifier("save-password")
+        Button { model.vc?.cancel() } label: { Text(L("Not Now")).frame(maxWidth: .infinity) }
+          .accessibilityIdentifier("save-not-now")
+      }
+    }
+  }
+}
+
+/// "Suggest a password" picked by the person (iOS 26.2+): the kinds that meet the site's password rules, with
+/// length / word count and regenerate.
+struct GenerateView: View {
+  @ObservedObject var model: AutofillModel
+  let info: GenerateInfo
+  var body: some View {
+    Form {
+      Section {
+        ForEach(model.genOptions) { o in
+          Button { model.genSelected = o.id } label: {
+            HStack {
+              VStack(alignment: .leading, spacing: 4) {
+                Text(o.id.localizedName).font(.subheadline).foregroundStyle(.secondary)
+                Text(o.value).font(.body.monospaced()).foregroundStyle(.primary).lineLimit(3)
+              }
+              Spacer()
+              if model.genSelected == o.id { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint) }
+            }
+          }.accessibilityIdentifier("generated-\(o.id.rawValue)")
+        }
+      } header: {
+        Text(L("Suggested passwords for %@", info.display))
+      } footer: {
+        if info.rules != nil { Text(L("These follow the site's password rules.")) }
+      }
+      Section {
+        if model.genSelected == .passphrase {
+          Stepper(value: $model.genWords, in: 3...8) { HStack { Text(L("Words")); Spacer(); Text("\(model.genWords)").foregroundStyle(.secondary) } }
+        } else {
+          Stepper(value: $model.genLength, in: OpwGenerator.lengthRange(info.rules)) { HStack { Text(L("Length")); Spacer(); Text("\(model.genLength)").foregroundStyle(.secondary) } }
+        }
+        Button { model.regenerate() } label: { Label(L("Regenerate"), systemImage: "arrow.clockwise") }
+      }
+      Section {
+        Button { model.useGenerated() } label: { Text(L("Use Password")).frame(maxWidth: .infinity).bold() }
+          .accessibilityIdentifier("use-generated")
+      }
     }
   }
 }
