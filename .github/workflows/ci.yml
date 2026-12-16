@@ -52,6 +52,9 @@ jobs:
       - run: npm ci --no-audit --no-fund
       # for the browser suites (agent sign-in, password changer, offline changes) and the native Python SDK e2e
       - run: npx playwright install --with-deps chromium
+      # Ubuntu 23.10+ blocks the unprivileged user namespaces Chromium's sandbox needs; allow them so the browser
+      # suites run with the sandbox on (they never pass --no-sandbox)
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: python3 -m pip install --user --break-system-packages 'cryptography>=42'
       - run: scripts/ci.sh e2e
         env:

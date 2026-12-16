@@ -152,7 +152,13 @@ export async function launchBrowser(o: { executable: string; profileDir: string;
     await cdp.send("Browser.getVersion", {}, undefined, 30_000);
   } catch {
     await close();
-    const why = /SingletonLock|already running|profile appears to be in use/i.test(stderr) ? ` The profile ${o.profileDir} is in use by another browser window: close it, or use --browser-profile.` : "";
+    // Ubuntu 23.10+ blocks the user namespaces Chromium's sandbox needs unless the browser has an AppArmor profile
+    // (distribution Chrome/Chromium packages do; Playwright's Chromium doesn't). OpenPassword never turns the sandbox off.
+    const why = /SingletonLock|already running|profile appears to be in use/i.test(stderr)
+      ? ` The profile ${o.profileDir} is in use by another browser window: close it, or use --browser-profile.`
+      : /No usable sandbox/i.test(stderr)
+        ? " Its sandbox can't start on this system (Ubuntu 23.10+ restricts unprivileged user namespaces). Install Google Chrome or your distribution's Chromium package, or see https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md."
+        : "";
     throw new CdpError(`The browser at ${o.executable} didn't start.${why}`);
   }
   return { cdp, close };
