@@ -10,10 +10,18 @@
  * sha256           expected checksum of the binary for this agent (recommended)
  *
  * Unix agents only. `opw run` masks secrets in its command's output; `opw read` prints them as they are.
+ *
+ * With the OpenPassword plugin installed (integrations/jenkins/plugin), a call with `connect:` goes to the plugin's
+ * step of the same name, which this variable would otherwise hide:
+ *
+ *   withOpenPassword(connect: 'openpassword-connect', secrets: [[envVar: 'DB_PASSWORD', ref: 'opw://CI/db/password']]) { … }
  */
 def call(Map args = [:], Closure body) {
+  if (args.connect) {
+    return steps.withOpenPassword(args, body)
+  }
   if (!args.credentialsId) {
-    error 'withOpenPassword: credentialsId is required'
+    error 'withOpenPassword: credentialsId is required (or connect:, with the OpenPassword plugin)'
   }
   def dir = "${pwd(tmp: true)}/openpassword-${env.BUILD_NUMBER}-${UUID.randomUUID()}"
   def bin = "${dir}/bin"

@@ -1,0 +1,11 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core" xmlns:f="/lib/form" xmlns:c="/lib/credentials">
+  <f:section title="${%OpenPassword}">
+    <f:entry title="${%Connect server}" field="connect">
+      <c:select/>
+    </f:entry>
+    <f:entry title="${%Credentials from OpenPassword}" field="credentials">
+      <f:repeatableProperty field="credentials" add="${%Add credential}"/>
+    </f:entry>
+  </f:section>
+</j:jelly>

@@ -1,0 +1,5 @@
+<?jelly escape-by-default='true'?>
+<div>
+  Secrets from an OpenPassword Connect server (<code>opw connect serve</code>) for Pipeline and Freestyle jobs, as
+  environment variables masked in the build log, or as "Secret text" credentials.
+</div>

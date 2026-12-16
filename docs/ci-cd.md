@@ -8,7 +8,7 @@ system keeps a single secret, a service account token; everything else stays in 
 | [GitHub Actions](#github-actions) | [`integrations/github-action`](../integrations/github-action) | no |
 | [CircleCI](#circleci) | orb, [`integrations/circleci/orb.yml`](../integrations/circleci/orb.yml) | yes |
 | [GitLab CI](#gitlab-ci) | include, [`integrations/gitlab/openpassword.gitlab-ci.yml`](../integrations/gitlab/openpassword.gitlab-ci.yml) | yes |
-| [Jenkins](#jenkins) | shared library step, [`integrations/jenkins`](../integrations/jenkins) | yes |
+| [Jenkins](#jenkins) | plugin (through [Connect](connect.md)) or shared library step, [`integrations/jenkins`](../integrations/jenkins) | plugin: no; library: yes |
 | anything else | [`opw` directly](#other-systems) | yes |
 
 ## Set up
@@ -77,7 +77,7 @@ to the pipeline.
 
 ## The `opw` binary
 
-CircleCI, GitLab and Jenkins use the [command-line tool](../apps/cli/README.md). **There are no public release
+CircleCI, GitLab and the Jenkins shared library use the [command-line tool](../apps/cli/README.md). **There are no public release
 downloads yet**, so where it comes from is a parameter. Either:
 
 - build the binaries (`npm run build:bin -w @openpassword/cli`, which needs [bun](https://bun.sh)) and host
@@ -98,7 +98,7 @@ environment can set `PATH` or `NODE_OPTIONS` for the command. The command also i
 drop it with `opw run … -- env -u OPENPASSWORD_SERVICE_ACCOUNT_TOKEN ./script.sh` if it shouldn't have it.
 
 `opw run` also follows `opw://` references found in variables your CI system sets. The GitLab include and the Jenkins
-step remove commit and change titles, messages and author names that contain one, because outsiders write those.
+library step remove commit and change titles, messages and author names that contain one, because outsiders write those.
 
 `--environment` takes an environment's name or id; `--vault` says where to look.
 
@@ -164,6 +164,63 @@ Load them again in that job.
 
 ## Jenkins
 
+Two options, described in full in [`integrations/jenkins/README.md`](../integrations/jenkins/README.md):
+
+- **The plugin** ([`integrations/jenkins/plugin`](../integrations/jenkins/plugin)) gets secrets from an
+  [OpenPassword Connect](connect.md) server, so Jenkins stores a read-only Connect token (`opwc_…`) instead of the
+  service account token, and agents need nothing installed. Pipeline step, Freestyle jobs, and `opw://` references
+  as ordinary *Secret text* credentials.
+- **The shared library** downloads `opw` on the agent and runs it with a service account token.
+
+### Plugin
+
+Build it with Maven and JDK 17 (`mvn -B verify` in `integrations/jenkins/plugin`), or with Docker. Either runs the
+tests and writes `integrations/jenkins/plugin/target/openpassword.hpi`:
+
+```sh
+cd integrations/jenkins
+docker run --rm -v "$PWD":/src -w /src/plugin -v opw-m2:/root/.m2 maven:3.9-eclipse-temurin-17 mvn -B verify
+```
+
+Install it under *Manage Jenkins → Plugins → Advanced settings → Deploy Plugin* (choose the `.hpi`, **Deploy**,
+restart if asked). It needs Jenkins 2.541.3 or later.
+
+Then run Connect where the **Jenkins controller** can reach it (the controller makes the requests, not the agents),
+create a token for Jenkins with `opw connect token create --name jenkins --vault CI`, and add it under *Manage Jenkins
+→ Credentials* as kind **OpenPassword Connect** (the Connect URL and the `opwc_…` token; **Test connection** checks
+both).
+
+```groovy
+pipeline {
+  agent any
+  stages {
+    stage('Deploy') {
+      steps {
+        withOpenPassword(connect: 'openpassword-connect', secrets: [
+          [envVar: 'DB_PASSWORD', ref: 'opw://CI/database/password'],
+          [envVar: 'NPM_TOKEN',   ref: 'opw://CI/npm/credential'],
+        ]) {
+          sh './deploy.sh'
+        }
+      }
+    }
+  }
+}
+```
+
+- The references are resolved with one request before the block starts. If one can't be, the build fails with
+  Connect's reason (`OpenPassword: DB_PASSWORD: No item "database" in vault "CI". (HTTP 404, not_found)`) and the
+  block doesn't run.
+- The variables exist only inside the block, and their values are masked in the build log the way `withCredentials`
+  masks, including each line of a multi-line value. Masking only catches the exact text.
+- Freestyle jobs: *Build Environment → Set environment variables from OpenPassword*.
+- *Manage Jenkins → System → OpenPassword* turns listed references into *Secret text* credentials for every job
+  (`withCredentials([string(credentialsId: 'db-password', variable: 'DB_PASSWORD')])`), resolved when a build uses
+  them. Give the Connect credentials the *System* scope there, so jobs get only the listed references.
+- Plain HTTP is only used for loopback unless the credentials allow it, and a service account token is refused.
+
+### Shared library
+
 The shared library lives in a subdirectory. In *Manage Jenkins → System → Global Pipeline Libraries* (or a folder's
 libraries) add a library named `openpassword` with *Modern SCM*, this repository, a read-only credential and
 **Library Path** `integrations/jenkins/`. Store the token as a *Secret text* credential. Needs the Pipeline: Shared
@@ -190,6 +247,9 @@ pipeline {
 
 Keep the `sh` script in single quotes, so that Groovy never pastes a secret into it. The step removes the downloaded
 binary and `opw`'s encrypted session cache when the block ends.
+
+The library and the plugin both define `withOpenPassword`, and a loaded library hides the plugin's step: the library
+passes calls with `connect:` on to the plugin.
 
 ## Other systems
 

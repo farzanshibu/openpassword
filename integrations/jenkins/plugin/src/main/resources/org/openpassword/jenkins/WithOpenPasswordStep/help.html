@@ -1,0 +1,17 @@
+<div>
+  <p>
+    Resolves <code>opw://</code> references through an OpenPassword Connect server and sets them as environment
+    variables for the steps inside the block only. Their values are masked in the build log, as with
+    <code>withCredentials</code>.
+  </p>
+  <pre>withOpenPassword(connect: 'openpassword-connect', secrets: [
+    [envVar: 'DB_PASSWORD', ref: 'opw://CI/database/password'],
+]) {
+    sh './deploy.sh'
+}</pre>
+  <p>
+    Use the variables from the shell (<code>sh '... $DB_PASSWORD'</code>, single quotes), not from Groovy string
+    interpolation, which puts the value in the step's arguments. Masking only catches the exact text: a script that
+    encodes or cuts up a secret can still print it.
+  </p>
+</div>

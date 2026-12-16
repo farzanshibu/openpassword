@@ -1,0 +1,20 @@
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - openPasswordConnect:
+              scope: SYSTEM
+              id: openpassword-connect
+              description: Connect in the CI network
+              url: http://connect:8484
+              token: opwc_from-casc
+              allowPlainHttp: true
+unclassified:
+  openPassword:
+    connect: openpassword-connect
+    credentials:
+      - id: db-password
+        ref: opw://CI/database/password
+        description: Production database
+      - id: npm-token
+        ref: opw://CI/npm/credential
