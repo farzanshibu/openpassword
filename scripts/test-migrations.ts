@@ -73,7 +73,7 @@ interface Server {
 function start(dataDir: string, port = PORT): Server {
   let out = "";
   const child = spawn(process.execPath, [path.join(SERVER, "apps/web/server.js")], {
-    env: { ...process.env, PORT: String(port), HOSTNAME: "127.0.0.1", OPENPASSWORD_DATA_DIR: dataDir, NODE_ENV: "production", LOG_FORMAT: "json", SIGNUP_EMAIL_VERIFICATION: "false", SMTP_URL: "" },
+    env: { ...process.env, DATABASE_URL: "", PORT: String(port), HOSTNAME: "127.0.0.1", OPENPASSWORD_DATA_DIR: dataDir, NODE_ENV: "production", LOG_FORMAT: "json", SIGNUP_EMAIL_VERIFICATION: "false", SMTP_URL: "" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   child.stdout!.on("data", (d) => (out += d));

@@ -11,8 +11,8 @@ import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import { testDb } from "./test-db.ts";
 import {
   ApiClient,
   ApiError,
@@ -81,12 +81,7 @@ function inviteTokenFor(email: string): string {
 }
 
 function dbRun(sql: string, ...params: (string | number | null)[]) {
-  const db = new DatabaseSync(path.join(DATA, "openpassword.db"), { timeout: 5000 });
-  try {
-    return db.prepare(sql).run(...params);
-  } finally {
-    db.close();
-  }
+  return testDb(DATA).run(sql, ...params);
 }
 
 async function signup(email: string, password: string, inviteToken?: string) {
@@ -241,9 +236,7 @@ const idp = identityProvider(scimToken);
 
 await step("tokens: required, hashed at rest, and no good for anything but /scim", async () => {
   assert.match(scimToken, /^opwscim_[A-Za-z0-9_-]{43}$/);
-  const stored = new DatabaseSync(path.join(DATA, "openpassword.db"), { timeout: 5000 });
-  assert.ok(!JSON.stringify(stored.prepare("SELECT * FROM scim_tokens").all()).includes(scimToken.slice("opwscim_".length)));
-  stored.close();
+  assert.ok(!JSON.stringify(testDb(DATA).all("SELECT * FROM scim_tokens")).includes(scimToken.slice("opwscim_".length)));
   for (const bad of ["", "opwscim_" + "x".repeat(43), "opwev_" + "x".repeat(43), owner.api.token!]) {
     const r = await identityProvider(bad).request("GET", "/scim/v2/Users");
     assert.equal(r.status, 401, bad.slice(0, 8));

@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { testDb } from "./test-db.ts";
 import {
   ALL_PERMISSIONS,
   ApiClient,
@@ -50,23 +50,8 @@ const step = async (name: string, fn: () => Promise<void>) => {
   passed++;
   console.log(`  ✓ ${name}`);
 };
-const db = () => new DatabaseSync(path.join(DATA, "openpassword.db"), { timeout: 5000 });
-function sql(q: string, ...p: (string | number | null)[]) {
-  const d = db();
-  try {
-    return d.prepare(q).run(...p);
-  } finally {
-    d.close();
-  }
-}
-function row(q: string, ...p: (string | number | null)[]) {
-  const d = db();
-  try {
-    return d.prepare(q).get(...p);
-  } finally {
-    d.close();
-  }
-}
+const sql = (q: string, ...p: (string | number | null)[]) => testDb(DATA).run(q, ...p);
+const row = (q: string, ...p: (string | number | null)[]) => testDb(DATA).get(q, ...p);
 
 function lastMail(to: string): string {
   const dir = path.join(DATA, "outbox");
