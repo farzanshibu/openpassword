@@ -10,6 +10,25 @@ binaries, desktop installers and extension zips with that section as release not
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-16
+
+### Changed
+
+- The password changer runs in a sandbox browser: DevTools over a pipe only, a new, empty profile in a private
+  temporary directory that is deleted afterwards, no extensions, crash reports, downloads or permission prompts.
+  `opw item change-password` no longer keeps a profile in opw's config directory (`--browser-profile` keeps one if
+  you want).
+- The `change_website_password` MCP tool uses that sandbox instead of the agent's browser, so an agent can't read
+  the old or the new password from the page. It stays open after a `need_human` for the person, and closes when a
+  change works, after 15 minutes unused, or with the server. `--password-change-browser headless` runs it without a
+  window; `--password-change-browser agent` keeps the old behaviour. `--cdp-endpoint` with `--allow-password-change`
+  alone is now an error (it is for `--allow-sign-in` and `agent`).
+
+### Security
+
+- Before the password changer fills a password or one-time code into a form, or submits one, it checks where the
+  form is sent (`action`, `formaction`): a form that sends to another site, or over plain http, is refused.
+
 ## [0.4.0] - 2026-12-16
 
 ### Added
