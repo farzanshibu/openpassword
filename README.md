@@ -96,9 +96,9 @@ Chrome/Edge/Brave: `chrome://extensions` → Developer mode → **Load unpacked*
 ## Apps
 
 - **Desktop** ([apps/desktop](apps/desktop/README.md)): your server's web app in a hardened Electron shell, plus Touch ID / Windows Hello unlock, lock on sleep/screen lock, a menu-bar icon, **Quick Access** (⌘⇧Space: search, copy, type or fill into any app), an **SSH agent** with per-app approval and Git commit signing, auto-update from your own feed, and a macOS AutoFill extension (passwords, one-time codes, passkeys system-wide — needs a Developer ID–signed build). Packages for macOS, Windows and Linux.
-- **Mobile** ([apps/mobile](apps/mobile/README.md)): iOS and Android with Face ID/fingerprint unlock, offline copy, all item types, and system autofill — Android Autofill with save prompts for logins, cards and addresses, iOS AutoFill, and passkeys through Credential Manager / the iOS credential provider.
+- **Mobile** ([apps/mobile](apps/mobile/README.md)): iOS and Android with Face ID/fingerprint unlock, offline copy, all item types, and system autofill — Android Autofill with save prompts for logins, cards and addresses, iOS AutoFill with save prompts and password suggestions (iOS 26.2+), and passkeys through Credential Manager / the iOS credential provider.
 - **CLI** ([apps/cli](apps/cli/README.md)): `opw` for every item and vault operation, `opw read opw://vault/item/field`, `opw inject`, `opw run -- cmd`, environments (`opw environment`, `opw run --environment`), people and group management, shell plugins for 70 tools (gh, aws, stripe, …) and your own, import/export, a local REST server for secrets ([`opw connect`](docs/connect.md)), the SCIM bridge (`opw scim-bridge`), and single-file binaries for macOS, Linux and Windows.
-- **SDK** ([packages/sdk](packages/sdk/README.md)): `@openpassword/sdk` for scripts and services using service-account tokens.
+- **SDKs**: [`@openpassword/sdk`](packages/sdk/README.md) for TypeScript, and native [Python](integrations/python/README.md) and [Go](integrations/go/README.md) SDKs that sign in to the server and decrypt locally (no Connect server needed) — for scripts and services using service-account tokens.
 
 ## Security model
 
@@ -116,13 +116,13 @@ Full description: [docs/security-whitepaper.md](docs/security-whitepaper.md), wi
 | Account recovery key (family/team accounts) | X-Wing keypair whose private key is wrapped for owners/admins. Every vault key also gets a recovery copy, so an admin can restore access for someone who forgot their password without ever seeing their data in plaintext on the server. |
 | Items, vault names, attachments | AES-256-GCM with the vault key. Items and vaults are bound to their id with AAD; each attachment to the SHA-256 kept in its encrypted item, checked on every download. |
 | Share links | A random key that only exists in the link's `#fragment`. |
-| Offline copy (per device, optional) | The same ciphertext the server holds — encrypted keyset, wrapped vault keys, encrypted items — plus the key-derivation salt, in IndexedDB (web) or extension storage. Opening it needs the account password; deleted on sign-out, when the server ends the session, or when you turn offline access off. |
+| Offline copy (per device, optional) | The same ciphertext the server holds — encrypted keyset, wrapped vault keys, encrypted items — plus the key-derivation salt, in IndexedDB (web) or extension storage, plus changes made offline that haven't synced yet, encrypted with the vault keys. Opening it needs the account password; deleted on sign-out, when the server ends the session, or when you turn offline access off. |
 
 The server can't read items, vault names or attachments, and it can't reset a password. Unlocked keys live only in memory: reloading the tab, idle timeout or ⌘⇧L locks the app. Cookie-authenticated mutations require a custom header (CSRF), sign-in is rate limited, and unknown emails get decoy SRP parameters.
 
 ### Offline access
 
-Each browser keeps an encrypted copy of the accounts unlocked in it (**Settings → Security → Offline access**, on by default; SSO accounts excluded because they unlock through the identity provider). When the server can't be reached — no network, the server is down, or the proxy in front of it answers 502/503/504 — the lock screen unlocks that copy with your account password and the app opens read-only with an "offline" banner. In production builds a service worker caches the app's code (never API responses), so the page itself loads without the server. As soon as the server answers again the app syncs and editing comes back.
+Each browser keeps an encrypted copy of the accounts unlocked in it (**Settings → Security → Offline access**, on by default; SSO accounts excluded because they unlock through the identity provider). When the server can't be reached — no network, the server is down, or the proxy in front of it answers 502/503/504 — the lock screen unlocks that copy with your account password and the app opens with an "offline" banner. You can still create, edit, favorite, archive, delete and restore items: changes are kept on the device, encrypted like the copy itself, marked "Waiting to sync", and sent in order as soon as the server answers again. If the same item changed elsewhere meanwhile, changes to different fields are merged; when both changed the same thing, the other version stays and yours is saved as "… (conflicted copy)" — you're told either way. Sharing, attachments, moving items to another vault, deleting permanently, imports, vault management and account settings need the server; single sign-on accounts stay read-only offline. In production builds a service worker caches the app's code (never API responses), so the page itself loads without the server.
 
 ### Sign-up
 
@@ -143,11 +143,11 @@ Set `SMTP_URL` (for example `smtps://user:pass@smtp.example.com:465`) and `MAIL_
 
 **Environments** ([docs/environments.md](docs/environments.md)): named variables for programs, end-to-end encrypted and shared through vaults. `opw run --environment`, mount as a `.env` pipe, or push to AWS Secrets Manager.
 
-**CI/CD** ([docs/ci-cd.md](docs/ci-cd.md)): a GitHub Action, a CircleCI orb, a GitLab include and a Jenkins step. Connect also accepts OIDC ID tokens from CI, so jobs need no stored token ([docs/connect.md](docs/connect.md)).
+**CI/CD** ([docs/ci-cd.md](docs/ci-cd.md)): a GitHub Action, a CircleCI orb, a GitLab include, and a Jenkins plugin (credential type, `withOpenPassword` step, Freestyle wrapper, credentials provider — [integrations/jenkins](integrations/jenkins/README.md)). Connect also accepts OIDC ID tokens from CI, so jobs need no stored token ([docs/connect.md](docs/connect.md)).
 
 **Infrastructure** ([docs/infrastructure.md](docs/infrastructure.md), [docs/automation-python.md](docs/automation-python.md)): clients and integrations built on Connect for Go, Terraform, Kubernetes, Python, Ansible and Pulumi.
 
-**AI agents** ([docs/ai-agents.md](docs/ai-agents.md)): `opw mcp serve` lets an agent work with secrets without seeing their values, with hooks and plugins for Claude Code and Cursor.
+**AI agents** ([docs/ai-agents.md](docs/ai-agents.md)): `opw mcp serve` lets an agent work with secrets without seeing their values, with hooks and plugins for Claude Code and Cursor. With `--allow-sign-in` an agent can sign in to websites in a browser it drives — OpenPassword fills the login, the agent never sees it. `opw item change-password` (and an MCP tool) changes a website's password: rules first, an optional small model (Gemini, Claude or a local one) that never sees a password, and the new password saved as pending before the site gets it ([docs/password-changer.md](docs/password-changer.md)).
 
 **Editor and SSH**: a [VS Code extension](integrations/vscode/README.md) and SSH agent setup including WSL ([docs/ssh.md](docs/ssh.md)).
 
@@ -175,8 +175,8 @@ Owners configure any OpenID Connect provider (Okta, Entra ID, Google Workspace, 
 ## Known limitations
 
 - **Signing and stores**: macOS builds are not signed with a Developer ID (no system AutoFill or notarized auto-update), Windows builds are at most self-signed ([docs/CODE_SIGNING.md](docs/CODE_SIGNING.md)), and nothing is in an app store or extension store.
-- **Not built**: agent website sign-in, native (non-Connect) Python and Go SDKs, a Jenkins plugin, Apple Watch / Wear OS.
-- **Limits**: one server instance (SRP handshakes are kept in memory; data is SQLite). Offline mode is read-only. On iPhone, third-party apps can't show "save password?" prompts for other apps — passkeys are saved; passwords are saved in the app.
+- **Not built**: Apple Watch / Wear OS.
+- **Limits**: with SQLite (the default) run one server process; for several behind a load balancer use PostgreSQL (`DATABASE_URL`, see `compose.ha.yml` and [docs/self-hosting.md](docs/self-hosting.md#several-server-instances-postgresql)). Offline, single sign-on accounts are read-only, and sharing, attachments, moves between vaults and permanent deletion need the server. On iPhone, save prompts for passwords typed in Safari and other apps need iOS 26.2 or later; on older iOS add logins in the app (passkeys are saved on every version).
 - **Lightly tested**: not tried on physical phones, a real Windows PC, WSL or real Safari; Duo, SCIM, AWS and the CI integrations were tested against mocks or locally. Translations have no native-speaker review.
 - **Before 1.0**: an independent security review.
 

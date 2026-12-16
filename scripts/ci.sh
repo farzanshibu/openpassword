@@ -238,9 +238,23 @@ do_suites() {
   if python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
     local connect='suite integrations/python/tests/with_connect.ts --server "$URL" --data "$DATA" --tmp "$WORK/connect" --'
     with_server python-client "PYTHONPYCACHEPREFIX=\"$WORK/pycache\" $connect python3 integrations/python/tests/e2e.py"
+    if python3 -c 'import cryptography' 2>/dev/null; then
+      with_server python-native "PYTHONPYCACHEPREFIX=\"$WORK/pycache\" suite integrations/python/tests/with_server.ts --server \"\$URL\" --data \"\$DATA\" -- python3 integrations/python/tests/e2e_native.py"
+    else
+      echo "skipped: the native Python SDK e2e needs the cryptography package"
+    fi
     if command -v ansible-playbook >/dev/null; then
       with_server ansible "$connect python3 integrations/ansible/tests/run.py"
     fi
+  fi
+  # Suites that drive a real browser: agent sign-in, the password changer, offline changes in the web app.
+  # They need Playwright's Chromium (npx playwright install chromium).
+  if node -e 'process.exit(require("fs").existsSync(require("playwright").chromium.executablePath()) ? 0 : 1)' 2>/dev/null; then
+    with_server cli-signin 'suite apps/cli/test/signin.e2e.ts --server "$URL" --data "$DATA" --tmp "$WORK/signin"'
+    with_server cli-changepw 'suite apps/cli/test/changepw.e2e.ts --server "$URL" --data "$DATA" --tmp "$WORK/changepw"'
+    with_server web-offline 'suite apps/web/tests/offline-browser.e2e.ts "$URL" "$DATA"'
+  else
+    echo "skipped: browser suites (agent sign-in, password changer, offline changes) need Playwright's Chromium"
   fi
   if command -v go >/dev/null; then
     local withgo='suite integrations/go/e2e/with-connect.ts --server "$URL" --data "$DATA" --tmp "$WORK" --'

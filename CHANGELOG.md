@@ -10,6 +10,43 @@ binaries, desktop installers and extension zips with that section as release not
 
 ## [Unreleased]
 
+### Added
+
+- Agent website sign-in: `opw mcp serve --allow-sign-in` gives agents a `sign_in_to_website` tool that fills a vault
+  login into a browser tab they drive (over the Chrome DevTools Protocol) without the username, password or one-time
+  code reaching the agent. The browser endpoint and approved sites are set by a person; every page is checked
+  against the login's websites ([docs/ai-agents.md](docs/ai-agents.md)).
+- Website password changer: `opw item change-password` and the `change_website_password` MCP tool. Rules first
+  (`/.well-known/change-password`, known sites, page heuristics), then an optional small model (Gemini, Claude or an
+  OpenAI-compatible local one) that sees only a sanitized page outline. The new password is saved in the item as
+  pending before the site gets it, becomes the password once the site confirms (the old one goes to history), and
+  stays marked unconfirmed otherwise ([docs/password-changer.md](docs/password-changer.md)).
+- Native Python (`openpassword`, `integrations/python`) and Go (`integrations/go/native`) SDKs that sign in to the
+  server and decrypt locally — no Connect server needed.
+- A Jenkins plugin: an "OpenPassword Connect" credential, a `withOpenPassword` Pipeline step with log masking, a
+  Freestyle build wrapper and a credentials provider ([integrations/jenkins](integrations/jenkins/README.md)).
+- Offline changes in the web and desktop apps: create, edit, favorite, archive, move to Recently Deleted and restore
+  items without the server. Changes are queued on the device (encrypted with the vault keys), marked "Waiting to
+  sync", survive reloads, and are sent in order on reconnect. Non-overlapping changes merge; same-field conflicts
+  keep both versions ("… (conflicted copy)"); items deleted elsewhere come back as new items; refusals are reported.
+- PostgreSQL as an alternative to SQLite: set `DATABASE_URL=postgres://…`. SQLite stays the default; existing
+  installations change nothing. With PostgreSQL, several server processes can run behind a load balancer:
+  `compose.ha.yml` runs two behind Caddy, plus scheduled `pg_dump` backups (`docker/pg-backup.sh`).
+  `OPENPASSWORD_SERVER_SECRET` for server processes that share no data directory.
+- iOS 26.2+: OpenPassword asks to save passwords typed in Safari and other apps, and suggests passwords that follow
+  the site's rules (AutoFill credential provider).
+
+### Changed
+
+- Sign-in handshakes, redeemed single sign-on extension handoffs and background-job runs are kept in the database
+  (schema v10, migrated automatically on start); the hourly clean-up and reminder emails run in one process at a
+  time. Two-factor codes, recovery codes, emailed and share codes and recovery-code tokens are checked and used in
+  one atomic step, so concurrent requests can't use one twice or get extra guesses.
+- The Python distribution in `integrations/python` is now named `openpassword` and ships both the Connect client and
+  the native SDK (`[sdk]` extra). The Go module needs Go 1.24.
+- The release's Docker image is built natively per architecture (amd64 and arm64) and joined into one multi-arch
+  image.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added
