@@ -3,9 +3,31 @@ import type { Invocation } from "../args.ts";
 import { toCliError, usageError } from "../errors.ts";
 import { Mounts } from "../mcp/mount.ts";
 import { McpServer, serveStdio } from "../mcp/protocol.ts";
+import { checkEndpoint, checkSite, DEFAULT_CDP_ENDPOINT, type SignInSettings } from "../mcp/signin/policy.ts";
+import { SIGN_IN_NOTE } from "../mcp/signin/tool.ts";
 import { buildTools, INSTRUCTIONS } from "../mcp/tools.ts";
 import { VERSION } from "../version.ts";
 import { flagList, flagStr, globals, openCtx } from "./common.ts";
+
+/** --allow-sign-in and its options: decided by whoever writes the MCP configuration, never by the agent. */
+export function signInSettings(inv: Invocation): SignInSettings | null {
+  const sites = flagList(inv, "sign-in-site");
+  const endpoint = flagStr(inv, "cdp-endpoint");
+  const showUsername = !!inv.flags["sign-in-show-username"];
+  if (!inv.flags["allow-sign-in"]) {
+    if (sites.length || endpoint || showUsername) throw usageError("--sign-in-site, --cdp-endpoint and --sign-in-show-username need --allow-sign-in.");
+    return null;
+  }
+  const settings = { endpoint: endpoint ?? DEFAULT_CDP_ENDPOINT, approvedSites: sites, showUsername };
+  try {
+    checkEndpoint(settings.endpoint);
+    sites.forEach(checkSite);
+  } catch (e) {
+    throw usageError((e as Error).message);
+  }
+  if (typeof WebSocket === "undefined") throw usageError("--allow-sign-in needs Node.js 22 or newer (it uses the built-in WebSocket).");
+  return settings;
+}
 
 /** What the model is told when a tool fails: the CLI's message and hint. */
 export function toolErrorText(e: unknown): string {
@@ -26,6 +48,7 @@ export async function mcpServeCmd(inv: Invocation) {
   const allowMount = !!inv.flags["allow-mount"];
   if (allowMount && process.platform === "win32") throw usageError("--allow-mount needs Unix named pipes, which Windows doesn't have.");
   const mounts = allowMount ? new Mounts() : null;
+  const signIn = signInSettings(inv);
   const account = flagStr(inv, "account");
   const g = globals(inv);
   const tools = buildTools({
@@ -35,8 +58,10 @@ export async function mcpServeCmd(inv: Invocation) {
     allowRun: !!inv.flags["allow-run"],
     mounts,
     globalArgs: [...(account ? ["--account", account] : []), ...(g.offline ? ["--offline"] : [])],
+    signIn,
   });
-  const server = new McpServer({ name: "openpassword", version: VERSION, instructions: INSTRUCTIONS, tools, errorText: toolErrorText });
+  const instructions = signIn ? `${INSTRUCTIONS}\n${SIGN_IN_NOTE}` : INSTRUCTIONS;
+  const server = new McpServer({ name: "openpassword", version: VERSION, instructions, tools, errorText: toolErrorText });
   const stop = () => {
     void (mounts?.unmountAll() ?? Promise.resolve()).finally(() => process.exit(0));
   };

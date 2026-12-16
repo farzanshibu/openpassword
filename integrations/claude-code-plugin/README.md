@@ -1,7 +1,9 @@
 # OpenPassword plugin for Claude Code
 
 - the `openpassword` MCP server (`opw mcp serve`): vaults, environments, variable names and `opw://` references,
-  never values
+  never values. Add `--allow-sign-in` to its arguments in `.mcp.json` to let Claude sign in to websites in a
+  browser it drives, without seeing the password
+  ([setup and risks](../../docs/ai-agents.md#signing-in-to-websites))
 - hooks (`opw agent hook`) that keep Claude from reading secret files or printing secrets, and hold shell commands
   while a project's declared environments are missing
 - the `using-secrets` skill

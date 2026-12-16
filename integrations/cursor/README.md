@@ -12,4 +12,7 @@ sign in with `opw signin --keychain`, or give the MCP server a service account t
 
 The permission hooks set `failClosed`, so a missing or crashing `opw` blocks the action.
 
+To let the agent sign in to websites in a browser it drives without seeing the password, add `--allow-sign-in` to
+the server's `args` ([setup and risks](../../docs/ai-agents.md#signing-in-to-websites)).
+
 Setup, options and what this does and doesn't protect against: [docs/ai-agents.md](../../docs/ai-agents.md).

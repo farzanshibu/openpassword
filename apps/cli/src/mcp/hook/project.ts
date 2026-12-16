@@ -19,6 +19,17 @@ export interface ProjectEnvironment {
   mount?: string;
 }
 
+/**
+ * Where `sign_in_to_website` may be used from this project. It can only narrow what the person starting the server
+ * allowed (an agent may create this file, so it must not be able to widen anything).
+ */
+export interface ProjectSignIn {
+  /** sites (host or domain) the agent may sign in to; empty = no limit by site */
+  sites: string[];
+  /** logins (id, title or vault/title) it may use; empty = no limit by item */
+  items: string[];
+}
+
 export interface Project {
   /** the directory holding .openpassword/ */
   root: string;
@@ -27,6 +38,7 @@ export interface Project {
   protect: string[];
   /** files that look secret but aren't (globs) */
   allow: string[];
+  signIn?: ProjectSignIn;
   /** why the file couldn't be used; the hook then fails closed */
   error?: string;
 }
@@ -42,7 +54,7 @@ export function parseProject(text: string, root: string): Project {
   const data: unknown = JSON.parse(text);
   if (!isObject(data)) throw new Error("it must be a JSON object");
   // a misspelled key would silently switch a check off
-  for (const k of Object.keys(data)) if (!["$schema", "environments", "protect", "allow"].includes(k)) throw new Error(`unknown key "${k}"`);
+  for (const k of Object.keys(data)) if (!["$schema", "environments", "protect", "allow", "signIn"].includes(k)) throw new Error(`unknown key "${k}"`);
   const list = data.environments ?? [];
   if (!Array.isArray(list)) throw new Error('"environments" must be a list');
   const environments = list.map((e, i): ProjectEnvironment => {
@@ -53,7 +65,14 @@ export function parseProject(text: string, root: string): Project {
     if (!e.environment && !e.mount) throw new Error(`${at} needs "environment" or "mount"`);
     return { environment: e.environment as string | undefined, vault: e.vault as string | undefined, mount: e.mount as string | undefined, variables: strings(e.variables, `${at}.variables`) };
   });
-  return { root, environments, protect: strings(data.protect, "protect"), allow: strings(data.allow, "allow") };
+  let signIn: ProjectSignIn | undefined;
+  if (data.signIn !== undefined) {
+    const s = data.signIn;
+    if (!isObject(s)) throw new Error('"signIn" must be an object');
+    for (const k of Object.keys(s)) if (!["sites", "items"].includes(k)) throw new Error(`unknown key "${k}" in signIn`);
+    signIn = { sites: strings(s.sites, "signIn.sites"), items: strings(s.items, "signIn.items") };
+  }
+  return { root, environments, protect: strings(data.protect, "protect"), allow: strings(data.allow, "allow"), ...(signIn ? { signIn } : {}) };
 }
 
 /** The nearest .openpassword/agent.json at or above `dir`. */

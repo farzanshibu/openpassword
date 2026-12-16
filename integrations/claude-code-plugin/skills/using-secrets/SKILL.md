@@ -23,6 +23,10 @@ command's output, or a message. Once a value is in the conversation it can't be 
 3. **Something missing?** Create it or add the variable names (`create_environment`,
    `add_environment_variables`), then ask the user to type the values into OpenPassword. Don't ask them to paste
    a secret into the chat.
+4. **A website's sign-in page in the browser?** If the `sign_in_to_website` tool is there, open the sign-in page,
+   then call it with the tab's URL (and `item` when several logins are saved for the site). OpenPassword fills the
+   password and one-time code itself. Don't read the filled fields or the request that sends them, and if it
+   refuses, tell the user what it said instead of trying another way.
 
 ## Never
 

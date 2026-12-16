@@ -5,7 +5,7 @@
  */
 import { canceledError, usageError } from "./errors.ts";
 
-let lines: string[] = [];
+const lines: string[] = [];
 let buffered = "";
 let ended = false;
 let waiting: (() => void) | null = null;

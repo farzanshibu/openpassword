@@ -7,7 +7,7 @@ Three pieces, usable separately:
 
 | Piece | Command | What it does |
 | --- | --- | --- |
-| MCP server | `opw mcp serve` | Tools that list and reference secrets, and optionally run or mount with them. No tool returns a secret value. |
+| MCP server | `opw mcp serve` | Tools that list and reference secrets, optionally run or mount with them, and [sign in to websites](#signing-in-to-websites) in a browser the agent drives. No tool returns a secret value. |
 | Hook | `opw agent hook` | Stops the agent reading secret files or printing secrets, and holds commands while a project's environments are missing. |
 | Integrations | [`integrations/claude-code-plugin`](../integrations/claude-code-plugin), [`integrations/cursor`](../integrations/cursor) | Ready-made configuration for both, and a skill. |
 
@@ -28,6 +28,9 @@ leak, and the hook refuses the usual ways of reading a value.
   holding a file name, an unusual tool: these get past it. It guards against habits and accidents, including many
   prompt-injected ones, not against a determined attempt.
 - Files you attach yourself (`@.env` in Claude Code) reach the model without any tool call, so no hook runs.
+- **Signing in to websites** (`--allow-sign-in`) keeps the password and one-time code out of tool results, but an
+  agent that has its own DevTools connection to that browser can read what was filled, or the request that sends
+  it. See [what it protects](#what-signing-in-protects-and-what-it-doesnt).
 
 If a secret did reach a conversation, rotate it.
 
@@ -149,6 +152,7 @@ revision, and the `initialize` handshake of 2025-11-25 and earlier.
 | `create_environment`, `add_environment_variables` | creates names with **empty** values; you fill them in |
 | `run_with_environment` (`--allow-run`) | exit code and masked output of a program given the variables |
 | `mount_environment`, `unmount_environment` (`--allow-mount`) | a `.env` named pipe, macOS and Linux |
+| `sign_in_to_website` (`--allow-sign-in`) | whether the sign-in on a browser tab worked, and which steps were filled ([below](#signing-in-to-websites)) |
 
 | Option | Effect |
 | --- | --- |
@@ -157,6 +161,10 @@ revision, and the `initialize` handshake of 2025-11-25 and earlier.
 | `--read-only` | no tool that creates or changes an environment |
 | `--allow-run` | adds `run_with_environment` |
 | `--allow-mount` | adds `mount_environment` |
+| `--allow-sign-in` | adds `sign_in_to_website`; you approve each sign-in |
+| `--sign-in-site <site>` | sign-ins to this site (and its subdomains) don't ask you (repeatable) |
+| `--cdp-endpoint <url>` | the browser's DevTools endpoint (default `http://127.0.0.1:9222`) |
+| `--sign-in-show-username` | results name the account that was signed in to |
 | `--account <name>` | which signed-in account |
 
 A limit that matches nothing, or two things, makes the tools fail instead of showing more. Ids can't be confused
@@ -170,6 +178,104 @@ commands, or with a token that opens nothing you couldn't afford to rotate. Prog
 Titles and names in results come from the vault, so anyone who can edit a shared vault chooses them. The server
 strips invisible and control characters and marks them as data, but a model can still be misled by text it reads.
 Values of notes are never returned.
+
+The flags are yours: they live in the MCP configuration, and only take effect when the server starts. Don't let
+an agent edit that configuration (or a project's `.mcp.json`) without reviewing the change, as you would code.
+
+## Signing in to websites
+
+An agent that drives a browser (through Playwright, Chrome DevTools or a similar MCP server) often reaches a sign-in
+page. With `--allow-sign-in`, it doesn't need the password: it calls `sign_in_to_website` with the tab's URL, and
+OpenPassword fills the username, password and one-time code into that tab itself and clicks the site's sign-in
+button. The agent gets back `signed_in`, `submitted` (it may not have worked: a wrong password, a CAPTCHA) or
+`stopped`, the site, and which steps were filled. Never a value, and not the username unless you add
+`--sign-in-show-username`.
+
+### Setup
+
+1. Start a Chromium-based browser **with a profile just for the agent** and remote debugging on this machine:
+
+   ```sh
+   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+     --remote-debugging-port=9222 --user-data-dir="$HOME/.agent-browser"
+   ```
+
+   (Chrome refuses remote debugging on your everyday profile anyway.) Start it yourself, before the agent.
+2. Connect the agent's browser tool to it, e.g. `npx @playwright/mcp --cdp-endpoint http://127.0.0.1:9222` or
+   `npx chrome-devtools-mcp --browserUrl http://127.0.0.1:9222`.
+3. Put the logins the agent may use in a vault of their own, and start the server limited to it:
+
+   ```sh
+   claude mcp add openpassword -- opw mcp serve --vault "Agent logins" --allow-sign-in
+   ```
+
+   Add `--cdp-endpoint` if the browser isn't on port 9222. The endpoint is only ever taken from here, never from the
+   agent. Plain `http://`/`ws://` endpoints must be on this machine; a remote browser needs `https://`/`wss://`.
+
+It needs Node.js 22 or newer (or the standalone `opw` binary).
+
+### What is checked, on every page the login goes into
+
+- The page is **HTTPS**, or on this machine (`localhost`, `127.0.0.1`, `::1`).
+- It matches one of the **login's websites with the browser extension's rules**: the website's host and its
+  subdomains (by registrable domain, never everyone's sites under a public suffix such as `github.io`), only the
+  exact host for websites set to "exact", and never for websites set to "never fill". An `https` login is never
+  filled into an `http` page.
+- It's allowed by the project's `.openpassword/agent.json` (below), if it has a `signIn` key.
+- You approved it. Clients that support MCP elicitation ask you in their own window, naming the site, the login
+  and the account; you can tick "don't ask again" for that login and site while the server runs. Clients that
+  can't ask get a refusal telling the agent to tell you how to approve in advance: `--sign-in-site <site>`. Only
+  pre-approve sites where an agent signing in on its own is fine.
+
+If a sign-in moves to another host (single sign-on, a different domain), the checks run again there; when they fail,
+it stops and says where, without filling anything. Without `item`, the tool uses the login saved for the site when
+there is exactly one; with several, the agent must say which (title, id or `opw://vault/item`).
+
+Each sign-in is reported as an item use ("fill"), with ids only, like a fill by the extension.
+
+### How it fills
+
+Through the DevTools protocol, in an **isolated world**: a JavaScript realm of its own over the page, so the page's
+scripts can't intercept the functions used to fill and click. They see the same input events as when you type,
+nothing more. It finds fields the way the extension does, handles the username and the password on one page or on
+two (also when the page doesn't navigate in between), then a one-time code generated on this computer, and clicks
+the site's own button. It doesn't fill forms that ask for a new password (sign-up, password change). If the page
+doesn't react within 15 seconds, it clears the password and code it filled.
+
+It works in the tab's main page only: not in frames, pop-ups, passkey prompts or "sign in with" buttons.
+
+### What signing in protects, and what it doesn't
+
+**It does** keep the password and one-time code out of the model's context in the ordinary course of work: they
+are not in any tool result, the agent never types them, password fields are masked in page snapshots and
+screenshots, and the form is submitted right after filling. It refuses sites the login isn't for, plain HTTP, and
+(unless you approved them in advance) anything you didn't approve.
+
+**It is not a boundary against an agent that sets out to read the password**:
+
+- **Whatever has DevTools access to that browser can read what is filled.** That includes the agent's own browser
+  tool: it can read a field's value before the page submits it (a fraction of a second, longer on a page that
+  doesn't move on), or the request that carries it (the network log shows request bodies), and it holds the
+  signed-in session afterwards. A one-time code field is plain text in snapshots, and many pages show the username.
+- **Whatever answers at the endpoint gets the values.** If the browser isn't running, a program the agent starts
+  could listen on that port and pose as the browser. Start the browser before the agent, and keep that port for it.
+- **The site gets them**, as when you type them; a compromised page on a matching site could keep them.
+- **Once signed in, the agent can do anything the account can on that site.** That is what you approve.
+
+So: use a browser profile just for the agent (no personal sessions or extensions), logins in a vault of their own
+(`--vault`), accounts with no more rights than the task needs (test and staging accounts are ideal), approval per
+sign-in for anything that matters, and rotate a password if you suspect it was read.
+
+### Limits in `.openpassword/agent.json`
+
+```json
+{ "signIn": { "sites": ["staging.example.com"], "items": ["Agent logins/Staging admin"] } }
+```
+
+`sites` (hosts; subdomains included) and `items` (id, title or `vault/title`) limit where and with which logins the
+agent may sign in from this project. They only narrow what the server's flags allow: they can't turn signing in
+on, approve a site or set the endpoint, because an agent may create this file. A file that can't be read or parsed
+blocks signing in.
 
 ## The hook
 
@@ -207,6 +313,7 @@ Commit this to a project to say what it needs:
 | `environments[].mount` | instead of checking the account: a named pipe must be at this path (`opw environment mount`); on Windows, a file |
 | `protect` | more files the agent must not read (globs; without `/` they match the file name anywhere) |
 | `allow` | files that look secret but aren't |
+| `signIn.sites`, `signIn.items` | where, and with which logins, `sign_in_to_website` may be used ([above](#limits-in-openpasswordagentjson)) |
 
 A mount check looks for the pipe, not for a process serving it: after a mount is killed with `SIGKILL`, mount again
 with `--force`.

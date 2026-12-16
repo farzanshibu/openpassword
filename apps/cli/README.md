@@ -306,6 +306,8 @@ Entra ID and Google: **[docs/scim.md](../../docs/scim.md)**.
 
 `opw mcp serve` is a Model Context Protocol server for agents such as Claude Code and Cursor: names and `opw://`
 references, never values (`--vault`, `--environment`, `--read-only`; `--allow-run` and `--allow-mount` are opt-in).
+With `--allow-sign-in`, an agent that drives a browser can have OpenPassword sign it in to a website: the login is
+filled into the tab through the browser's DevTools endpoint and the agent hears only whether it worked.
 `opw agent hook` is the hook that keeps those agents from reading `.env` files or printing secrets. Setup, the
 plugin and what this does not protect against: **[docs/ai-agents.md](../../docs/ai-agents.md)**.
 
@@ -657,6 +659,11 @@ key code on the CLI's groups (and the CLI on the web's).
 
 `apps/cli/test/environments.e2e.ts` (same `--server`, `--data`, `--cli`) covers environments: the commands, `run`,
 mounting, pushing (with a fake `aws`), `opw connect` and the SDK's environments, share links and vault management.
+
+`apps/cli/test/signin.e2e.ts` (same `--server`, `--data`, `--cli`) covers `opw mcp serve --allow-sign-in`: it starts
+Playwright's Chromium with remote debugging (`npx playwright install chromium`) and a mock website (one-step,
+two-step with a one-time code, a sign-in that moves to another host), approves through both MCP eras, and checks
+that nothing the server writes contains a password or code.
 
 ## The JavaScript SDK
 
