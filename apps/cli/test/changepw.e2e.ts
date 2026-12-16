@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { applySync, getPassword, KeyRing, parseOtp, passwordHistory, randomBytes, toB64Url, totp, type Item, type ItemUsageEvent } from "../../../packages/core/src/index.ts";
 import { pendingOf } from "../src/changepw/pending.ts";
+import { sandboxBase } from "../src/changepw/browser.ts";
 import { changeStarts } from "../src/changepw/setup.ts";
 import { createAccount, json, mkTemp, ok, runCli, type RunResult, type Runner } from "./e2e-lib.ts";
 import { startSites, type Account } from "./changepw-site.ts";
@@ -169,8 +170,14 @@ const ITEMS = {
   judy: await login("Echo", "judy"),
 };
 
-/** throwaway sandbox profiles still in a temporary directory */
-const sandboxes = (dir: string) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.startsWith("opw-sandbox-")) : []);
+/**
+ * Sandbox directories left behind by opw run with this TMPDIR: in it, or in /tmp where a long one is swapped for it on
+ * Linux (browser.ts sandboxBase). Those that were there before this test aren't counted.
+ */
+const sandboxDirs = (tmp: string) =>
+  [...new Set([tmp, sandboxBase(tmp)])].flatMap((d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((n) => n.startsWith("opw-sandbox-")).map((n) => path.join(d, n)) : []));
+const preexisting = new Set(sandboxDirs(work));
+const sandboxes = (tmp: string) => sandboxDirs(tmp).filter((d) => !preexisting.has(d));
 
 /** the item as the vault has it now, history included */
 async function vaultItem(id: string): Promise<Item> {

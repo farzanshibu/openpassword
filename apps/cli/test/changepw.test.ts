@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { newItem, newWebsite, passwordHistory, getPassword, DEFAULT_GENERATOR, type Item, type Vault } from "../../../packages/core/src/index.ts";
 import type { Invocation } from "../src/args.ts";
 import { actionProblem, parseAction, InvalidAnswer, type RunState } from "../src/changepw/actions.ts";
-import { browserArgs, browserCandidates, findBrowser, SandboxBrowser, type LaunchedBrowser, type LaunchOptions } from "../src/changepw/browser.ts";
+import { browserArgs, browserCandidates, findBrowser, SandboxBrowser, sandboxBase, type LaunchedBrowser, type LaunchOptions } from "../src/changepw/browser.ts";
 import { assertNoSecrets, modelView, redact, sanitizePath, SecretLeakError } from "../src/changepw/outline.ts";
 import { CHANGE_PAGE_SCRIPT, type Outline, type OutlineAction, type OutlineControl } from "../src/changepw/page.ts";
 import { PENDING_SECTION, PendingChange, pendingOf, withChangedPassword, withoutPending, type ItemStore } from "../src/changepw/pending.ts";
@@ -465,6 +465,17 @@ test("the browser: found where it's installed or where Playwright put it, starte
     for (const want of ["--disable-extensions", "--disable-breakpad", "--deny-permission-prompts", "--disable-sync"]) assert.ok(a.includes(want), `${platform}: ${want}`);
     assert.ok(a.some((x) => x.startsWith("--disk-cache-dir=/p")), "the cache in the profile");
   }
+  // Playwright's Chromium on Linux arm64 has a folder of its own
+  const lpw = "/home/a/.cache/ms-playwright";
+  const arm = `${lpw}/chromium-1259/chrome-linux-arm64/chrome`;
+  assert.equal(findBrowser({ env: { PATH: "/usr/bin" }, platform: "linux", home: "/home/a", exists: (p) => p === arm, list: (d) => (d === lpw ? ["chromium-1259"] : []) }), arm);
+  // Chromium on Linux stops at startup when $TMPDIR/org.chromium.Chromium.XXXXXX/SingletonSocket is too long for a socket
+  assert.equal(sandboxBase("/tmp", "linux"), "/tmp");
+  const long = "/home/runner/work/_temp/opw-ci.AbCdEf/changepw/changepw-mxq5wlt5-5u78/mcp-tmp";
+  assert.equal(sandboxBase(long, "linux"), "/tmp");
+  assert.ok(`${sandboxBase(long, "linux")}/opw-sandbox-XXXXXX/org.chromium.Chromium.XXXXXX/SingletonSocket`.length < 107);
+  assert.equal(sandboxBase(long, "darwin"), long, "macOS keeps its per-user temporary directory");
+  assert.equal(sandboxBase("C:\\Users\\a\\AppData\\Local\\Temp\\a-long-folder-name-here", "win32"), "C:\\Users\\a\\AppData\\Local\\Temp\\a-long-folder-name-here");
 });
 
 test("the sandbox browser of opw mcp serve: started when needed, closed after a change that worked, kept for the person otherwise", async () => {

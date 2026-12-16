@@ -87,7 +87,7 @@ export function browserCandidates(given: Partial<FindOptions> = {}): string[] {
           out.push(path.join(dir, arch, "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"), path.join(dir, arch, "Chromium.app", "Contents", "MacOS", "Chromium"));
         }
       } else if (o.platform === "win32") out.push(path.join(dir, "chrome-win64", "chrome.exe"), path.join(dir, "chrome-win", "chrome.exe"));
-      else out.push(path.join(dir, "chrome-linux64", "chrome"), path.join(dir, "chrome-linux", "chrome"));
+      else out.push(path.join(dir, "chrome-linux64", "chrome"), path.join(dir, "chrome-linux-arm64", "chrome"), path.join(dir, "chrome-linux", "chrome"));
     }
   }
   return out;
@@ -132,6 +132,15 @@ export function browserArgs(profileDir: string, headless: boolean, platform: Nod
 /** Where throwaway profiles go: a private directory of their own under the system's temporary directory. */
 export const SANDBOX_PREFIX = "opw-sandbox-";
 
+/**
+ * The directory a sandbox's own directory is made in. Chromium on Linux puts a socket at
+ * $TMPDIR/org.chromium.Chromium.XXXXXX/SingletonSocket and stops at startup ("Socket path too long") when that path
+ * passes the 107 bytes a Unix socket allows, so a long temporary directory is swapped for /tmp there.
+ */
+export function sandboxBase(tmp: string = os.tmpdir(), platform: NodeJS.Platform = process.platform): string {
+  return platform !== "darwin" && platform !== "win32" && tmp.length > 38 ? "/tmp" : tmp;
+}
+
 function removeProfile(dir: string) {
   try {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
@@ -170,14 +179,26 @@ export interface LaunchOptions {
 
 export async function launchBrowser(o: LaunchOptions): Promise<LaunchedBrowser> {
   const throwaway = !o.profileDir;
-  // mkdtemp makes it readable by this user only (0700)
-  const profileDir = o.profileDir ?? fs.mkdtempSync(path.join(os.tmpdir(), SANDBOX_PREFIX));
+  // the sandbox's own directory, readable by this user only (mkdtemp: 0700): the throwaway profile, and the browser's
+  // temporary files and sockets (its TMPDIR), all deleted when it closes
+  let runDir: string;
+  try {
+    runDir = fs.mkdtempSync(path.join(sandboxBase(), SANDBOX_PREFIX));
+  } catch {
+    runDir = fs.mkdtempSync(path.join(os.tmpdir(), SANDBOX_PREFIX));
+  }
+  const profileDir = o.profileDir ?? runDir;
+  const cleanUp = () => removeProfile(runDir);
   prepareProfile(profileDir);
   let child: ChildProcess;
   try {
-    child = spawn(o.executable, browserArgs(profileDir, o.headless), { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"], windowsHide: false });
+    child = spawn(o.executable, browserArgs(profileDir, o.headless), {
+      stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"],
+      windowsHide: false,
+      env: process.platform === "win32" ? process.env : { ...process.env, TMPDIR: runDir },
+    });
   } catch (e) {
-    if (throwaway) removeProfile(profileDir);
+    cleanUp();
     throw new CdpError(`Can't start the browser at ${o.executable}: ${(e as Error).message}`);
   }
   let stderr = "";
@@ -185,7 +206,7 @@ export async function launchBrowser(o: LaunchOptions): Promise<LaunchedBrowser> 
   // if this process ends first (Ctrl-C twice, process.exit), the browser and its throwaway profile go with it
   const onExit = () => {
     child.kill("SIGKILL");
-    if (throwaway) removeProfile(profileDir);
+    cleanUp();
   };
   process.once("exit", onExit);
   let exited = false;
@@ -193,14 +214,14 @@ export async function launchBrowser(o: LaunchOptions): Promise<LaunchedBrowser> 
     child.once("exit", () => {
       exited = true;
       process.off("exit", onExit);
-      if (throwaway) removeProfile(profileDir);
+      cleanUp();
       r();
     }),
   );
   await new Promise<void>((resolve, reject) => {
     child.once("error", (e: NodeJS.ErrnoException) => {
       process.off("exit", onExit);
-      if (throwaway) removeProfile(profileDir);
+      cleanUp();
       reject(new CdpError(`Can't start the browser at ${o.executable}: ${e.code === "ENOENT" ? "not found" : e.message}`));
     });
     child.once("spawn", () => resolve());

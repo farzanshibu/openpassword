@@ -10,6 +10,12 @@ binaries, desktop installers and extension zips with that section as release not
 
 ## [Unreleased]
 
+### Fixed
+
+- The password changer's sandbox browser didn't start on Linux when the temporary directory's path was long
+  (Chromium stops with "Socket path too long"): the sandbox then goes in `/tmp`, and the browser's own temporary
+  files and sockets go inside it, deleted with it. Playwright's Chromium for Linux on arm64 is found too.
+
 ## [0.4.1] - 2026-12-16
 
 ### Changed
