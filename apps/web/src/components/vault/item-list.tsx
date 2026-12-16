@@ -4,6 +4,7 @@ import {
   ArrowDownWideNarrow,
   Archive,
   Check,
+  CloudUpload,
   Copy,
   ExternalLink,
   FolderInput,
@@ -33,7 +34,7 @@ import { VaultIcon } from "@/components/icons/vault-icon";
 import { navigate, useRoute } from "@/lib/router";
 import { setPrefs, usePrefs } from "@/lib/prefs";
 import { copyText } from "@/lib/clipboard";
-import { archiveItems, deleteItemsPermanently, emptyTrash, moveItems, restoreItems, saveItem, setFavorite, trashItems, useVault } from "@/lib/vault";
+import { archiveItems, deleteItemsPermanently, emptyTrash, moveItems, needsServer, restoreItems, saveItem, setFavorite, trashItems, useNeedsServer, useVault } from "@/lib/vault";
 import { duplicateItem, vaultCan } from "@openpassword/core";
 import { can, canAll, canShareLinks, reportUsage } from "@/lib/vault-model";
 import { ui, useUI } from "./ui-store";
@@ -91,10 +92,13 @@ export function itemMenu(item: Item, ids: string[] = [item.id]): MenuEntry[] {
   const canCopyOut = canAll(selected, "copy_and_share_items");
   const passwords = can(item.vaultId, "view_and_copy_passwords");
   const multi = ids.length > 1;
+  // offline: why something needs the server
+  const noDelete = needsServer("deletePermanently");
+  const noMove = needsServer("move");
   if (item.trashedAt) {
     return [
       { label: multi ? t("Restore {count} Items", { count: ids.length }) : t("Restore"), icon: <RotateCcw size={14} />, disabled: !canDelete, onSelect: () => restoreItems(ids).then(() => toast(t("Restored"))).catch(toastError) },
-      { label: t("Delete Permanently"), icon: <Trash2 size={14} />, danger: true, disabled: !canDelete, onSelect: () => confirmDeleteForever(ids) },
+      { label: t("Delete Permanently"), icon: <Trash2 size={14} />, danger: true, disabled: !canDelete || !!noDelete, description: noDelete ?? undefined, onSelect: () => confirmDeleteForever(ids) },
     ];
   }
   const username = getUsername(item);
@@ -131,7 +135,8 @@ export function itemMenu(item: Item, ids: string[] = [item.id]): MenuEntry[] {
   entries.push({
     label: t("Move or Copy"),
     icon: <FolderInput size={14} />,
-    disabled: !canDelete && !canCopyOut,
+    disabled: (!canDelete && !canCopyOut) || !!noMove,
+    description: noMove ?? undefined,
     submenu: [
       ...vaults
         .filter((v) => vaultCan(v, "create_items") && canDelete)
@@ -192,6 +197,7 @@ function rowSubtitle(item: Item): string {
 function Row({ item, selected, primary, tabbable, onClick }: { item: Item; selected: boolean; primary: boolean; tabbable: boolean; onClick: (e: React.MouseEvent) => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   const vault = useVault((s) => s.vaults.find((v) => v.id === item.vaultId));
+  const waiting = useVault((s) => !!s.unsynced[item.id]);
   const showVault = useRoute().view.kind !== "vault" && useVault.getState().vaults.length > 1;
   useEffect(() => {
     if (primary) ref.current?.scrollIntoView({ block: "nearest" });
@@ -223,6 +229,12 @@ function Row({ item, selected, primary, tabbable, onClick }: { item: Item; selec
         <span className="flex items-center gap-1.5">
           <span className="truncate text-[14px] font-semibold">{item.title || t("Untitled")}</span>
           {item.favorite && <Star size={11} fill="#f76b15" color="#f76b15" className="shrink-0" />}
+          {waiting && (
+            <span title={t("Waiting to sync")} className="flex shrink-0 text-fg3">
+              <CloudUpload size={12} aria-hidden />
+              <span className="sr-only">{t("Waiting to sync")}</span>
+            </span>
+          )}
         </span>
         <span className="flex items-center gap-1.5 text-[12.5px] text-fg2">
           {showVault && vault && <VaultIcon icon={vault.icon} color={vault.color} size={12} />}
@@ -251,6 +263,7 @@ function headerTitle(view: ReturnType<typeof useRoute>["view"], query: string): 
 
 export function ItemList() {
   const route = useRoute();
+  const noDelete = useNeedsServer("deletePermanently");
   const query = useUI((s) => s.query);
   const selection = useUI((s) => s.selection);
   const { items, groups, inView } = useVisibleItems();
@@ -329,7 +342,9 @@ export function ItemList() {
         )}
         {route.view.kind === "trash" && inView.length > 0 && (
           <button
-            className="mr-1 rounded-md px-2 py-1 text-[13px] font-medium text-danger hover:bg-hover"
+            disabled={!!noDelete}
+            title={noDelete ?? undefined}
+            className="mr-1 rounded-md px-2 py-1 text-[13px] font-medium text-danger hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
             onClick={async () => {
               if (await confirmDialog({ title: t("Empty Recently Deleted?"), message: tn("{count} item will be permanently deleted. You can't undo this.", "{count} items will be permanently deleted. You can't undo this.", inView.length), confirmLabel: t("Empty"), danger: true }))
                 emptyTrash().then(() => toast(t("Recently Deleted emptied"))).catch(toastError);

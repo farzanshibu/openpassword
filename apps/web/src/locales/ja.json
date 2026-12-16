@@ -2698,5 +2698,36 @@
  "{actor} imported {count} items into {vault}": {
   "one": "{actor}が{vault}に{count}件のアイテムをインポートしました",
   "other": "{actor}が{vault}に{count}件のアイテムをインポートしました"
- }
+ },
+ "Saved on this device. It syncs when OpenPassword can reach the server.": "このデバイスに保存されています。OpenPassword がサーバーに接続できると同期されます。",
+ "Waiting to sync": "同期待ち",
+ "Keep an encrypted copy of your vaults on this device, so you can unlock and use them when the server can't be reached. Changes you make then are kept on this device, encrypted, and sync once it's back. The copy can only be opened with your account password. Turning this off deletes it.": "このデバイスに保管庫の暗号化コピーを保持し、サーバーに接続できないときもロックを解除して使えるようにします。その間に行った変更は暗号化してこのデバイスに保持され、接続が戻ると同期されます。コピーはアカウントのパスワードでのみ開けます。オフにすると削除されます。",
+ "{count} changes made offline haven't synced yet: signing out deletes them from this device. This account will be removed from this device, and you'll need your Secret Key to sign in again.": {
+  "other": "オフラインで行った変更のうち {count} 件がまだ同期されていません。サインアウトすると、このデバイスから削除されます。このアカウントはこのデバイスから削除され、再びサインインするにはシークレットキーが必要です。"
+ },
+ "Can't reach the server. Changes are kept on this device and sync when it's back.": "サーバーに接続できません。変更はこのデバイスに保持され、接続が戻ると同期されます。",
+ "Changes made offline are being synced.": "オフラインで行った変更を同期しています。",
+ "{count} waiting to sync": {
+  "other": "{count} 件が同期待ち"
+ },
+ "<b>You're offline.</b> Changes you make are kept on this device and sync when OpenPassword can reach the server (last synced {when}).": "<b>オフラインです。</b>行った変更はこのデバイスに保持され、OpenPassword がサーバーに接続できると同期されます（最終同期: {when}）。",
+ "<b>You're offline.</b> Changes you make are kept on this device and sync when OpenPassword can reach the server.": "<b>オフラインです。</b>行った変更はこのデバイスに保持され、OpenPassword がサーバーに接続できると同期されます。",
+ "Sharing, attachments, moving items to another vault, deleting permanently, and vault and account settings need a connection.": "共有、添付ファイル、別の保管庫への移動、完全な削除、保管庫とアカウントの設定には接続が必要です。",
+ "Importing needs a connection to the server.": "インポートにはサーバーへの接続が必要です。",
+ "Managing vaults needs a connection to the server.": "保管庫の管理にはサーバーへの接続が必要です。",
+ "Some changes made offline haven't synced yet. Turn off offline access once they have.": "オフラインで行った変更の一部がまだ同期されていません。同期が終わってからオフラインアクセスをオフにしてください。",
+ "This change couldn't be kept on this device because its storage isn't available. Try again when OpenPassword is back online.": "このデバイスのストレージを利用できないため、この変更をデバイスに保持できませんでした。OpenPassword がオンラインに戻ってから、もう一度お試しください。",
+ "{title} (conflicted copy)": "{title}（競合コピー）",
+ "“{title}” was moved to or from the Archive or Recently Deleted on another device. Your other changes were kept, and it stays where that device put it.": "「{title}」は別のデバイスでアーカイブまたは「最近削除した項目」に移動されたか、そこから戻されました。ほかの変更は保持され、アイテムはそのデバイスが置いた場所に残ります。",
+ "“{title}” was also changed on another device. Both changes were kept.": "「{title}」は別のデバイスでも変更されました。両方の変更を保持しました。",
+ "“{title}” was changed on another device while you were offline. Both versions were kept: yours is saved as “{copy}”.": "オフラインの間に「{title}」が別のデバイスで変更されました。両方のバージョンを保持しました。あなたのバージョンは「{copy}」として保存されています。",
+ "“{title}” was deleted on another device while you were offline. Your changes were saved as a new item.": "オフラインの間に「{title}」が別のデバイスで削除されました。あなたの変更は新しいアイテムとして保存されました。",
+ "Your offline change to “{title}” couldn't be saved: {reason}": "オフラインで行った「{title}」への変更を保存できませんでした: {reason}",
+ "{count} changes made offline were synced": {
+  "other": "オフラインで行った {count} 件の変更を同期しました"
+ },
+ "Deleting items permanently needs a connection to the server.": "アイテムを完全に削除するにはサーバーへの接続が必要です。",
+ "Moving items to another vault needs a connection to the server.": "アイテムを別の保管庫に移動するにはサーバーへの接続が必要です。",
+ "Adding attachments needs a connection to the server.": "添付ファイルを追加するにはサーバーへの接続が必要です。",
+ "Sharing needs a connection to the server.": "共有にはサーバーへの接続が必要です。"
 }

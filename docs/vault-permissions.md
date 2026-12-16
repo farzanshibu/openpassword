@@ -63,6 +63,11 @@ refused with 409 `last_manager`.
 
 A 403 carries `permission` (the missing permission's name) in its JSON body.
 
+Saves are conditional: `PUT /api/items/{id}` sends `baseVersion` (0 for a new item), and the server answers 409
+`conflict` with its `current` record when the item changed since, or 410 `deleted` when it was deleted permanently.
+Apps that keep changes made offline replay them this way and check permissions before queueing them; the server
+checks again when they arrive (see [Offline changes](security-whitepaper.md#offline-changes)).
+
 ## What every app must check
 
 The server enforces the server permissions whatever app is used; the rest is up to the apps. Every client gets
@@ -94,7 +99,7 @@ schema v5 — then use `fromLegacyPermission(permission)`). Use `vaultCan(vault,
 
 | App | Status |
 | --- | --- |
-| Web app (`apps/web`) | Done: all of the above (`lib/vault-model.ts`: `can`, `useCan`, `canShareLinks`; field view, item list/detail menus, keyboard shortcuts, move/copy, history, import/export targets, print, share, editor vault picker). |
+| Web app (`apps/web`) | Done: all of the above (`lib/vault-model.ts`: `can`, `useCan`, `canShareLinks`; field view, item list/detail menus, keyboard shortcuts, move/copy, history, import/export targets, print, share, editor vault picker). Offline, item changes are checked with `permissionsForSave` against the last synced permissions before they're queued; a later refusal by the server is reported and the change dropped. |
 | CLI (`apps/cli`) | Done: saves checked with `permissionsForSave` (create/edit/archive/delete/move), `item create`/`document create` need Create items, `item move` needs Create items in the destination and Delete items (move) or Copy and share items (`--copy`) in the source, `import` needs Import items and marks saves as imports, `item get --reveal` needs View and copy passwords, `vault list --format json` shows `permissions`, saves send `fileIds`. |
 | SDK (`packages/sdk`) | Done: the same save checks; `items.create` needs Create items; `read`/secret references to concealed values or `?attribute=otp` need View and copy passwords (`forbidden`); saves send `fileIds`. |
 | Browser extension (`apps/extension`) | Done (Chrome, Firefox, Safari builds). Saves need Edit items (updates) / Create items (new logins, cards, addresses, passkeys, sign-in methods — first vault with Create items, Personal first); in vaults without View and copy passwords the background strips concealed values before the popup sees them (no reveal/copy; filling allowed); no share/duplicate (the extension has neither); `fill`/`open`/`copy`/`reveal` usage reported in batches; `fileIds` sent on saves; guests handled (no Personal vault assumed). See apps/extension/README.md. |

@@ -98,8 +98,43 @@ extension don't share vaults, so they show your own fingerprint at most.
 - **Share links** carry a random 32-byte secret in the URL fragment. HKDF derives the share id, a retrieval token (the
   server keeps its hash) and the AES-256 key of a snapshot of the item.
 - **Offline copies** are the server's ciphertext: encrypted keyset, wrapped vault keys, encrypted items.
+- **Changes made offline** (web app, and the desktop app that loads it) wait in a queue next to the offline copy: each
+  item encrypted with its vault key exactly as `PUT /api/items/{id}` takes it, plus what that request sends in the
+  clear anyway (item and vault ids, state, attachment ids, the version it's based on) and the server's own ciphertext
+  of the version it's based on. Nothing is stored in plaintext. See [Offline changes](#offline-changes).
 - **Exports:** the encrypted export is scrypt + segmented AES-256-GCM ([import-export.md](import-export.md)). CSV, JSON
   and CXF exports are plain text.
+
+### Offline changes
+
+When the server can't be reached, the web app keeps working on its offline copy (password accounts with offline
+access on; single sign-on accounts stay read-only). New items, edits, favorites, archiving, moving to Recently Deleted
+and restoring are queued on the device (`packages/core/src/outbox.ts`, IndexedDB `opw-offline` → `outbox`), shown
+right away marked "Waiting to sync", and kept across reloads, locking and restarts. Several changes to one item fold
+into one entry, which keeps its place in the queue. Before queueing, the app checks the change against the vault
+permissions it last synced (`permissionsForSave`), so it doesn't keep what the server would refuse. What needs the
+server stays unavailable offline, with the reason shown: deleting permanently (a change made elsewhere couldn't be
+checked first), moving items to another vault, attachments, share links, imports, vault management, account and
+admin settings.
+
+At the next sync the queue is sent first, in order, one item at a time (one tab at a time, using Web Locks), and each
+save is conditional: `PUT /api/items/{id}` carries `baseVersion`, and the server answers 409 `conflict` with its
+`current` record when the item has moved on, or 410 `deleted` when it was deleted permanently. Then:
+
+- the server already has exactly this change (an earlier attempt whose answer was lost) → done;
+- the other device changed other things → both changes are merged (fields, sections, websites and share links by id;
+  tags as sets; history from both sides) and saved on top of the server's version. When both moved the item between
+  active, Archive and Recently Deleted differently, the other device's choice stands and the person is told;
+- both changed the same thing → the server's version stays, and this device's is saved as a new item,
+  "… (conflicted copy)", in the same vault. Nothing is overwritten;
+- deleted permanently elsewhere → this device's version is saved as a new item, unless the change was moving it to
+  Recently Deleted;
+- refused (permissions changed meanwhile, vault gone) → dropped, with the server's reason shown;
+- network down, server busy or the session ended → the queue stays and is tried again later.
+
+Copies get an id derived from the queue entry, so a replay that's interrupted and run again never makes two. The
+queue is deleted when the account is signed out or the server asks the device to forget it; signing out asks first
+when changes are waiting, and offline access can't be turned off until they've synced.
 
 ## Signing in
 
@@ -149,7 +184,7 @@ are, by design, additional parties able to decrypt.
 
 | Client | What it keeps | Protected by |
 | --- | --- | --- |
-| Web | Secret Key, offline copy, key pins, SSO device key | Browser profile. Offline copy needs the password; the SSO device key does not |
+| Web | Secret Key, offline copy and changes waiting to sync, key pins, SSO device key | Browser profile. Offline copy and queued changes need the password; the SSO device key does not |
 | Extension | Unlocked keys in `chrome.storage.session` (memory); offline copy | Browser; password |
 | Desktop | Optional Touch ID / Windows Hello copy of the account key | macOS Keychain (`safeStorage`) after a Touch ID prompt; on Windows a key derived from a Hello (TPM) RSA signature |
 | Mobile | Secret Key, session token, optional biometric copy of the account key; autofill index | iOS Keychain / Android Keystore; autofill keys are Secure Enclave P-256 (iOS) and Keystore RSA-2048 (Android) |

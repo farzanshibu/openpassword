@@ -2698,5 +2698,36 @@
  "{actor} imported {count} items into {vault}": {
   "one": "{actor} 向 {vault} 导入了 {count} 个项目",
   "other": "{actor} 向 {vault} 导入了 {count} 个项目"
- }
+ },
+ "Saved on this device. It syncs when OpenPassword can reach the server.": "已保存在此设备上。OpenPassword 能连接服务器时会同步。",
+ "Waiting to sync": "等待同步",
+ "Keep an encrypted copy of your vaults on this device, so you can unlock and use them when the server can't be reached. Changes you make then are kept on this device, encrypted, and sync once it's back. The copy can only be opened with your account password. Turning this off deletes it.": "在此设备上保存保险库的加密副本，以便在无法连接服务器时解锁和使用。此期间所做的更改会加密保存在此设备上，恢复连接后同步。该副本只能用账户密码打开。关闭此项会将其删除。",
+ "{count} changes made offline haven't synced yet: signing out deletes them from this device. This account will be removed from this device, and you'll need your Secret Key to sign in again.": {
+  "other": "有 {count} 项离线更改尚未同步：退出登录会将其从此设备删除。此账户将从此设备移除，重新登录需要机密密钥。"
+ },
+ "Can't reach the server. Changes are kept on this device and sync when it's back.": "无法连接服务器。更改会保存在此设备上，恢复连接后同步。",
+ "Changes made offline are being synced.": "正在同步离线时所做的更改。",
+ "{count} waiting to sync": {
+  "other": "{count} 项等待同步"
+ },
+ "<b>You're offline.</b> Changes you make are kept on this device and sync when OpenPassword can reach the server (last synced {when}).": "<b>你处于离线状态。</b>你所做的更改会保存在此设备上，OpenPassword 能连接服务器时会同步（上次同步：{when}）。",
+ "<b>You're offline.</b> Changes you make are kept on this device and sync when OpenPassword can reach the server.": "<b>你处于离线状态。</b>你所做的更改会保存在此设备上，OpenPassword 能连接服务器时会同步。",
+ "Sharing, attachments, moving items to another vault, deleting permanently, and vault and account settings need a connection.": "分享、附件、将项目移至其他保险库、永久删除以及保险库和账户设置都需要联网。",
+ "Importing needs a connection to the server.": "导入需要连接到服务器。",
+ "Managing vaults needs a connection to the server.": "管理保险库需要连接到服务器。",
+ "Some changes made offline haven't synced yet. Turn off offline access once they have.": "部分离线更改尚未同步。请在同步完成后再关闭离线访问。",
+ "This change couldn't be kept on this device because its storage isn't available. Try again when OpenPassword is back online.": "由于此设备的存储不可用，此更改无法保存在设备上。请在 OpenPassword 恢复联网后重试。",
+ "{title} (conflicted copy)": "{title}（冲突副本）",
+ "“{title}” was moved to or from the Archive or Recently Deleted on another device. Your other changes were kept, and it stays where that device put it.": "“{title}”已在其他设备上移入或移出归档或“最近删除”。你的其他更改已保留，该项目将留在那台设备放置的位置。",
+ "“{title}” was also changed on another device. Both changes were kept.": "“{title}”也在其他设备上被更改。两处更改均已保留。",
+ "“{title}” was changed on another device while you were offline. Both versions were kept: yours is saved as “{copy}”.": "你离线期间，“{title}”在其他设备上被更改。两个版本均已保留：你的版本已保存为“{copy}”。",
+ "“{title}” was deleted on another device while you were offline. Your changes were saved as a new item.": "你离线期间，“{title}”在其他设备上被删除。你的更改已保存为新项目。",
+ "Your offline change to “{title}” couldn't be saved: {reason}": "你对“{title}”的离线更改无法保存：{reason}",
+ "{count} changes made offline were synced": {
+  "other": "已同步 {count} 项离线更改"
+ },
+ "Deleting items permanently needs a connection to the server.": "永久删除项目需要连接到服务器。",
+ "Moving items to another vault needs a connection to the server.": "将项目移至其他保险库需要连接到服务器。",
+ "Adding attachments needs a connection to the server.": "添加附件需要连接到服务器。",
+ "Sharing needs a connection to the server.": "分享需要连接到服务器。"
 }

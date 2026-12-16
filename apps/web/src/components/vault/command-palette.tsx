@@ -41,7 +41,7 @@ export function CommandPalette() {
   const vaults = useVault((s) => s.vaults);
   const me = useVault((s) => s.me);
   const account = useVault((s) => s.account);
-  const offline = useVault((s) => s.offline);
+  const readOnly = useVault((s) => s.offline && !s.offlineEdits);
   const theme = usePrefs((p) => p.theme);
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -83,10 +83,10 @@ export function CommandPalette() {
       { id: "lock", label: t("Lock OpenPassword"), icon: Lock, shortcut: `⇧${modKey()}L`, run: () => lock() },
     ];
     if (isAdmin) list.push({ id: "admin", label: t("Admin Console"), icon: UserCog, keywords: ["manage", "people", "policies"], run: () => { const why = canOpenAdmin(); if (why) toast(why); else router.push("/admin"); } });
-    return offline ? list.filter((a) => !a.id.startsWith("new")) : list;
+    return readOnly ? list.filter((a) => !a.id.startsWith("new")) : list;
     // theme is read from the document: re-run when the preference changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdmin, offline, router, theme]);
+  }, [isAdmin, readOnly, router, theme]);
 
   const q = query.trim().toLowerCase();
   const found = useMemo(() => {

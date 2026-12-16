@@ -2785,5 +2785,39 @@
  "{actor} imported {count} items into {vault}": {
   "one": "{actor} importó {count} elemento en {vault}",
   "other": "{actor} importó {count} elementos en {vault}"
- }
+ },
+ "Saved on this device. It syncs when OpenPassword can reach the server.": "Guardado en este dispositivo. Se sincronizará cuando OpenPassword pueda conectar con el servidor.",
+ "Waiting to sync": "Pendiente de sincronizar",
+ "Keep an encrypted copy of your vaults on this device, so you can unlock and use them when the server can't be reached. Changes you make then are kept on this device, encrypted, and sync once it's back. The copy can only be opened with your account password. Turning this off deletes it.": "Guarda en este dispositivo una copia cifrada de tus cajas fuertes para poder desbloquearlas y usarlas cuando no se pueda conectar con el servidor. Los cambios que hagas entonces se guardan cifrados en este dispositivo y se sincronizan cuando vuelva la conexión. La copia solo se abre con la contraseña de tu cuenta. Si lo desactivas, se elimina.",
+ "{count} changes made offline haven't synced yet: signing out deletes them from this device. This account will be removed from this device, and you'll need your Secret Key to sign in again.": {
+  "one": "Hay un cambio hecho sin conexión que aún no se ha sincronizado: al cerrar sesión se eliminará de este dispositivo. Esta cuenta se quitará de este dispositivo y necesitarás tu clave secreta para volver a iniciar sesión.",
+  "other": "Hay {count} cambios hechos sin conexión que aún no se han sincronizado: al cerrar sesión se eliminarán de este dispositivo. Esta cuenta se quitará de este dispositivo y necesitarás tu clave secreta para volver a iniciar sesión."
+ },
+ "Can't reach the server. Changes are kept on this device and sync when it's back.": "No se puede conectar con el servidor. Los cambios se guardan en este dispositivo y se sincronizan cuando vuelva la conexión.",
+ "Changes made offline are being synced.": "Se están sincronizando los cambios hechos sin conexión.",
+ "{count} waiting to sync": {
+  "one": "{count} pendiente de sincronizar",
+  "other": "{count} pendientes de sincronizar"
+ },
+ "<b>You're offline.</b> Changes you make are kept on this device and sync when OpenPassword can reach the server (last synced {when}).": "<b>No tienes conexión.</b> Los cambios que hagas se guardan en este dispositivo y se sincronizan cuando OpenPassword pueda conectar con el servidor (última sincronización: {when}).",
+ "<b>You're offline.</b> Changes you make are kept on this device and sync when OpenPassword can reach the server.": "<b>No tienes conexión.</b> Los cambios que hagas se guardan en este dispositivo y se sincronizan cuando OpenPassword pueda conectar con el servidor.",
+ "Sharing, attachments, moving items to another vault, deleting permanently, and vault and account settings need a connection.": "Compartir, los adjuntos, mover elementos a otra caja fuerte, eliminar definitivamente y los ajustes de cajas fuertes y de la cuenta necesitan conexión.",
+ "Importing needs a connection to the server.": "Importar necesita conexión con el servidor.",
+ "Managing vaults needs a connection to the server.": "Gestionar cajas fuertes necesita conexión con el servidor.",
+ "Some changes made offline haven't synced yet. Turn off offline access once they have.": "Algunos cambios hechos sin conexión aún no se han sincronizado. Desactiva el acceso sin conexión cuando se hayan sincronizado.",
+ "This change couldn't be kept on this device because its storage isn't available. Try again when OpenPassword is back online.": "Este cambio no se pudo guardar en este dispositivo porque su almacenamiento no está disponible. Vuelve a intentarlo cuando OpenPassword tenga conexión.",
+ "{title} (conflicted copy)": "{title} (copia en conflicto)",
+ "“{title}” was moved to or from the Archive or Recently Deleted on another device. Your other changes were kept, and it stays where that device put it.": "«{title}» se movió al Archivo o a Eliminados recientemente, o se sacó de ahí, en otro dispositivo. Tus demás cambios se han conservado y el elemento se queda donde lo dejó ese dispositivo.",
+ "“{title}” was also changed on another device. Both changes were kept.": "«{title}» también se cambió en otro dispositivo. Se han conservado ambos cambios.",
+ "“{title}” was changed on another device while you were offline. Both versions were kept: yours is saved as “{copy}”.": "«{title}» se cambió en otro dispositivo mientras no tenías conexión. Se han conservado ambas versiones: la tuya se guardó como «{copy}».",
+ "“{title}” was deleted on another device while you were offline. Your changes were saved as a new item.": "«{title}» se eliminó en otro dispositivo mientras no tenías conexión. Tus cambios se guardaron como un elemento nuevo.",
+ "Your offline change to “{title}” couldn't be saved: {reason}": "No se pudo guardar tu cambio sin conexión en «{title}»: {reason}",
+ "{count} changes made offline were synced": {
+  "one": "Se sincronizó un cambio hecho sin conexión",
+  "other": "Se sincronizaron {count} cambios hechos sin conexión"
+ },
+ "Deleting items permanently needs a connection to the server.": "Eliminar elementos definitivamente necesita conexión con el servidor.",
+ "Moving items to another vault needs a connection to the server.": "Mover elementos a otra caja fuerte necesita conexión con el servidor.",
+ "Adding attachments needs a connection to the server.": "Añadir adjuntos necesita conexión con el servidor.",
+ "Sharing needs a connection to the server.": "Compartir necesita conexión con el servidor."
 }

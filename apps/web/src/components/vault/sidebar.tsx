@@ -34,7 +34,7 @@ import { confirmDialog, promptDialog } from "@/components/ui/modal";
 import { toast, toastError } from "@/components/ui/toast";
 import { VaultIcon } from "@/components/icons/vault-icon";
 import { navigate, useRoute, sameView, type View } from "@/lib/router";
-import { archiveItems, canOpenAdmin, chooseAccount, deleteTag, lock, moveItems, renameTag, setFavorite, signOut, sync, trashItems, updateItems, useVault } from "@/lib/vault";
+import { archiveItems, canOpenAdmin, chooseAccount, deleteTag, lock, moveItems, needsServer, renameTag, setFavorite, signOut, sync, trashItems, unsyncedCount, updateItems, useVault } from "@/lib/vault";
 import { setPrefs, usePrefs } from "@/lib/prefs";
 import { ui, useUI } from "./ui-store";
 import { StartHereCard } from "./start-here";
@@ -264,7 +264,11 @@ export function AccountMenu() {
           label: t("Sign Out"),
           icon: <LogOut size={14} />,
           onSelect: async () => {
-            if (await confirmDialog({ title: t("Sign out of this account?"), message: t("This account will be removed from this device. You'll need your Secret Key to sign in again."), confirmLabel: t("Sign Out"), danger: true })) {
+            const waiting = unsyncedCount();
+            const message = waiting
+              ? tn("{count} change made offline hasn't synced yet: signing out deletes it from this device. This account will be removed from this device, and you'll need your Secret Key to sign in again.", "{count} changes made offline haven't synced yet: signing out deletes them from this device. This account will be removed from this device, and you'll need your Secret Key to sign in again.", waiting)
+              : t("This account will be removed from this device. You'll need your Secret Key to sign in again.");
+            if (await confirmDialog({ title: t("Sign out of this account?"), message, confirmLabel: t("Sign Out"), danger: true })) {
               await signOut();
               router.replace("/signin");
             }
@@ -335,7 +339,11 @@ export function Sidebar() {
           <Row view={{ kind: "watchtower" }} icon={<ShieldCheck size={17} className="text-fg2" />} label={t("Watchtower")} />
         </div>
 
-        <SectionHeader id="vaults" title={t("Vaults")} onAdd={guest ? undefined : () => ui.set({ vaultDialog: { mode: "create" } })} addLabel={t("New Vault")} />
+        <SectionHeader id="vaults" title={t("Vaults")} onAdd={guest ? undefined : () => {
+            const why = needsServer("vaults");
+            if (why) toast(why, { icon: "info" });
+            else ui.set({ vaultDialog: { mode: "create" } });
+          }} addLabel={t("New Vault")} />
         {!prefs.collapsed.vaults && (
           <div className="space-y-px">
             {vaults.map((v) => (

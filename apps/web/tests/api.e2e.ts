@@ -76,6 +76,15 @@ import {
   openRecoveryCodeSymKey,
   parseRecoveryCode,
   srpClientProof,
+  decryptItem,
+  itemFileIds,
+  queueChange,
+  replayOutbox,
+  sameItemData,
+  type ItemRecord,
+  type OutboxChange,
+  type OutboxEntry,
+  type OutboxIO,
 } from "../../../packages/core/src/index.ts";
 import { SoftwareSecurityKey } from "../../../packages/core/src/webauthn-soft.ts";
 
@@ -355,6 +364,75 @@ await step("items: create, update, conflict, id-bound ciphertext, delta sync tom
   const since = (await alice.api.sync()).serverTime;
   await alice.api.deleteItem(tmp.id);
   assert.ok((await alice.api.sync(since)).items.find((i) => i.id === tmp.id)?.deleted);
+});
+
+await step("offline changes: 409 carries the current record, a repeated save is recognised, 410 after deletion, replay merges or keeps both", async () => {
+  const pk = aliceRing.vaultKeys.get(alice.personalVaultId)!;
+  const vid = alice.personalVaultId;
+  // a save based on an old version gets the server's current record back
+  const stale = await put(alice.api, pk, { ...login1, title: "stale" }).catch((e: unknown) => e);
+  assert.ok(stale instanceof ApiError && stale.status === 409 && stale.code === "conflict");
+  const current = (stale.data as { current: ItemRecord }).current;
+  assert.equal(current.version, 2);
+  assert.equal((await decryptItem(pk, current)).title, "GitHub (work)");
+  // the same save sent again (its answer was lost): 409 with exactly what was sent, so a replay knows it's done
+  const note = { ...newItem("SECURE_NOTE", vid), title: "Written offline" };
+  await put(alice.api, pk, note);
+  const dup = (await put(alice.api, pk, note).catch((e: unknown) => e)) as ApiError;
+  assert.equal(dup.status, 409);
+  assert.ok(sameItemData(await decryptItem(pk, (dup.data as { current: ItemRecord }).current), note));
+  // an item deleted permanently meanwhile: 410
+  await alice.api.deleteItem(note.id);
+  await assert.rejects(put(alice.api, pk, { ...note, version: 1 }), (e: ApiError) => e.status === 410 && e.code === "deleted");
+
+  // the web app's offline queue (packages/core/src/outbox.ts), replayed against this server
+  const io: OutboxIO = { put: (id, b) => alice.api.putItem(id, b), open: (rec) => decryptItem(pk, rec), seal: (it) => encryptItem(pk, it), copyTitle: (x) => `${x} (conflicted copy)` };
+  const saveThere = async (it: Item): Promise<Item> => ({ ...it, version: (await put(alice.api, pk, it)).version });
+  const changeOf = async (it: Item, base: Item | null): Promise<OutboxChange> => {
+    const e = await encryptItem(pk, it);
+    const b = base && (await encryptItem(pk, base));
+    return { itemId: it.id, vaultId: it.vaultId, ...e, fileIds: itemFileIds(it), baseVersion: base?.version ?? 0, base: b && base ? { vaultId: base.vaultId, state: b.state, enc: b.enc } : null };
+  };
+  const a = await saveThere({ ...newItem("LOGIN", vid), title: "Merge me" });
+  const b = await saveThere({ ...newItem("LOGIN", vid), title: "Conflict" });
+  const c = await saveThere({ ...newItem("SECURE_NOTE", vid), title: "Deleted elsewhere" });
+  const d = await saveThere({ ...newItem("SECURE_NOTE", vid), title: "Trashed here" });
+  const fresh = { ...newItem("SECURE_NOTE", vid), title: "New offline" };
+  let q: OutboxEntry[] = [];
+  q = queueChange(q, await changeOf({ ...a, notes: "offline note", favorite: true }, a), 1);
+  q = queueChange(q, await changeOf({ ...b, title: "Conflict (mine)" }, b), 2);
+  q = queueChange(q, await changeOf({ ...c, notes: "kept" }, c), 3);
+  q = queueChange(q, await changeOf({ ...d, trashedAt: Date.now() }, d), 4);
+  q = queueChange(q, await changeOf(fresh, null), 5);
+  q = queueChange(q, await changeOf({ ...newItem("SECURE_NOTE", "novault0000000000000"), title: "In a vault I can't open" }, null), 6);
+  // meanwhile, on another device
+  await saveThere({ ...a, title: "Merge me (renamed)" });
+  await saveThere({ ...b, title: "Conflict (theirs)" });
+  await alice.api.deleteItem(c.id);
+  await alice.api.deleteItem(d.id);
+
+  const replay = async () => {
+    const kinds: string[] = [];
+    const r = await replayOutbox(q, io, (o) => void kinds.push(o.kind));
+    assert.equal(r.stopped, null);
+    return kinds;
+  };
+  assert.deepEqual(await replay(), ["merged", "copied", "recreated", "dropped", "saved", "refused"]);
+  const items = (await openAll(alice.api, alice.keys)).items;
+  assert.deepEqual([items[a.id].title, items[a.id].notes, items[a.id].favorite], ["Merge me (renamed)", "offline note", true], "both changes kept");
+  assert.equal(items[b.id].title, "Conflict (theirs)", "the other device's version stays");
+  assert.equal(Object.values(items).filter((i) => i.title === "Conflict (mine) (conflicted copy)").length, 1, "mine is a copy");
+  assert.equal(Object.values(items).filter((i) => i.title === "Deleted elsewhere" && i.notes === "kept").length, 1, "re-created");
+  assert.ok(!items[c.id] && !items[d.id]);
+  assert.equal(items[fresh.id]?.title, "New offline");
+  // the whole queue replayed again (as after answers lost on the way): nothing is saved twice
+  assert.deepEqual(await replay(), ["merged", "copied", "recreated", "dropped", "saved", "refused"]);
+  const again = (await openAll(alice.api, alice.keys)).items;
+  assert.equal(Object.keys(again).length, Object.keys(items).length);
+  assert.equal(again[a.id].version, items[a.id].version);
+  assert.equal(again[fresh.id].version, 1);
+  // tidy up for the steps below
+  for (const it of Object.values(again)) if ([a.id, b.id, fresh.id].includes(it.id) || it.title.startsWith("Conflict (mine)") || it.title === "Deleted elsewhere") await alice.api.deleteItem(it.id);
 });
 
 let bob: Awaited<ReturnType<typeof signupAccount>>;

@@ -248,9 +248,13 @@ function Layout() {
   );
 }
 
-/** The server can't be reached: what's shown is the last synced copy, and changes are paused. */
+/**
+ * The server can't be reached: what's shown is the last synced copy. Item changes are kept on this device and synced
+ * later (when this session keeps an offline copy); otherwise changes are paused.
+ */
 function OfflineBanner() {
   const offline = useVault((s) => s.offline);
+  const offlineEdits = useVault((s) => s.offlineEdits);
   const syncing = useVault((s) => s.syncing);
   const lastSyncedAt = useVault((s) => s.lastSyncedAt);
   if (!offline) return null;
@@ -259,7 +263,14 @@ function OfflineBanner() {
     <div role="status" className="no-print flex items-center gap-3 border-b border-line bg-warn/15 px-4 py-2.5 text-[13px]">
       <CloudOff size={16} className="shrink-0 text-warn" />
       <span className="min-w-0 flex-1">
-        {rich(when ? t("<b>You're offline.</b> You can view and copy items from the copy saved on this device (last synced {when}). Changes are paused until OpenPassword can reach the server.") : t("<b>You're offline.</b> You can view and copy items from the copy saved on this device. Changes are paused until OpenPassword can reach the server."), { b: (c) => <b>{c}</b> }, { when: when ?? "" })}
+        {offlineEdits ? (
+          <>
+            {rich(when ? t("<b>You're offline.</b> Changes you make are kept on this device and sync when OpenPassword can reach the server (last synced {when}).") : t("<b>You're offline.</b> Changes you make are kept on this device and sync when OpenPassword can reach the server."), { b: (c) => <b>{c}</b> }, { when: when ?? "" })}
+            <span className="block text-fg2">{t("Sharing, attachments, moving items to another vault, deleting permanently, and vault and account settings need a connection.")}</span>
+          </>
+        ) : (
+          rich(when ? t("<b>You're offline.</b> You can view and copy items from the copy saved on this device (last synced {when}). Changes are paused until OpenPassword can reach the server.") : t("<b>You're offline.</b> You can view and copy items from the copy saved on this device. Changes are paused until OpenPassword can reach the server."), { b: (c) => <b>{c}</b> }, { when: when ?? "" })
+        )}
       </span>
       <Button size="sm" loading={syncing} onClick={() => void sync()}>
         {t("Try again")}

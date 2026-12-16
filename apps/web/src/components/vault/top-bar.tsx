@@ -1,12 +1,12 @@
 "use client";
 import { forwardRef } from "react";
-import { HelpCircle, Menu as MenuIcon, PanelLeft, Plus, Search, X, KeyRound, CloudOff } from "lucide-react";
+import { HelpCircle, Menu as MenuIcon, PanelLeft, Plus, Search, X, KeyRound, CloudOff, CloudUpload } from "lucide-react";
 import { Hint, IconButton, Kbd, cx, modKey } from "@/components/ui";
 import { Menu } from "@/components/ui/menu";
 import { setPrefs, usePrefs } from "@/lib/prefs";
 import { useVault } from "@/lib/vault";
 import { ui, useUI } from "./ui-store";
-import { t } from "@openpassword/core";
+import { t, tn } from "@openpassword/core";
 
 export const TopBar = forwardRef<HTMLInputElement>(function TopBar(_, searchRef) {
   const query = useUI((s) => s.query);
@@ -14,6 +14,9 @@ export const TopBar = forwardRef<HTMLInputElement>(function TopBar(_, searchRef)
   const account = useVault((s) => s.account)!;
   const syncError = useVault((s) => s.syncError);
   const offline = useVault((s) => s.offline);
+  const offlineEdits = useVault((s) => s.offlineEdits);
+  const waiting = useVault((s) => Object.keys(s.unsynced).length);
+  const readOnly = offline && !offlineEdits;
   const collapsed = usePrefs((p) => p.sidebarCollapsed);
   const scope = account.type === "individual" ? me.name : account.name;
   return (
@@ -59,8 +62,17 @@ export const TopBar = forwardRef<HTMLInputElement>(function TopBar(_, searchRef)
         </label>
       </div>
       {(offline || syncError) && (
-        <span title={offline ? t("Can't reach the server. Changes are paused.") : t("Sync problem: {syncError}", { syncError: syncError ?? "" })} className="hidden items-center gap-1 text-[12px] text-warn sm:flex">
+        <span
+          title={offline ? (readOnly ? t("Can't reach the server. Changes are paused.") : t("Can't reach the server. Changes are kept on this device and sync when it's back.")) : t("Sync problem: {syncError}", { syncError: syncError ?? "" })}
+          className="hidden items-center gap-1 text-[12px] text-warn sm:flex"
+        >
           <CloudOff size={14} /> {offline ? t("Offline") : t("Sync problem")}
+          {waiting > 0 && <span className="text-fg2">· {tn("{count} waiting to sync", "{count} waiting to sync", waiting)}</span>}
+        </span>
+      )}
+      {!offline && !syncError && waiting > 0 && (
+        <span title={t("Changes made offline are being synced.")} className="hidden items-center gap-1 text-[12px] text-fg2 sm:flex">
+          <CloudUpload size={14} /> {tn("{count} waiting to sync", "{count} waiting to sync", waiting)}
         </span>
       )}
       <span className="hidden sm:contents">
@@ -97,8 +109,8 @@ export const TopBar = forwardRef<HTMLInputElement>(function TopBar(_, searchRef)
       >
         <button
           onClick={() => ui.openNewItem()}
-          disabled={offline}
-          title={offline ? t("You're offline. New items can be saved once OpenPassword reconnects.") : undefined}
+          disabled={readOnly}
+          title={readOnly ? t("You're offline. New items can be saved once OpenPassword reconnects.") : undefined}
           className="flex h-[30px] items-center gap-1.5 rounded-md bg-accent px-3 text-[14px] font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-accent"
         >
           <Plus size={17} strokeWidth={2.4} />

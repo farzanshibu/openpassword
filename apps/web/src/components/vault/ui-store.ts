@@ -53,7 +53,7 @@ export const ui = {
   set: useUI.setState,
   get: useUI.getState,
   openNewItem: (category: CategoryId | null = null, vaultId?: string) => {
-    if (useVault.getState().offline) return toast(t("You're offline. New items can be saved once OpenPassword reconnects."), { icon: "info" });
+    if (useVault.getState().offline && !useVault.getState().offlineEdits) return toast(t("You're offline. New items can be saved once OpenPassword reconnects."), { icon: "info" });
     useUI.setState({ newItem: { open: true, category, vaultId }, editingId: null });
   },
   closeNewItem: () => useUI.setState({ newItem: { open: false, category: null }, dirty: false }),

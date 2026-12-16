@@ -235,13 +235,17 @@ function SecurityTab() {
         {!sso && (
           <Row
             title={t("Offline access")}
-            description={t("Keep an encrypted copy of your vaults on this device, so you can unlock and view them when the server can't be reached. The copy can only be opened with your account password. Turning this off deletes it.")}
+            description={t("Keep an encrypted copy of your vaults on this device, so you can unlock and use them when the server can't be reached. Changes you make then are kept on this device, encrypted, and sync once it's back. The copy can only be opened with your account password. Turning this off deletes it.")}
           >
             <Toggle
               checked={prefs.offlineAccess}
               onChange={(v) => {
-                setOfflineAccess(v);
-                toast(v ? t("Offline access is on for this device") : t("Offline copies deleted from this device"));
+                try {
+                  setOfflineAccess(v); // refused while changes made offline wait to sync
+                  toast(v ? t("Offline access is on for this device") : t("Offline copies deleted from this device"));
+                } catch (e) {
+                  toastError(e);
+                }
               }}
               label={t("Offline access")}
             />

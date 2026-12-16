@@ -1,6 +1,7 @@
 export * from "./api.ts";
 export * from "./session.ts";
 export * from "./offline.ts";
+export * from "./outbox.ts";
 export * from "./setup-code.ts";
 export * from "./social-login.ts";
 export * from "./srp.ts";

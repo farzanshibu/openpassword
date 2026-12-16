@@ -32,8 +32,16 @@ import { t } from "@openpassword/core";
 
 // ───────────────────────────── permissions ─────────────────────────────
 
-/** Permissions that change data, so they also need the server (not while offline). */
+/**
+ * Permissions that change data. Offline, item changes (create, edit, archive, Recently Deleted, duplicate) are kept on
+ * the device and synced later when this session can (`offlineEdits`); the rest needs the server itself. Deleting
+ * permanently, moving to another vault, attachments and share links also need it: see needsServer in lib/vault.ts.
+ */
 const WRITES = new Set<VaultPermissionName>(["create_items", "edit_items", "archive_items", "delete_items", "import_items", "copy_and_share_items", "manage_vault"]);
+const QUEUEABLE = new Set<VaultPermissionName>(["create_items", "edit_items", "archive_items", "delete_items", "copy_and_share_items"]);
+
+/** Offline, can this be done now (kept on the device for later), as far as being offline goes? */
+const allowedOffline = (s: { offline: boolean; offlineEdits: boolean }, name: VaultPermissionName) => !s.offline || !WRITES.has(name) || (QUEUEABLE.has(name) && s.offlineEdits);
 
 /** My permissions in a vault (bitmask; 0 when I can't open it). */
 export function vaultPerms(vaultId: string | undefined | null): number {
@@ -44,7 +52,7 @@ export function vaultPerms(vaultId: string | undefined | null): number {
 /** Can I do this in that vault right now? Changes also need the server to be reachable. */
 export function can(vaultId: string | undefined | null, name: VaultPermissionName): boolean {
   const s = useVault.getState();
-  if (WRITES.has(name) && s.offline) return false;
+  if (!allowedOffline(s, name)) return false;
   return vaultCan(vaultId ? s.vaults.find((x) => x.id === vaultId) : undefined, name);
 }
 
@@ -56,21 +64,26 @@ export function useCan(vaultId: string | undefined | null, name: VaultPermission
   return useVault((s) => {
     // a share link's snapshot (share-view.tsx) is in no vault: whoever has the link may read what's in it
     if (vaultId === "") return name === "view_and_copy_passwords";
-    if (WRITES.has(name) && s.offline) return false;
+    if (!allowedOffline(s, name)) return false;
     return vaultCan(vaultId ? s.vaults.find((x) => x.id === vaultId) : undefined, name);
   });
 }
 
-/** Can I create share links for items in this vault (permissions, account policy, not a guest)? */
+/** Can I create share links for items in this vault (permissions, account policy, not a guest, the server reachable)? */
 export function canShareLinks(vaultId: string): boolean {
   const s = useVault.getState();
-  return s.policies.allowItemSharing && s.me?.role !== "guest" && can(vaultId, "copy_and_share_items") && can(vaultId, "view_and_copy_passwords");
+  return !s.offline && s.policies.allowItemSharing && s.me?.role !== "guest" && can(vaultId, "copy_and_share_items") && can(vaultId, "view_and_copy_passwords");
 }
 
 /** "You can't <do this> in <vault> (needs “Delete items”)." for a permission I lack. */
 export function deniedMessage(vaultId: string, name: VaultPermissionName): string {
-  const v = useVault.getState().vaults.find((x) => x.id === vaultId);
-  if (useVault.getState().offline && WRITES.has(name)) return t("You're offline. Changes can be saved once OpenPassword reconnects.");
+  const s = useVault.getState();
+  const v = s.vaults.find((x) => x.id === vaultId);
+  if (!allowedOffline(s, name)) {
+    if (s.offlineEdits && name === "import_items") return t("Importing needs a connection to the server.");
+    if (s.offlineEdits && name === "manage_vault") return t("Managing vaults needs a connection to the server.");
+    return t("You're offline. Changes can be saved once OpenPassword reconnects.");
+  }
   return t("You don't have permission to do that in {vault} (needs “{label}”).", { vault: v ? `“${v.name}”` : t("this vault"), label: t(permissionInfo(name).label) });
 }
 

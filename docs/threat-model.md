@@ -32,7 +32,7 @@ claims here as the authors' intent and reasoning, not as verified results. The s
 | Person who shares a vault with you | Write items and files | Items are rendered as data (CSP, Trusted Types); file digests | They can put misleading content in a shared vault, and keep copies of what they could read |
 | Former member | Keeps what they saw, and any vault key they had | Access removed on the server | **Vault keys are not rotated** when someone is removed: if they later get the ciphertext (stolen backup, compromised server), their old key opens it. Change the secrets themselves |
 | Online guesser | Try to sign in | Rate limits, decoy parameters, second factor | Weak password *plus* a stolen Secret Key |
-| Thief of a locked device | Read storage | Offline copy needs the password; OS keystores | SSO web device key and saved Secret Key are readable by someone with the browser profile. Remove the device, regenerate the Secret Key |
+| Thief of a locked device | Read storage | Offline copy and changes waiting to sync need the password; OS keystores | SSO web device key and saved Secret Key are readable by someone with the browser profile. Remove the device, regenerate the Secret Key |
 | Thief of an unlocked device | Use the app | Auto-lock, remote sign-out | Whatever is unlocked |
 | Phisher | Trick the person | SRP (a fake site learns nothing from the handshake alone); passkeys bound to origin; link codes with a warning | A convincing copy of the sign-in page on another origin can collect the password and Secret Key if the person types both |
 | Future quantum computer | Break elliptic curves, RSA, discrete logs | X-Wing for wraps, ML-KEM in linking, AES-256 for data | Sign-in, passkeys, SSH, certificates, identity providers (see "What is classical") |

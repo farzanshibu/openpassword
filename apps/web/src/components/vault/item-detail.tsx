@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { AlertTriangle, ArrowLeft, Archive, ExternalLink, FolderInput, Link2, MoreHorizontal, RotateCcw, Share2, Star, Trash2, X, ShieldAlert } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Archive, CloudUpload, ExternalLink, FolderInput, Link2, MoreHorizontal, RotateCcw, Share2, Star, Trash2, X, ShieldAlert } from "lucide-react";
 import { CATEGORY_MAP, WATCHTOWER_META, expiryStatus, getPassword, isEmptyField, normalizeUrl, primaryUrl, type Item, type WatchtowerKind, tn, categoryName, getLocale, templateText } from "@openpassword/core";
 import { Button, IconButton, InfoTip } from "@/components/ui";
 import { Menu } from "@/components/ui/menu";
@@ -12,7 +12,7 @@ import { VaultIcon } from "@/components/icons/vault-icon";
 import { EmptyVaultArt } from "@/components/icons/empty-vault";
 import { navigate, useRoute } from "@/lib/router";
 import { copyText } from "@/lib/clipboard";
-import { archiveItems, canEdit, restoreItems, revokeShare, saveItem, setFavorite, shareUrl, useVault } from "@/lib/vault";
+import { archiveItems, canEdit, restoreItems, revokeShare, saveItem, setFavorite, shareUrl, useNeedsServer, useVault } from "@/lib/vault";
 import { FieldShell, FieldView, Markdown } from "./field-view";
 import { RelatedItemsCard, withoutRelatedFields } from "./related-items";
 import { can, canAll, canShareLinks, reportUsage } from "@/lib/vault-model";
@@ -111,6 +111,7 @@ function useNow(ms = 30_000) {
 
 function SharedLinks({ item }: { item: Item }) {
   const now = useNow();
+  const noShare = useNeedsServer("share");
   const live = (item.shares ?? []).filter((s) => s.expiresAt > now);
   if (!live.length) return null;
   return (
@@ -128,7 +129,7 @@ function SharedLinks({ item }: { item: Item }) {
           <button className="rounded-md px-2 py-1 font-medium text-link hover:bg-hover" onClick={() => copyText(shareUrl(s), t("Link copied"))}>
             {t("Copy")}
           </button>
-          <button className="rounded-md px-2 py-1 font-medium text-danger hover:bg-hover" onClick={() => revokeShare(item, s.id).then(() => toast(t("Link deleted"))).catch(toastError)}>
+          <button disabled={!!noShare} title={noShare ?? undefined} className="rounded-md px-2 py-1 font-medium text-danger hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50" onClick={() => revokeShare(item, s.id).then(() => toast(t("Link deleted"))).catch(toastError)}>
             {t("Delete")}
           </button>
         </div>
@@ -139,6 +140,8 @@ function SharedLinks({ item }: { item: Item }) {
 
 function ItemView({ item }: { item: Item }) {
   const vault = useVault((s) => s.vaults.find((v) => v.id === item.vaultId));
+  const waiting = useVault((s) => !!s.unsynced[item.id]);
+  const noDelete = useNeedsServer("deletePermanently");
   const editable = canEdit(item.vaultId);
   const visible = withoutRelatedFields(item.sections); // related items have their own card
   const main = visible[0];
@@ -162,7 +165,7 @@ function ItemView({ item }: { item: Item }) {
               <Button size="sm" disabled={!can(item.vaultId, "delete_items")} title={can(item.vaultId, "delete_items") ? undefined : needs("delete_items")} onClick={() => restoreItems([item.id]).then(() => toast(t("Restored"))).catch(toastError)}>
                 {t("Restore")}
               </Button>
-              <Button size="sm" variant="danger" disabled={!can(item.vaultId, "delete_items")} onClick={() => confirmDeleteForever([item.id])}>
+              <Button size="sm" variant="danger" disabled={!can(item.vaultId, "delete_items") || !!noDelete} title={noDelete ?? undefined} onClick={() => confirmDeleteForever([item.id])}>
                 {t("Delete Permanently")}
               </Button>
             </>
@@ -194,6 +197,11 @@ function ItemView({ item }: { item: Item }) {
               </button>
             )}
             <span className="text-[12.5px] text-fg3">{categoryName(CATEGORY_MAP[item.category])}</span>
+            {waiting && (
+              <span title={t("Saved on this device. It syncs when OpenPassword can reach the server.")} className="inline-flex items-center gap-1 text-[12.5px] text-fg3">
+                <CloudUpload size={13} aria-hidden /> {t("Waiting to sync")}
+              </span>
+            )}
           </div>
         </div>
         <IconButton
@@ -301,6 +309,8 @@ function ItemView({ item }: { item: Item }) {
 
 function MultiSelect({ ids }: { ids: string[] }) {
   const items = useVault(useShallow((s) => ids.map((id) => s.items[id]).filter(Boolean)));
+  const noDelete = useNeedsServer("deletePermanently");
+  const noMove = useNeedsServer("move");
   if (!items.length) return null;
   const first = items[0];
   const anyTrashed = items.some((i) => i.trashedAt);
@@ -325,7 +335,7 @@ function MultiSelect({ ids }: { ids: string[] }) {
             <Button icon={<RotateCcw size={14} />} disabled={!canDelete} onClick={() => restoreItems(ids).then(() => ui.set({ selection: [] })).catch(toastError)}>
               {t("Restore")}
             </Button>
-            <Button variant="danger" icon={<Trash2 size={14} />} disabled={!canDelete} onClick={() => confirmDeleteForever(ids).then(() => ui.set({ selection: [] }))}>
+            <Button variant="danger" icon={<Trash2 size={14} />} disabled={!canDelete || !!noDelete} title={noDelete ?? undefined} onClick={() => confirmDeleteForever(ids).then(() => ui.set({ selection: [] }))}>
               {t("Delete Permanently")}
             </Button>
           </>
@@ -334,7 +344,7 @@ function MultiSelect({ ids }: { ids: string[] }) {
             <Button icon={<Star size={14} />} disabled={!canFav} onClick={() => setFavorite(ids, !allFav).catch(toastError)}>
               {allFav ? t("Unfavorite") : t("Favorite")}
             </Button>
-            <Button icon={<FolderInput size={14} />} disabled={!canMoveOrCopy} onClick={() => ui.set({ moveIds: ids })}>
+            <Button icon={<FolderInput size={14} />} disabled={!canMoveOrCopy || !!noMove} title={noMove ?? undefined} onClick={() => ui.set({ moveIds: ids })}>
               {t("Move or Copy…")}
             </Button>
             <Button icon={<Archive size={14} />} disabled={!canArchive} onClick={() => archiveItems(ids).then(() => (ui.set({ selection: [] }), toast(t("Archived {count} items", { count: ids.length })))).catch(toastError)}>

@@ -25,6 +25,7 @@ import {
   generateEd25519,
   hostname,
   inspectSshKey,
+  itemFileIds,
   newId,
   newWebsite,
   normalizeUrl,
@@ -50,7 +51,7 @@ import { VaultIcon } from "@/components/icons/vault-icon";
 import { StrengthMeter } from "@/components/auth/strength-meter";
 import { navigate } from "@/lib/router";
 import { markStartHere } from "@/lib/prefs";
-import { moveItems, saveItem, uploadAttachment, useVault } from "@/lib/vault";
+import { moveItems, saveItem, uploadAttachment, useNeedsServer, useVault } from "@/lib/vault";
 import { RelatedFieldInput } from "./related-items";
 import { EnvironmentEditor, cleanVariables, isVariableField, variableProblems } from "./environment";
 import { formatBytes, useTotp } from "./field-view";
@@ -615,6 +616,9 @@ export function ItemEditor({ item: initial, mode, onBack }: { item: Item; mode: 
   // Vaults I can create items in (moving an item there on save also needs Delete items where it is now).
   const vaults = useVault(useShallow((s) => s.vaults.filter((v) => vaultCan(v, "create_items") || v.id === item.vaultId)));
   const me = useVault((s) => s.me)!;
+  // offline: attachments and moving to another vault need the server (other changes are kept on this device)
+  const noAttach = useNeedsServer("attach");
+  const noMove = useNeedsServer("move");
   const titleRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const dirty = JSON.stringify(item) !== JSON.stringify(initial) || targetVault !== initial.vaultId;
@@ -663,7 +667,10 @@ export function ItemEditor({ item: initial, mode, onBack }: { item: Item; mode: 
       updatedBy: me.id,
     };
     try {
-      let saved = mode === "edit" ? await saveItem(withHistory(initial, cleaned, me.id)) : await saveItem({ ...cleaned, createdAt: Date.now() });
+      // A new item without attachments is created in the chosen vault directly (also offline); attachments are
+      // encrypted with the first vault's key, so an item with some is moved there after saving.
+      const direct = mode === "new" && !itemFileIds(cleaned).length;
+      let saved = mode === "edit" ? await saveItem(withHistory(initial, cleaned, me.id)) : await saveItem({ ...cleaned, ...(direct ? { vaultId: targetVault } : {}), createdAt: Date.now() });
       if (targetVault !== saved.vaultId) {
         const before = new Set(Object.keys(useVault.getState().items));
         await moveItems([saved.id], targetVault);
@@ -723,7 +730,7 @@ export function ItemEditor({ item: initial, mode, onBack }: { item: Item; mode: 
     "separator",
     { label: t("Section"), onSelect: () => setItem((i) => ({ ...i, sections: [...i.sections, { id: newId(), title: "", fields: [makeField("text", "text")] }] })) },
     "separator",
-    { label: t("Attach a File"), onSelect: () => fileRef.current?.click() },
+    { label: t("Attach a File"), disabled: !!noAttach, description: noAttach ?? undefined, onSelect: () => fileRef.current?.click() },
   ];
 
   const main = item.sections[0];
@@ -915,7 +922,14 @@ export function ItemEditor({ item: initial, mode, onBack }: { item: Item; mode: 
                 <ChevronDown size={14} className="text-fg2" />
               </button>
             )}
-            entries={[{ heading: t("Save in vault") }, ...vaults.map((v) => ({ label: v.name, icon: <VaultIcon icon={v.icon} color={v.color} size={15} />, checked: v.id === targetVault, onSelect: () => setTargetVault(v.id) }))]}
+            entries={[
+              { heading: t("Save in vault") },
+              ...vaults.map((v) => {
+                // moving an existing item needs the server
+                const why = mode === "edit" && v.id !== initial.vaultId ? noMove : null;
+                return { label: v.name, icon: <VaultIcon icon={v.icon} color={v.color} size={15} />, checked: v.id === targetVault, disabled: !!why, description: why ?? undefined, onSelect: () => setTargetVault(v.id) };
+              }),
+            ]}
           />
         </div>
         <div className="flex-1" />

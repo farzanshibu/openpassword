@@ -57,6 +57,17 @@ import {
   fromLegacyPermission,
   legacyPermission,
   vaultCan,
+  dropEntry,
+  itemState,
+  missingPermission,
+  permissionsForSave,
+  queueChange,
+  replayOutbox,
+  settleEntry,
+  type OutboxBase,
+  type OutboxEntry,
+  type OutboxIO,
+  type ReplayOutcome,
   type AccountInfo,
   type AccountType,
   type AuthMethod,
@@ -89,10 +100,12 @@ import { api, deviceName } from "./client";
 import { WebAuthnUserError, getPasskey } from "./webauthn";
 import { afterSync, clearVaultModel, fileIdsFor, flushUsage, reportUsage } from "./vault-model";
 import { forgetDesktopAccount, forgetDesktopUnlock, startDesktop } from "./desktop";
-import { deleteAllCopies, deleteCopy, loadCopy, saveCopy } from "./offline-store";
+import { deleteAllCopies, deleteCopy, deleteOutbox, loadCopy, loadOutbox, saveCopy, updateOutbox } from "./offline-store";
 import { setPrefs, usePrefs } from "./prefs";
 import { keyTrust, trustedPublicKey } from "./key-trust";
-import { msg, t } from "@openpassword/core";
+import { navigate } from "./router";
+import { toast } from "@/components/ui/toast";
+import { msg, t, tn } from "@openpassword/core";
 
 export interface KnownAccount {
   email: string;
@@ -135,8 +148,15 @@ interface VaultState {
   sso: { enabled: boolean; buttonLabel: string };
   /** SSO: other devices waiting for this one to approve them */
   pendingDevices: DeviceInfo[];
-  /** the server can't be reached: showing the last synced data (possibly this device's offline copy), read-only */
+  /**
+   * the server can't be reached: showing the last synced data (possibly this device's offline copy). Item changes are
+   * kept on this device and synced later when `offlineEdits`; otherwise it's read-only.
+   */
   offline: boolean;
+  /** this session can keep changes on the device while offline (it keeps an offline copy: offline access on, not SSO) */
+  offlineEdits: boolean;
+  /** items with a change made offline that the server doesn't have yet ("Waiting to sync"), by id */
+  unsynced: Record<string, true>;
   /** why this device was signed out or locked (shown on the sign-in and lock screens) */
   notice: string | null;
 }
@@ -160,6 +180,8 @@ const EMPTY = {
   sso: { enabled: false, buttonLabel: msg("Sign in with SSO") },
   pendingDevices: [] as DeviceInfo[],
   offline: false,
+  offlineEdits: false,
+  unsynced: {} as Record<string, true>,
 };
 
 export const useVault = create<VaultState>(() => ({ phase: "boot", known: [], activeEmail: null, notice: null, ...EMPTY }));
@@ -195,7 +217,7 @@ export function remember(a: KnownAccount) {
 
 export function forgetAccount(email: string) {
   const userId = get().known.find((k) => k.email === email)?.userId;
-  dropCopy(userId);
+  dropCopy(userId, { outbox: true }); // changes not synced yet go too (signing out warns about them)
   forgetDesktopAccount(userId);
   const list = get().known.filter((k) => k.email !== email);
   saveKnown(list);
@@ -470,8 +492,11 @@ export async function afterUnlock(me: UserInfo, account: AccountInfo, keys: Unlo
   const ring = new KeyRing(keys);
   // SSO accounts unlock through the identity provider, so they don't get an offline copy.
   copyCtx = device && me.authMethod !== "sso" ? { userId: me.id, email: me.email, kdf: device.kdf, keyset: device.keyset, records: null } : null;
-  set({ ...EMPTY, vaultKeys: ring.vaultKeys, items: {}, pendingDevices: [], me, account, keys, ring });
+  pendingCache.clear();
+  set({ ...EMPTY, vaultKeys: ring.vaultKeys, items: {}, unsynced: {}, pendingDevices: [], me, account, keys, ring, offlineEdits: canQueue() });
   await refreshMe();
+  // changes made offline earlier (sent by the sync below; shown until then)
+  await refreshPending();
   if (!get().mfaSetupRequired) await sync(true);
   set({ phase: "unlocked" });
 }
@@ -508,10 +533,18 @@ function persistCopy() {
   copyWrites = copyWrites.then(() => (copyCtx === ctx ? saveCopy(copy) : undefined));
 }
 
-function dropCopy(userId: string | undefined) {
+/** Deletes the account's offline copy on this device (and with `outbox`, its changes that haven't synced yet). */
+function dropCopy(userId: string | undefined, o: { outbox?: boolean } = {}) {
   if (!userId) return;
-  if (copyCtx?.userId === userId) copyCtx = null;
+  if (copyCtx?.userId === userId) {
+    copyCtx = null;
+    set({ offlineEdits: false });
+  }
   copyWrites = copyWrites.then(() => deleteCopy(userId));
+  if (o.outbox) {
+    if (get().me?.id === userId) pendingCache.clear();
+    copyWrites = copyWrites.then(() => deleteOutbox(userId));
+  }
 }
 
 /**
@@ -520,11 +553,16 @@ function dropCopy(userId: string | undefined) {
  */
 export const unlockMaterial = (): DeviceCopyInfo | null => (copyCtx ? { kdf: copyCtx.kdf, keyset: copyCtx.keyset } : null);
 
-/** Device setting: keep an encrypted copy for unlocking without the server. Turning it off deletes every copy here. */
+/**
+ * Device setting: keep an encrypted copy for unlocking without the server. Turning it off deletes every copy here;
+ * it's refused while changes made offline are waiting to sync (they'd have nowhere to stay).
+ */
 export function setOfflineAccess(on: boolean) {
+  if (!on && unsyncedCount() > 0) throw new FriendlyError(t("Some changes made offline haven't synced yet. Turn off offline access once they have."));
   setPrefs({ offlineAccess: on });
   if (on) persistCopy();
   else copyWrites = copyWrites.then(deleteAllCopies);
+  set({ offlineEdits: canQueue() });
 }
 
 /** Unlocks from this device's offline copy (the server is unreachable). Returns false when there's no usable copy. */
@@ -541,18 +579,23 @@ async function unlockFromDevice(k: KnownAccount, password: string): Promise<bool
     }
     throw e;
   }
-  enterDeviceCopy(k, copy, r);
+  await enterDeviceCopy(k, copy, r);
   return true;
 }
 
-/** Shows an opened offline copy: read-only until the server can be reached again. */
-function enterDeviceCopy(k: KnownAccount, copy: OfflineCopy, r: Awaited<ReturnType<typeof unlockOfflineCopy>>) {
+/**
+ * Shows an opened offline copy, with the changes made offline on top. Item changes are kept on this device until the
+ * server can be reached again.
+ */
+async function enterDeviceCopy(k: KnownAccount, copy: OfflineCopy, r: Awaited<ReturnType<typeof unlockOfflineCopy>>) {
   copyCtx = { userId: copy.userId, email: copy.email, kdf: copy.kdf, keyset: copy.keyset, records: { serverTime: copy.serverTime, vaults: copy.vaults, items: copy.items, travelMode: copy.travelMode } };
+  pendingCache.clear();
   remember({ ...k, lastUsed: Date.now() });
   set({
     ...EMPTY,
     vaultKeys: r.ring.vaultKeys,
     items: r.state.items,
+    unsynced: {},
     vaults: r.state.vaults,
     pendingDevices: [],
     me: copy.user,
@@ -564,9 +607,11 @@ function enterDeviceCopy(k: KnownAccount, copy: OfflineCopy, r: Awaited<ReturnTy
     travelMode: copy.travelMode,
     lastSyncedAt: copy.savedAt,
     offline: true,
+    offlineEdits: canQueue(),
     syncError: t("Can't reach the server"),
-    phase: "unlocked",
   });
+  await refreshPending();
+  set({ phase: "unlocked" });
 }
 
 // ───────────────────────────── unlock with the account key (desktop app: Touch ID) ─────────────────────────────
@@ -624,7 +669,7 @@ export async function unlockWithAccountKey(symRaw: Uint8Array<ArrayBuffer>): Pro
     }
     const ring = new KeyRing(keys);
     const state = await applySync(ring, { serverTime: copy.serverTime, vaults: copy.vaults, items: copy.items, travelMode: copy.travelMode, recoveryPublicKey: null }, {}, true);
-    enterDeviceCopy(k, copy, { keys, ring, state });
+    await enterDeviceCopy(k, copy, { keys, ring, state });
     return true;
   }
   if (info.user.id !== k.userId) return false;
@@ -641,9 +686,10 @@ export async function unlockWithAccountKey(symRaw: Uint8Array<ArrayBuffer>): Pro
 
 function lockLocal() {
   copyCtx = null;
+  pendingCache.clear(); // changes made offline stay queued on the device (encrypted)
   void flushUsage();
   clearVaultModel();
-  set({ ...EMPTY, vaultKeys: new Map(), items: {}, pendingDevices: [] });
+  set({ ...EMPTY, vaultKeys: new Map(), items: {}, unsynced: {}, pendingDevices: [] });
 }
 
 export function lock() {
@@ -1093,13 +1139,24 @@ export function sync(full = false): Promise<void> {
   syncPromise ??= (async () => {
     set({ syncing: true });
     try {
+      // First the changes made offline, in order (see flushOutbox); then what changed on the server.
+      let flushError: string | null = null;
+      try {
+        await flushOutbox(ring);
+      } catch (e) {
+        // network down, session over, two-factor setup required: handled below like any failed sync
+        if (isUnreachable(e) || (e instanceof ApiError && (e.status === 401 || e.code === "mfa_setup_required"))) throw e;
+        // the server answered but couldn't take them now (busy, error): they stay queued; fetch anyway
+        flushError = e instanceof Error ? e.message : t("Sync failed");
+      }
       const previousVaults = new Set(get().vaults.map((v) => v.id));
       const wasTraveling = get().travelMode;
       const r = await api.sync(full ? undefined : get().syncAt || undefined);
       const st = await applySync(ring, r, get().items, full);
       if (get().ring !== ring) return; // locked meanwhile: don't bring decrypted items back
       const wasOffline = get().offline;
-      set({ vaults: st.vaults, items: st.items, syncAt: st.serverTime, travelMode: st.travelMode, recoveryPublicKey: r.recoveryPublicKey, syncError: null, lastSyncedAt: Date.now(), offline: false });
+      set({ vaults: st.vaults, items: withPending(st.items), syncAt: st.serverTime, travelMode: st.travelMode, recoveryPublicKey: r.recoveryPublicKey, syncError: flushError, lastSyncedAt: Date.now(), offline: false });
+      void refreshPending(); // another tab may have queued or sent changes
       if (st.travelMode && !wasTraveling) travelModeStarted();
       void afterSync(r.collections, full); // collections, attachment clean-up (lib/vault-model.ts)
       const ctx = copyCtx;
@@ -1146,6 +1203,227 @@ function syncSoon() {
   }, 1500);
 }
 
+// ───────────────────────────── changes made offline ─────────────────────────────
+//
+// While the server can't be reached, item changes (new items, edits, favorites, archiving, Recently Deleted and
+// restoring) go into a queue on this device instead: each item encrypted with its vault key, exactly as the server
+// would store it (Outbox in @openpassword/core, kept in IndexedDB next to the offline copy — lib/offline-store.ts).
+// They show right away, marked "Waiting to sync", survive reloads and locking, and are sent in order at the next
+// sync. Conflicts with changes made elsewhere are merged when they touch different things, otherwise both versions
+// are kept (core/outbox.ts); the person is told either way.
+
+/** This session's view of the queue: each queued item decrypted once (by queue position `seq`), by item id. */
+const pendingCache = new Map<string, { seq: number; item: Item }>();
+/** the replay running now, if any (saving an item that's being replayed waits for it) */
+let flushing: Promise<void> | null = null;
+/** queue reads and writes of this tab run one at a time */
+let outboxChain: Promise<unknown> = Promise.resolve();
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+  const p = outboxChain.then(fn);
+  outboxChain = p.catch(() => {});
+  return p;
+}
+
+/** Changes can be kept on this device: it keeps an offline copy (password account, offline access on). */
+const canQueue = () => !!copyCtx && offlineAllowed();
+
+/** How many items have changes waiting to sync. */
+export const unsyncedCount = () => Object.keys(get().unsynced).length;
+
+/** `items` with the changes made offline on top (only in vaults this session can still open: not hidden by Travel Mode). */
+function withPending(items: Record<string, Item>): Record<string, Item> {
+  if (!pendingCache.size) return items;
+  const keys = get().ring?.vaultKeys;
+  const out = { ...items };
+  for (const [id, p] of pendingCache) if (keys?.has(p.item.vaultId)) out[id] = p.item;
+  return out;
+}
+
+const recordOfEntry = (e: OutboxEntry): ItemRecord => ({ id: e.itemId, vaultId: e.vaultId, enc: e.enc, state: e.state, version: e.baseVersion, updatedAt: e.queuedAt, deleted: false });
+
+/** Reads the queue (another tab may have changed it) and shows its changes, marked as waiting to sync. */
+function refreshPending(): Promise<void> {
+  return serial(async () => {
+    const { me, ring } = get();
+    if (!me || !ring) return;
+    const entries = await loadOutbox(me.id);
+    const next = new Map<string, { seq: number; item: Item }>();
+    for (const e of entries) {
+      const have = pendingCache.get(e.itemId);
+      if (have && have.seq === e.seq) {
+        next.set(e.itemId, have);
+        continue;
+      }
+      const key = ring.vaultKeys.get(e.vaultId);
+      if (!key) continue; // a vault this device can't open now: the next sync sends it, and reports a refusal
+      try {
+        next.set(e.itemId, { seq: e.seq, item: await decryptItem(key, recordOfEntry(e)) });
+      } catch {
+        /* damaged: the next sync reports it */
+      }
+    }
+    if (get().ring !== ring) return; // locked meanwhile
+    const gone = [...pendingCache.keys()].filter((id) => !next.has(id));
+    pendingCache.clear();
+    for (const [id, p] of next) pendingCache.set(id, p);
+    set((s) => {
+      const items = withPending(s.items);
+      // sent by another tab: what it saved comes with the next sync; a new item it couldn't save goes
+      for (const id of gone) if (items[id]?.version === 0) delete items[id];
+      return { items, unsynced: Object.fromEntries([...next.keys()].map((id) => [id, true as const])) };
+    });
+  });
+}
+
+/** The item as the server has it (the base of a first offline change): its ciphertext from the offline copy, or re-encrypted. */
+async function baseOf(prev: Item, key: CryptoKey): Promise<OutboxBase> {
+  const rec = copyCtx?.records?.items.find((r) => r.id === prev.id && r.version === prev.version);
+  if (rec) return { vaultId: rec.vaultId, state: rec.state, enc: rec.enc };
+  const e = await encryptItem(key, prev);
+  return { vaultId: prev.vaultId, state: e.state, enc: e.enc };
+}
+
+/**
+ * Keeps a change on this device to be sent later. Checked first against the vault permissions this device knows, so
+ * nothing is queued that the server would refuse (as far as anyone can tell offline).
+ */
+function queueSave(item: Item, prev: Item | undefined, key: CryptoKey, opts: { import?: boolean }): Promise<Item> {
+  const { me, ring } = get();
+  if (!me || !canQueue()) return Promise.reject(new FriendlyError(t("You're offline. Changes can be saved once OpenPassword reconnects.")));
+  if (opts.import) return Promise.reject(new FriendlyError(t(NEEDS_SERVER.import)));
+  return serial(async () => {
+    const queued = (await loadOutbox(me.id)).find((e) => e.itemId === item.id);
+    // what the server has: the version a queued change is based on, or the item as last synced (none: a new item)
+    const server = queued ? queued.base : prev && prev.version > 0 ? { vaultId: prev.vaultId, state: itemState(prev) } : null;
+    if ((server && server.vaultId !== item.vaultId) || (queued && queued.vaultId !== item.vaultId)) throw new FriendlyError(t(NEEDS_SERVER.move));
+    const missing = missingPermission(get().vaults, permissionsForSave(server && { vaultId: server.vaultId, state: server.state }, { vaultId: item.vaultId, state: itemState(item) }));
+    if (missing) throw new FriendlyError(t("You don't have permission to do that in {vault} (needs “{label}”).", { vault: `“${missing.vaultName}”`, label: missing.label }));
+    const e = await encryptItem(key, item);
+    const base = !queued && prev && prev.version > 0 ? await baseOf(prev, key) : null;
+    let entries: OutboxEntry[];
+    try {
+      entries = await updateOutbox(me.id, (es) => queueChange(es, { itemId: item.id, vaultId: item.vaultId, ...e, fileIds: fileIdsFor(item), baseVersion: base ? prev!.version : (queued?.baseVersion ?? 0), base }));
+    } catch {
+      throw new FriendlyError(t("This change couldn't be kept on this device because its storage isn't available. Try again when OpenPassword is back online."));
+    }
+    const entry = entries.find((x) => x.itemId === item.id)!;
+    const local: Item = { ...item, version: entry.baseVersion };
+    if (get().ring === ring) {
+      pendingCache.set(item.id, { seq: entry.seq, item: local });
+      set((s) => ({ items: { ...s.items, [item.id]: local }, unsynced: { ...s.unsynced, [item.id]: true } }));
+    }
+    return local;
+  });
+}
+
+/** Stops waiting to sync an item's change (it was deleted permanently or moved, online). */
+function forgetPending(id: string): Promise<void> {
+  const me = get().me;
+  if (!me || !get().unsynced[id]) return Promise.resolve();
+  return serial(async () => {
+    await updateOutbox(me.id, (es) => es.filter((e) => e.itemId !== id)).catch(() => {});
+    pendingCache.delete(id);
+    set((s) => {
+      const unsynced = { ...s.unsynced };
+      delete unsynced[id];
+      return { unsynced };
+    });
+  });
+}
+
+const outboxIO = (): OutboxIO => ({
+  put: (id, body) => api.putItem(id, body),
+  open: async (rec) => decryptItem(keyFor(rec.vaultId), rec),
+  seal: async (item) => encryptItem(keyFor(item.vaultId), item),
+  copyTitle: (title) => t("{title} (conflicted copy)", { title: title || t("Untitled") }),
+});
+
+/** Updates the queue and what's shown after one replayed change. */
+async function applyOutcome(userId: string, ring: KeyRing, o: ReplayOutcome) {
+  const id = o.entry.itemId;
+  const server = o.kind === "saved" || o.kind === "merged" || o.kind === "copied" ? o.record : null;
+  const entries = await updateOutbox(userId, (es) => (server ? settleEntry(es, o.entry, server) : dropEntry(es, o.entry)));
+  // refused: show the item as the server has it again (a new item: gone)
+  let restored: Item | null = null;
+  if (o.kind === "refused" && o.entry.base) {
+    const key = ring.vaultKeys.get(o.entry.base.vaultId);
+    if (key) restored = await decryptItem(key, { ...recordOfEntry(o.entry), ...o.entry.base }).catch(() => null);
+  }
+  if (get().ring !== ring) return;
+  // a newer change to the item was queued meanwhile (another tab): that one is shown and still waits
+  const newer = entries.some((e) => e.itemId === id);
+  if (!newer) pendingCache.delete(id);
+  set((s) => {
+    const items = { ...s.items };
+    const unsynced = { ...s.unsynced };
+    if (!newer) {
+      delete unsynced[id];
+      if (o.kind === "saved" || o.kind === "merged" || (o.kind === "copied" && o.item)) items[id] = o.item!;
+      else if (o.kind === "refused" && restored) items[id] = restored;
+      else if (o.kind !== "copied") delete items[id];
+    }
+    if (o.kind === "copied" || o.kind === "recreated") items[o.copy.id] = o.copy;
+    return { items, unsynced };
+  });
+}
+
+/** Tells the person what happened to a change that didn't simply save. */
+function announce(o: ReplayOutcome) {
+  const show = (id: string) => ({ label: t("Show"), onClick: () => navigate({ itemId: id }) });
+  const name = (i: Item | null | undefined) => i?.title || t("Untitled");
+  switch (o.kind) {
+    case "merged":
+      if (o.overridden.length) toast(t("“{title}” was moved to or from the Archive or Recently Deleted on another device. Your other changes were kept, and it stays where that device put it.", { title: name(o.item) }), { icon: "info", ms: 10_000, action: show(o.item.id) });
+      else toast(t("“{title}” was also changed on another device. Both changes were kept.", { title: name(o.item) }), { icon: "info", ms: 8000 });
+      break;
+    case "copied":
+      toast(t("“{title}” was changed on another device while you were offline. Both versions were kept: yours is saved as “{copy}”.", { title: name(o.item ?? o.copy), copy: o.copy.title }), { icon: "info", ms: 20_000, action: show(o.copy.id) });
+      break;
+    case "recreated":
+      toast(t("“{title}” was deleted on another device while you were offline. Your changes were saved as a new item.", { title: name(o.copy) }), { icon: "info", ms: 20_000, action: show(o.copy.id) });
+      break;
+    case "refused": {
+      const reason = o.error instanceof ApiError || o.error instanceof FriendlyError ? o.error.message : t("Something went wrong. Try again.");
+      toast(t("Your offline change to “{title}” couldn't be saved: {reason}", { title: name(o.local), reason }), { icon: "error", ms: 20_000 });
+      break;
+    }
+  }
+}
+
+class LockedMeanwhile extends Error {}
+
+/**
+ * Sends the changes made offline, oldest first (core/outbox.ts replayOutbox), updating the queue after each one so
+ * an interrupted replay picks up where it stopped. One tab at a time (Web Locks); throws what stopped it.
+ */
+function flushOutbox(ring: KeyRing): Promise<void> {
+  const me = get().me;
+  if (!me) return Promise.resolve();
+  const run = async () => {
+    const entries = await loadOutbox(me.id);
+    if (!entries.length) return;
+    let synced = 0;
+    const { stopped } = await replayOutbox(entries, outboxIO(), async (o) => {
+      if (get().ring !== ring) throw new LockedMeanwhile();
+      await serial(() => applyOutcome(me.id, ring, o));
+      if (o.kind === "saved") synced++;
+      announce(o);
+    });
+    if (synced) toast(tn("{count} change made offline was synced", "{count} changes made offline were synced", synced));
+    if (stopped) throw stopped;
+  };
+  const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+  const p: Promise<void> = (locks ? locks.request(`opw-outbox:${me.id}`, run).then(() => undefined) : run())
+    .catch((e: unknown) => {
+      if (!(e instanceof LockedMeanwhile)) throw e;
+    })
+    .finally(() => {
+      if (flushing === p) flushing = null;
+    });
+  flushing = p;
+  return p;
+}
+
 // ───────────────────────────── items ─────────────────────────────
 
 export class ConflictError extends FriendlyError {}
@@ -1159,25 +1437,51 @@ const keyFor = (vaultId: string) => {
 /**
  * Encrypts and saves an item. Optimistic: the local copy updates immediately and rolls back on failure. Sends the
  * attachments it uses so the server deletes them with it; `import` marks a save as part of an import.
+ * Offline (or when the connection drops during the save), the change is kept on this device and synced later
+ * (queueSave); so is a change to an item whose earlier offline change hasn't been sent yet, to keep their order.
  */
 export async function saveItem(item: Item, opts: { import?: boolean } = {}): Promise<Item> {
   const key = keyFor(item.vaultId);
+  const pending = () => !!get().unsynced[item.id];
+  if (flushing && pending()) await flushing.catch(() => {});
+  // online, with an earlier change to this item still queued and no queue to add to (e.g. unlocked with a passkey):
+  // send the queue first
+  if (!get().offline && pending() && !canQueue()) await sync();
   const prev = get().items[item.id];
-  set((s) => ({ items: { ...s.items, [item.id]: item } }));
-  try {
-    const e = await encryptItem(key, item);
-    const rec = await api.putItem(item.id, { vaultId: item.vaultId, ...e, baseVersion: prev?.version ?? item.version, fileIds: fileIdsFor(item), ...(opts.import ? { import: true } : {}) });
-    const saved = { ...item, version: rec.version };
-    set((s) => ({ items: { ...s.items, [item.id]: saved } }));
-    syncSoon(); // picks up the saved record, which keeps the offline copy current
+  if (get().offline || (pending() && canQueue())) {
+    const saved = await queueSave(item, prev, key, opts);
+    if (!get().offline) syncSoon();
     return saved;
-  } catch (e) {
+  }
+  set((s) => ({ items: { ...s.items, [item.id]: item } }));
+  const rollback = () =>
     set((s) => {
       const items = { ...s.items };
       if (prev) items[item.id] = prev;
       else delete items[item.id];
       return { items };
     });
+  try {
+    const e = await encryptItem(key, item);
+    const rec = await api.putItem(item.id, { vaultId: item.vaultId, ...e, baseVersion: prev?.version ?? item.version, fileIds: fileIdsFor(item), ...(opts.import ? { import: true } : {}) });
+    const saved = { ...item, version: rec.version };
+    set((s) => ({ items: { ...s.items, [item.id]: saved } }));
+    if (pending()) await forgetPending(item.id); // this save was made on top of the queued change, so it includes it
+    syncSoon(); // picks up the saved record, which keeps the offline copy current
+    return saved;
+  } catch (e) {
+    if (isUnreachable(e) && canQueue() && !opts.import) {
+      // The connection dropped: keep the change on this device like any change made offline. (If the server did
+      // save it before the answer was lost, the replay notices it has it already.)
+      if (get().ring) set({ offline: true, syncError: t("Can't reach the server") });
+      try {
+        return await queueSave(item, prev, key, opts);
+      } catch (q) {
+        rollback();
+        throw q;
+      }
+    }
+    rollback();
     if (e instanceof ApiError && e.status === 409) {
       const current = (e.data as { current?: ItemRecord })?.current;
       if (current) {
@@ -1210,12 +1514,18 @@ export const restoreItems = (ids: string[]) => updateItems(ids, (i) => ({ ...i, 
 export const archiveItems = (ids: string[]) => updateItems(ids, (i) => ({ ...i, archivedAt: Date.now(), trashedAt: null }));
 export const setFavorite = (ids: string[], favorite: boolean) => updateItems(ids, (i) => ({ ...i, favorite }));
 
-/** Deletes items for good. The server deletes their attachments too (unless a copy of an item still uses them). */
+/**
+ * Deletes items for good. The server deletes their attachments too (unless a copy of an item still uses them).
+ * Needs the server: offline, a change made elsewhere meanwhile couldn't be checked first.
+ */
 export async function deleteItemsPermanently(ids: string[]) {
+  requireServer("deletePermanently");
+  if (flushing) await flushing.catch(() => {});
   for (const id of ids) {
     const it = get().items[id];
     if (!it) continue;
     await api.deleteItem(id);
+    await forgetPending(id);
     set((s) => {
       const items = { ...s.items };
       delete items[id];
@@ -1230,8 +1540,10 @@ export async function emptyTrash() {
   await deleteItemsPermanently(Object.values(get().items).filter((i) => i.trashedAt && deletable.has(i.vaultId)).map((i) => i.id));
 }
 
-/** Move (or copy) items to another vault. Attachments are re-encrypted with the destination vault's key. */
+/** Move (or copy) items to another vault. Attachments are re-encrypted with the destination vault's key. Needs the server. */
 export async function moveItems(ids: string[], toVaultId: string, mode: "move" | "copy" = "move") {
+  requireServer("move");
+  if (flushing) await flushing.catch(() => {});
   const toKey = keyFor(toVaultId);
   for (const id of ids) {
     const it = get().items[id];
@@ -1258,6 +1570,7 @@ export async function moveItems(ids: string[], toVaultId: string, mode: "move" |
       // History stays behind: its attachments are encrypted with the old vault's key (and go with the old item).
       await saveItem({ ...it, sections, id: copyId, vaultId: toVaultId, version: 0, history: [], updatedAt: now });
       await api.deleteItem(it.id);
+      await forgetPending(it.id); // its change (if one was still waiting) went with the move
       set((s) => {
         const items = { ...s.items };
         delete items[it.id];
@@ -1271,6 +1584,7 @@ export async function moveItems(ids: string[], toVaultId: string, mode: "move" |
 
 /** Encrypts and uploads an attachment for item `itemId` (so the server deletes it with the item). */
 export async function uploadAttachment(vaultId: string, file: File, itemId?: string): Promise<FileRef> {
+  requireServer("attach");
   const key = keyFor(vaultId);
   if (file.size > 50 * 1024 * 1024) throw new FriendlyError(t("Files can be up to 50 MB"));
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -1327,6 +1641,7 @@ async function addTrustedRecoveryWraps(ring: KeyRing, vaultIds: string[], public
 }
 
 export async function createVault(attrs: VaultAttrs, type: VaultType = "shared"): Promise<string> {
+  requireServer("vaults");
   const keys = get().keys!;
   const rp = get().recoveryPublicKey;
   const v = await newVaultRecord(attrs, type, keys.publicKey, rp ? await recoveryKeyFor(rp) : null);
@@ -1341,6 +1656,7 @@ export async function createVault(attrs: VaultAttrs, type: VaultType = "shared")
 }
 
 export async function updateVault(id: string, attrs: VaultAttrs) {
+  requireServer("vaults");
   try {
     await api.updateVault(id, { encAttrs: await encryptJSON(keyFor(id), attrs, vaultAad(id)) });
   } catch (e) {
@@ -1350,6 +1666,7 @@ export async function updateVault(id: string, attrs: VaultAttrs) {
 }
 
 export async function setVaultTravelSafe(id: string, travelSafe: boolean) {
+  requireServer("vaults");
   try {
     await api.updateVault(id, { travelSafe });
   } catch (e) {
@@ -1359,6 +1676,7 @@ export async function setVaultTravelSafe(id: string, travelSafe: boolean) {
 }
 
 export async function deleteVault(id: string) {
+  requireServer("vaults");
   try {
     await api.deleteVault(id);
   } catch (e) {
@@ -1369,6 +1687,7 @@ export async function deleteVault(id: string) {
 
 /** Gives a person access (or changes it): `permissions` is a PERM bitmask, or one of the earlier levels. */
 export async function grantVault(vaultId: string, member: Pick<MemberInfo, "id" | "publicKey"> & { name?: string }, permission: VaultPermission | number) {
+  requireServer("vaults");
   const key = get().ring?.vaultKeys.get(vaultId);
   if (!key || !member.publicKey) throw new FriendlyError(t("Can't share this vault with that person yet"));
   const publicKey = await trustedPublicKey(truster(), pinSubject.user(member.id), member.name ?? t("This person"), member.publicKey);
@@ -1381,6 +1700,7 @@ export async function grantVault(vaultId: string, member: Pick<MemberInfo, "id" 
 }
 
 export async function revokeVault(vaultId: string, userId: string) {
+  requireServer("vaults");
   try {
     await api.revokeVault(vaultId, userId);
   } catch (e) {
@@ -1390,6 +1710,7 @@ export async function revokeVault(vaultId: string, userId: string) {
 }
 
 export async function grantVaultGroup(vaultId: string, group: { id: string; publicKey: PublicKeyJwk; name?: string }, permission: VaultPermission | number) {
+  requireServer("vaults");
   const key = get().ring?.vaultKeys.get(vaultId);
   if (!key) throw new FriendlyError(t("You don't have access to that vault"));
   const publicKey = await trustedPublicKey(truster(), pinSubject.group(group.id), group.name ? t("the {name} group", { name: group.name }) : t("this group"), group.publicKey);
@@ -1402,6 +1723,7 @@ export async function grantVaultGroup(vaultId: string, group: { id: string; publ
 }
 
 export async function revokeVaultGroup(vaultId: string, groupId: string) {
+  requireServer("vaults");
   try {
     await api.revokeVaultGroup(vaultId, groupId);
   } catch (e) {
@@ -1458,6 +1780,7 @@ export interface ShareOptions {
  * token's hash, so the link's id alone can't fetch the item or use up a one-time link.
  */
 export async function shareItem(item: Item, o: ShareOptions): Promise<string> {
+  requireServer("share");
   const share = await createShareSecret();
   const snapshot = {
     title: item.title,
@@ -1484,6 +1807,7 @@ export async function shareItem(item: Item, o: ShareOptions): Promise<string> {
 export const shareUrl = (m: Pick<ShareMeta, "id" | "key" | "v">) => (m.v === 2 ? `${window.location.origin}/share#${m.key}` : `${window.location.origin}/share/${m.id}#${m.key}`);
 
 export async function revokeShare(item: Item, shareId: string) {
+  requireServer("share");
   try {
     await api.revokeShare(shareId);
   } catch (e) {
@@ -1660,6 +1984,7 @@ export async function deleteAccount(password: string) {
 }
 
 export async function importItems(items: Item[]) {
+  requireServer("import");
   let ok = 0;
   for (const it of items) {
     try {
@@ -1673,11 +1998,35 @@ export async function importItems(items: Item[]) {
 }
 
 export const personalVault = () => get().vaults.find((v) => v.type === "personal") ?? get().vaults.find((v) => vaultCan(v, "create_items")) ?? get().vaults[0];
-/** Can I edit items in this vault (Edit items, and the server is reachable)? See lib/vault-model.ts for the others. */
+/**
+ * Can I edit items in this vault (Edit items; offline, only when changes can be kept on this device)? See
+ * lib/vault-model.ts for the others.
+ */
 export const canEdit = (vaultId: string) => {
-  if (get().offline) return false; // changes can't be saved until the server is reachable again
+  if (get().offline && !get().offlineEdits) return false; // read-only until the server is reachable again
   return vaultCan(get().vaults.find((x) => x.id === vaultId), "edit_items");
 };
+
+/** What can't be done offline, and why (item changes can: they're kept on the device and synced later). */
+const NEEDS_SERVER = {
+  deletePermanently: msg("Deleting items permanently needs a connection to the server."),
+  move: msg("Moving items to another vault needs a connection to the server."),
+  attach: msg("Adding attachments needs a connection to the server."),
+  share: msg("Sharing needs a connection to the server."),
+  import: msg("Importing needs a connection to the server."),
+  vaults: msg("Managing vaults needs a connection to the server."),
+} as const;
+export type ServerAction = keyof typeof NEEDS_SERVER;
+
+/** Why this can't be done right now (offline: it needs the server), or null. */
+export const needsServer = (what: ServerAction): string | null => (get().offline ? t(NEEDS_SERVER[what]) : null);
+/** Reactive `needsServer` for components. */
+export const useNeedsServer = (what: ServerAction): string | null => useVault((s) => (s.offline ? t(NEEDS_SERVER[what]) : null));
+
+function requireServer(what: ServerAction) {
+  const why = needsServer(what);
+  if (why) throw new FriendlyError(why);
+}
 
 /**
  * The admin console is another route: without the server, loading it becomes a full page reload that would lock the
