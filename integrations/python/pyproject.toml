@@ -3,17 +3,23 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "openpassword-connect"
-version = "0.1.0"
-description = "Python client for the OpenPassword Connect API (opw connect serve)"
+name = "openpassword"
+version = "0.2.0"
+description = "Python clients for OpenPassword: the native SDK (openpassword) and the Connect API client (openpassword_connect)"
 readme = "README.md"
 requires-python = ">=3.10"
+# openpassword_connect uses the standard library only; the native SDK needs the "sdk" extra
 dependencies = []
 # not for publishing: package indexes reject this classifier
 classifiers = ["Private :: Do Not Upload", "Typing :: Typed"]
+
+[project.optional-dependencies]
+# AES-GCM, HKDF and X25519 for the native SDK (ML-KEM-768 is built in)
+sdk = ["cryptography>=42"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
+openpassword = ["py.typed", "_categories.json"]
 openpassword_connect = ["py.typed"]

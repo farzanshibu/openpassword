@@ -1,0 +1,2599 @@
+{
+ "email": "Fixture.User@Example.com",
+ "password": "fixture account password ✓",
+ "secretKey": "K2-FXTRE2-345678-9ABCD-EFGHJ-KLMNP-QRSTU",
+ "salt": "YJcgo539xP/Nc+u5hysj8g==",
+ "iterations": 650000,
+ "verifier": "401a211cbe820330e8cc717b4400088ef8a0a64fddc78d9abbca96e91839fbb5e7dd43a36db3dbfc00a6c6b2267c86e9a2de733b9642ede7035474ded0d062ecb5def17d888d80c7a7ae0e42751e8560b3c1fc71ee9490c692729bb78679f68c35349677285693cfaffc11584a1289cd4efdec1acab637699797189fbfa58a697e6875f9cde67bfde6e920b2d38132eacd839987b9c5e158367bbc61b47f1cf4ba8e47e67db8392675384670b41c1d4d5c850385172abce4907a2facd6455ee04c4929fcc3f6934f8a28ba5ee6dee46ab9e7ac1d28eb6a0837fce16a1a766293e35bd1a8d09c28bb5056047882f33e19c269b5eb93da68eac6169428b12301c2aae10dccd665bca7515cb16453c1bf891dd913d2bca245a9bd40bd87b0fe78bab451c2724895b8f658c7aae3ed4eede0498db60dcda663f8b97f224a8d4127833b17d1ba4d4629a1d6b169a38d6ee78a257f0898681b6669e85846775d84d5d92ff4631fc8ce8feb4701cf9dc1d7b203fe94f424b4663d533cea62315b3e0aed0d087feef9f24978d6124e7ece6378c8e8e2c7f07d305f7fda2904de1e6fe9d72cb597c39bc002081478fd09e265c4a66e9827d401a011b3bf6714e0d131032c98770ac68fa32fa926bfa061475ac5a861afc404854de3e50f9735bd3614e6367eabc9bd17c0858fb8c8fa5e11639751090ad9760f76f34472f25f2cea169518",
+ "keyset": {
+  "publicKey": {
+   "kty": "AKP",
+   "alg": "X-Wing",
+   "pub": "iVxRN1DO3_W7IAXJoUXG-CUXBRGqrspjKFxxfWtGy5GrBEzHq8iW78AmcVcC_zxvX5qNw1gvIumYWqEZ6SyUEOGPcBYvglRVWIZSo_dn7VjAyfxE1SPOattCELB9cudcHtjFraqncGR9a_mVBgdPcHxKK9VSUzhYIQucKWG7hdPGZBxBXTUMrQMM7KS1oCCE3bpjHIUAeqvKELon9kUtB4uWkwBGWWdARpE_ICSjSMub0sOfF_lMbURa-cwhbWChfIUvmwlSpbzAU3qGzNY3Wcu0v7d8OqOpH_GNy3JqVlofdqtVPudWOfrIfbWJ_PiGMamtS-Oa3WhgneuKFUlOf8SaZsuikxs7vGCGVQA8W8gFjKmh7gSRHkirMLEJP1tTMkvAsYERghxLnxSeH4m9kYKKyeGJVGA64VIZBxepIhuOIsSIGuiLq6S2DNAfhFSV8mk90os9FgLMVfuQZ1WOzWct_oVitjd4cVoAb5uQy4JIuhOe0-w68Lmqn8Gr3stdYKtf90HA5EcS0VnJyqpo8lk2A2SrjNNyMTgHcYm8aKvAPEQJyke1ZHSSDadHfLEEu0KErXKPs3lIiMZKExbDETAx4SUvkUkc9LgWJYEYgrYjzcNLExVwGjAV1DcaJLqhOvgeoyNOWSp-bSgy9xGQLeax0mUq0nlkyFS_P1oezrwq21WQEwquqXI7suYAadYBWbWylbBSKgOjjhRGbsBBwBOHdJBj89QbPwGaMKtBTEUDObR-3_dC1MxFOZG_EouwnVx7Xwox8xttFNtutbJhjblEtSnLbhUYVctkbkNkCpVVIGWl03R_5IJQr6KEDOGBm6zJ4Td2JahXBxoYHiMPCSpwPStWMlyvqQuWp_qBV4ZWVQeziVSTMYEa8FsrLAeL5GBZa8U1KUqt_dEkmtKgpTDNtWpacBeo_EugcZNezJcfukYr-NqcI7ckBrgqbKGD02YEIjYjrZFVhKtVhHsrlqMFFdquBdpgXKGULjlUm7awHinNWYSoBJF4NScFSScsUHNvbtB3DhEQshJmwaoXyDe5yjsgzkzCYzWqzszEf8RM-XsRqgMkgQcTy2FaNqs1cSi10FOhXTo1vTsCgvXCKccmDdHJU1x2PKCoJdhbTZJXcdaYBeYrljNR7QA20hkgzopuK3GBmLx0DqOPIliCQRuBqiuxNwnMOHEEo0yVMPkv09dlyRKt_DxhkzGE0FxbkjASS2puotR4jjSjwohaHjueXLOQ6BtiOUqo1RkdrQAaCaN698BMyXqHi0G37uvGxZJVvpCZcJYlr3DCpcZDzdhhJaRNo8Oa4jpr_5XJmBOcHkc-JLaBuyVM3OBebcaUf7ZBJwC6XbkJ5Zmnekdd5YW6wrcG6BJW1pcODcJ4OOiynOur4-nBDkAQ3bQCfmg2lrgqxoIhyGrKwGxJWEczfMN0ZDe5ONSXqaFsx3AqWvVNy_TKqARCqLqJPZFByctRcIR8uqdbrxNFcsRqKPu_yUUm2sAVpeJDk_yw0HWka4gb7Sy7R_ICF9pHS7BHFuGjd_3kZ4NGAqQKAMZ1BkvsKW0NwxcRCdNKJOb1nVfedcF40Qpa5bshaFEGWcnBcLu6gH0Q3tjtQFi89ORs3p-0fA"
+  },
+  "encPrivateKey": {
+   "iv": "DSABw7KEZABU04zs",
+   "ct": "gTFTWto3l7wiNSvJ6C64+2vDhKWjwjcoOKCzZH/mosJjTB6iTct8i8v4Rq+sA0m5"
+  },
+  "encSymKey": {
+   "iv": "QS4G67JX+GR2NNRB",
+   "ct": "7OK27VhNbmpCpkCbcstjLwYtmdnPe2VaB+wzAi8TJJuHHOt09mgHbIThkAZXAyWn"
+  }
+ },
+ "sync": {
+  "serverTime": 1765000099000,
+  "vaults": [
+   {
+    "id": "in46qr77ywpf7m33v6fismugxz",
+    "type": "personal",
+    "encAttrs": {
+     "iv": "4dPf02dZBxfrGnLj",
+     "ct": "/ZphCph1h+dAS44Mmv+XrOa6gl981f1s9r1T/iLt+Pux6Y6LkWR3aGmGgafWDiMAOB1PzIYFNvCBMI7sVPObql4/tpKq1u8rF1ZT4WLPwSdwHxFafuyW1N0dMxgWcoYD/PrJ9ebF"
+    },
+    "encVaultKey": "Abp/HG/ryQueCul5yRjVC0Shobe17J257gn1p7Ih3x64Ez/O/qUjcAHXikDt/L7ARg1CxyB4SYk37eTHynyiGFTcP/esa/ZNFMkv2zCen3UBoq7shwJHS0phBs4MdMJf/V8Er5ijP51OfnAaTxWznQw4Y8cXne98I4m49nRB4B7AiWgufFD6/b2APV0w5Fodhx/KH9BCVsB/T0ItwEtaT8EtEoZJ8z51Lc6W5XdRtNxayWZaN55LsLPjVSro1lWriaZD2GLfy8v4X+Slvz3BzPz2Yj8JKT6fVmVIvgukdfgd7XVpNlijULVysBURXSK74UEMHeTUnWuLrxmGanxP3bFA0Jh0CNt+Mgd6lL2afWCCQMY9+2gayY5odQkioNNM0slL8/+QbhD/NJJ0V9RChaZtls4OCFisZnvCwVl/UwXZj92s66Gn+oMvMMaiAhOlklGo1vLxuzFoqTSQ62ap0hDph6IQTVrjoq9AGFfrH+hRdXeMs3dMHB0y4JhtLHgOEt64p61S+zIxUOqfpQ85pw5GS42Y+zDmJx4KTY+62kP8o238MK1JkLavFKCZLj1QSZrowEcXoUcygHamyyuyR7dUtMBYNfbcoQO8gntqpSvUF208sD6DYNqx0rr7tBBPOabe4RrFSUBrGrjk9mnneLg7NnkgqyCMTD6OlfQrUXrLljZgvKkcifr48gadJWYV2MOsgnS0QzXqR6DWWhQajC6MevQOf7DO2bjMyQk0k+nGTjt9ZjypFKPM0kZdb2U4VX/7cAwpIjPHydlLMvCKV92bJ4xjV80yMXvUoVJyTYBNET8gNzDVjX7LUGf5lovKCWqwhsfVq4f0lULHFLSqXJMJYXhc0taCzo+ru/rQBQtJQbie1V2JGU5F969nKGpqi5Zdb0ezYaI4Za0x/noR3FJmSaYSODVmV7QqZlqlvl7/vJx4nZQXlZGIEu/CM4XViajCNVNb32juAV2xgh/c918I40+KjRFm7IXc3qlYi6W+zSCSzgj9gxwLp4N+S09ZQq9Qdc+Ihok/vmiZwPEt+7A4n4ojtIAfX5Tt2YRU+ivFs/7vcrvU8Bww/x6dCs7PeGM+9/+2HiCnjEF1GNuisApnhaQYBjAeUYuX4CWm9dyZ5Wr2zcqwC2mfyJUAPp4yi2Cm6vDqeCPbRntBIhT9ngt/wJma9JrE48kKMuK28Igqjix2Py8NZF+XRAbxsgWUvaT0FqazFMLFwtQKJJmnIEq8KENswKExA+bo2niA1WSRrzkmo7PIrs5FJaNLJPc9qM+vG5mFRlioALicGFl3yqFECnQSxnFzbSH9YFcJvosJt8pj4TpVwjYeVnkOIFAvJVPavrTA+OJ7uz/zKSkbBM18pjFuxJuAVaYBcycvvpHGWFZCgxAcPnm8Opp9X91K+GxZxjl5beZKtOgN8mK5tPlRhdQt2BctIQW3qk5z6OmKrQyTpsl4d0EXFWwwg21sSENQA4cNhcErfR6S7w3PNQ1FwK43eLNR7acU8fLdTFm3YMnhURP8PMpInLAhP2+eUZX/3gCfz5DF3TUCf/jiU8nRGhlLZ6sRP6fwjtA=",
+    "permission": "manage",
+    "permissions": 4095,
+    "memberCount": 1,
+    "createdAt": 1765000000000,
+    "updatedAt": 1765000001000,
+    "travelSafe": true,
+    "recoveryWrapped": false
+   },
+   {
+    "id": "amsogjl3iyrkje6avyf7git4qr",
+    "type": "shared",
+    "encAttrs": {
+     "iv": "RwIvIZlhlK7dfShe",
+     "ct": "kwZ5VYXfEf2htRfMFaaIforHI1cBwLLveDQVaYJRS8QIltqP9zZ5ez/STObgkgtKVEWjwnJ6zQiKX+Fl8QbasZZjN7GSThw/qNkKQtqRQnGA4q64ubIN0PK8tC2rqNs="
+    },
+    "encVaultKey": "AWTRHGEDCUZo4V0qZMkZVeu+sQFS5uyoQUsICuMGpV7RUojiWCsaRDfj19MRJw76wQQNOclGRfka9K8KodKXZ6dGjHD/NYYEvvs/1BDMXOtxQQ+K52Y7I71Bc+76JfGq6qxxnImL9P81o4ajY4vG/2sSDYzPmlMmyF7TvgVd/RZW35jkOWnNug0pwOfU1guzFr81oLRAyBccMu49Etg/A8+1/YhmJejR6yUJykm8Lvrrkcj8A8v0yY0LZfwtO9BcJNQ6NONB2s4CVaXztP/zS7JwNJpNEtomhxpdh5JaSD6kwKE9LE/C4mJCHuwaz/16xrZKi9Tsgi/RPnrjWP0rOfXAHAdzsk9jkBjbAi1/WiYDOXJDwv7CJG2srCXiRDRTO7NUzVATFQmlBMVlbJ/Ig+J9jMBQCGWBMgkXV7IWuamqxnpTcsnGvS3bCfQjGq9KLYboVUy7U9ZpSpy4TqSpMmjeqqRRC4xDEVKX7lKcZt1InVr3cpdLxb9tG5Rd7S28/9n2B3p3UdP4J4KDW+y+LYTpgsXoYewkKhGAZYEmJO3JB1WO4cLT1kDhB5ueW+jWtiIRQXjBW8gzq2q7PflIE9BoUCII0EysoIdpy0qFtrQVlNGj0mtF9kZ/SrAfmjxx6xQiQGP/nY5QacA51csRrn3QOa5febb38u76+mECS7/ZgevSMF8HJIRVSn+UbYEUxvLMA37rxO54lMN1OQQpJy+mRGeY+oGKSCXL4m4PwHlFbsRP3rnZEYecjL85ut1qyKl9VgOSI+bGBDHxr1GMy/ClAWMAdcNXD0IrnlgVxUHIpHhZgXfwwRh/gC3hb0kDxMuey/Y6w837E+EIiQl67WIuFzwSQULgVWd4vwBiaKUAeNzZ9t8LzBbK5zo8RHJDwHEJ3pddTbFUmjOIEP8Vdmf5ODsgKgqJo9UQ/BUG85vaUiUM/YZPE+7JNV3Cs/guV5U20Krfhfx6a0kvZaydEG7EOGK1b04Ch9vwN44M8+VwA3rPqmFVgPdDrbIwieJ6cRoBz/GCCOye8B9NgWBFoUsqJ6snaSMP9DveErInixEs2CJPGJf6HMxiNviUnaYAMpiwKTxLYnJTPX3Uv2InlA0QyNpvQzA5HFyeUBhy40YDv/iGolt6K22ioLwuaaYAgdRr02UqRc0X32VEB0XlYCxoegzxDyFTjmtUwi4BH1yiAHj7XTwWDdLc/BlRPcHaqSOKBgC2tM9wuacThUr8u0E1Motz3pQRa/yt7OJXLwTNwUZEFdNY3Azj/a4UFTN+ahNNhR4tUu07fNwL6Ye3PlIUBHd7tHSdC4mAl1711+YfEM9wUInI4HUgcZoeWnhA1yDzX6oPtYBP+hNkmjdk1gIHzdnbYaKU00OBT+34IDweaWjJukgkGAs80qbu2NZD4WhkKp0M+82U+MctFnTam72ZQrcnkFTfZHy5o+AXA4qTu7GdfO5Z8O3aidFU77sQ29gZEorMnIJrSz964CRQDlOcyHaZiU82JjvDTobWlxbg9/tPVsN7Tf9UVy2YPpoi3ZT+o0x/kRU4CGvCWfClOY1ybajvm8oNIJ/+o1I=",
+    "permission": "edit",
+    "permissions": 127,
+    "memberCount": 1,
+    "createdAt": 1765000000000,
+    "updatedAt": 1765000001000,
+    "travelSafe": false,
+    "recoveryWrapped": false,
+    "via": {
+     "groupId": "o6rbhixthqr5jf4nmpzoiz7kem",
+     "encGroupKey": "AYQRLLrvxoUUfkTp4EUIlIHR4z5i1Yw87l8w7lww9OeBMtqZRH2gUT9Gp405L3xmmcVGpXQK8Ajx0BLJzdIYdon+MJruO25aoeBN0TJaG3gdywhG1paIdICCCFo72SPf3aaYnzRyaDSSLOOObQt1zzleBG6jv5xah2kr/5pYVYQY6CM9LlIR6fz7VY3YaVXIxwPOuIIU289FnfA1sBF8uCwuc8iMx0SngTlabNjX1763Wi3oJBBqeVB5BVEjQQThMENeWPlPjHbnyNzQ/qEyxkViMvulzcutZ05L4UVsm2B6ME9f9dfhCiH8ffiCttUPMVjmZZDUin2MEZXQFgKX9oM2ICDi1oNvQpIe7LfcoPTUP76gn8jHmGIifdsmIFJ1n/xxo6DmbNCmkEkKajy2fxOpQ7tMlszq/+Aw8XpALsdEm2ic4nrpr2aYTmz9EQ6yUFgQGMtsgFkctF6F9+fLtxb3zfTf0qzkPMWzIOavs/sDs3YcpW34pTYbgWRQJY5CCrLr+pF5NhYEX57pTBmHTrl6FMSjPVDCKR+U1Rl5fauy/jgJ4nmCiDHNUZeUptoiHJg5IQN6E50ZfuepxADV6phhKCc6euFFcfZhIQZWoABKRO2Zt78KGLx84uSEiwxm2MsHKorMFGFyezRegZRxInwi/XSqGDF2ooihk7wY7n/INnzOeY9gL9Hi5KGCW5KQaB7hz1308XW+LtSxvZwNffHh3gcRGxv64pXUrXMn3RdYUuUS8hgqjfuaOPgA2dQq/O3ClGMZi9BrVNZINa5SZGfDpcBwxZaqHzRu+M+zlehkPIIhwhhGWpq0eAqN1sCO5hY7z25c/90DEC5vGJQWtNP33nBggfjx7yLRI/QC2KqQ2MH20mlk4xAHqRimvx4DvTjmsg551LgsrO9NglKo53siSTQnCjbrUwJ1vxIowDkceutzrQtzitZLy6cf7Uo17dmIwSR5WvYQKoqqq8sCo3V8WmyZFzfhaljern0helm4l1zz8lPeltNWCKsHVdlIVkm8xnaImOHb79RHRGqtuNrgr5Kiw+KCqoYMRD4DpuEZ6tp/iVmv5WqTngEZMGKtCsRz12t4YWWm9n+HDpPcnYiL58m06oIgIjUVpDimVt0v3NnJHJe9wui8az4YI7iQWtZIw19lTfKqaCcoa+9MeGDoMwI0Z5Dog0jIyLngi1V2slQSoJedNgKFsH6eBWrYDEYncNZM6n9c6Sak3LpKFNDNmdXObToUsV2ZSDkK7HNpcqfeP7LKdFYhcT5sun/qJJ7t9dldVFjR6tOh1ZWPdavdeCL+eLis9uuYuH4RWhFLSQBuD+iSyig+AmUZiOzLaNODpMwb81qvRT3t3u5mkk0dQxdG4Y+fo/dJgMZVrxvNLUCO0ynkqlpExddu13vwzvK+vuYNdPZsrPqUjV7xk+teovyVxbR+qmP3I8mk+O1wpscLM5p2X/+wGiNL1Yf8tbRnGBenKs0r6rCseZ+blBaWDeYEWfUjmQzy6GfqavWQ5vZpdCATJj4hpPQUwFTJnBeWl0RFtH6k948YWL5aTrMOrHvtL9SKidLNfMs=",
+     "groupEncPrivateKey": {
+      "iv": "JrMMDm/zC/xRMxnL",
+      "ct": "JZDqCFgKC3Vzvwezxgf0yto8FLdfyQe02txuK1Cyf+o9dZONWBWzf6KcUVAX/lqU"
+     }
+    }
+   },
+   {
+    "id": "6jiksfxe77csartiw3jcjqjo3z",
+    "type": "shared",
+    "encAttrs": {
+     "iv": "EVJgbAehpyKCZ4hH",
+     "ct": "0NuO4J60tUm9UdPbnrP96e7GVTNfAxX/E0IuFBT9IrUWGVaanFaPOxNEblwgESja5IqWkEmDMzs5gHFHL238N19JcqhSuYwvYNcaOTKsCYT5Pcbl7jCdUYNGkjebrF8bIgbs"
+    },
+    "encVaultKey": "AccyGO/aEaWqoGey0aA7GAWluQZxzdChYIxJUV9t+VYAZI5SrLTkm74jdgkBUCXd4zy3z8AU/t1QsiaoOKNfW8TeUP0GDc8Y4oTW9frvNgNaYReO8vR2us/zz3ZhsZrfEjTYjebCmejJyBYntrRHQ8WYh1FjT2++7vdTWMAPlfDwg/TRDBMkwf/jjqiGtCmOViO/O1nFNfxR+aKf3r/tVdiEY6o/oEGAozJ0IEKrwV+A+ZbXtLYeeuPm8B48WR63b3ill0L82Ouz9tYPghD4kYcxguFE3sqkUPBf/SxnhEBYqXmM/ndTTH5o6f8fizl/uEcoH9Imlu//CbgV3WI4udb7/zGgMLMeC8Xq7ZLIyxUVt7gmzA+11F/MmWS9Ftpg11elJP4b9cbD1EKMhO9jXSlL7B7g1Ge00LDc3nr/U0qj+nQ/OWv/JDDI2YmgkHtw8+VnbtKsQpGRs9joEaFzYw3AbIuEAaJlTbqgQIgMMIpFzONQY1MSl/AXpbrzKeDrs8/4F84Z+93BSOvGzEvROm3esRndq1hXRq0O0I+LOwkT2hrJ6G6GcgGGixnNGkQzC73dZBkO3Q7lDse+YFJl5BpTsLWWERkqFpQ+enhRDcld+IjWwJrv+/JnNZn8ZWi6Ajd9yrM1NWPSVh/NSlsw3dW4ek5IdqDPaTkAp1xPMiPN0Ii6/BDEghDmT/lhEnXU4MuOHJkGijscg4fUXESt5IGbU7eEMm4IPDDZ5pk+JHjVpZ3xY9hv3+vGtsqkAm3h4kORk2Bnz2e6eVWdCo0cT2XaCZkXVu6ZCK+Ojr4wuLhhr0mm6JhVpXRHhrlQyU9pFdWacpP54M77xbTUpFR5OdMd8JWEdVe7kgMW+c09f13/FhMlCSGdtxYvQAwCuIVNZQu2a9l/eck9AGz3UJGJb0wcrkcDYg9XFwhlx/PIcVdLExUgbuvSiH8LTfUZE/usnQsJbiEGcTt4z8OovV8/51yeT6oHa1wIX6BtzawAjH21RmSEZpAzPGNoBH8v9hfjRXYlpR3HIWzkzzO1uWvTKpFmDjsOOIy0KUWeWRhd1bx9+3mb6M1X/X3ZHipQ7DgF1WPxzjsPllmwaHd7wntjw8WHqxeDWl6W+8Jhzl0HkxY0R2jPVJKpf5ZJqCXkRhEH+ZdsRLoOOff2XhM30haXbs+9SyucoS9A79PQPelhR9C3CTHaQUtUHVUGIt3SZAG9xB8EJdTReIQr6dZUkO8xsn5lQweFV2pk11qQ0RIWwcdXO4iXbjtJsmCwbGnpM8k1ZpXzJmgce5bPPCyTqoYRuzOR+itZqV/IArtYeS5CKwycj+Smr7Yi4mp9vHQJ7ITUaj8iPNsBksD+p7Aw/6KOwEInhXHzP6sa0Jb5NPG7ZKukSsO3w1r4pj8Ef/xnYESlUZA2Wf4Sm1sskET+2040xyDTQ/c1g2ElR4LD+403iyO8llwhFs8AKfhbhkid/8y5z2zoU3RzUmWTsr5SbtvuhStUEJAK/PVaxYxwezhDodtT4c3k8XRHsHC+h7dCjReb1AmbL82BmR2kWv5g5zfxJxlrxhSW+dhgDGo+7o4=",
+    "permission": "view",
+    "permissions": 1,
+    "memberCount": 1,
+    "createdAt": 1765000000000,
+    "updatedAt": 1765000001000,
+    "travelSafe": false,
+    "recoveryWrapped": false
+   },
+   {
+    "id": "nnnagvtjxpzormc5qjgali6wqy",
+    "type": "shared",
+    "encAttrs": {
+     "iv": "2HcASX7EanSBNBup",
+     "ct": "Nc8KGTQuIZTlB+qoJvkrGam50ZMg0foLC/xcFGAoHQJiXjYcwgQQE8O3JgmWqJp9k95XhLyC2mjbdHFmLqqHdQpWoID/6RDhOIhT570wo1TA/9KVZIqREZp8MA=="
+    },
+    "encVaultKey": "ASUXA3NBmfMqu1yytk5a7pBKAD3134JtPlSc2SQ/qLxAEDGJdDZUNsR8bbXqiVEL3jO/mXxOYlQN7r9iQ/CnG53wDKSGAUMbf9XHff+BfzHpXA/+jMROXlP8x85Q6jjrgfsOEJSPBwxNefBulT08moIaPj0qitGRPhCmha+ztP7bVH3W2TcNcq2gnlW1XH8WmXvdQk1PicSaPYzHJkYvg+g92OH5O8mbkLvkP38rwKAIBgq/GRplJ2coP0qVWmLz0JNXoPCy0+kjAoIpv4gBR2uy/w8Fu1N+XmvRHZOrecUdmqlAqETfl2Am0ZBSrDPkpkSL9AMmrhxZiDlCSGfrEQcVtjlBBT76EoVLiXviR30Sf9OyOzSBSnxGymblYWq7nkTexzGm8S5NwHV69Y/Iqd2BH4RryO4pjipTeQOfwZ07w13tjV5gUds6E2vpVlc+429atQdESLlZey6J+Hw+ZnRsiPq2Yp58kiLVOHbxhfIr0w+Ah7W35PddPLAexCuTc/YN52w8JLHW70/qACoqIX10yQMOXYiweZwI4YKjBOcuFZRCENgmShpPkyZST4BtUK+pYHfH2bg/o5QRbEne5wKf4vOSIQsKgvi2LZWBTaOTaJdG1b+xjf/cVDXk9NJLT64ayrUOiNYHc2WTAMcTbrc64kWDDwsv5d+cWYPZzn9Cv/U74EXyP0tCTFjIFh1qzVo5/hqfB/3bpLgE5beu4E2qXaRQCg+3/Nd/75O+5r9acs/u2f+S/vU6xxZ310C5q3TOcl3iG9iw/1mBdPk/FB7uF38kfn6gP4qvlMC0a8H2sKAGUKZaH4hRZ2+70v+8rJJ0V6RcvFZYAcDDvUpYS6DfXsK7+uNYj3ChTGWxderqrivLjORUZQQhNUSU/NqBhl21Cdn3FJ0wfYXrVBGcWxXdpdEmTIFR+2lEJpEfdTiNCqH4n9UZUbTI0ceTADU0zT1WIicgoJfsZ2rogWJazjEo1JyG7B2LzAhVx4Kg9vtyZHPo7Pkqx6aUgvQODuhR8jKEbbmmjIvsH3spJrR5tf/JrSLSrz2BL4C58D8HCMiYe2PoZELBydDxcJW/vcuNAI5jMvOdg+wH3b/FFnwVt3jEsJjUXWnYADzysF8+bkPAJ22daq/TVEgNewgVjI1Kf1ENoPxtVojXj2TlHb0MZ3Z0sSd+QsZetFP8k9k7Ea/LNzk4anStyJybZZoN+gPg1qZtN+MOkyWTvlVsxZE7ES/H3QtRZKzpX1iysyIpgIxTolMXa3i8G7nfoUMuWAYP3+9/ttyGZ5cC1wg1FJKgtYQzVQPxxlFF3b1QSKjiVfhMMIyWJgGSf1L31OP3OsGPNRM6M+YQqhHmKmE+UlU569VFAkth7+Fj9GNxGf0saMV1QWBYy0WptsmGYzXD8laeX7w6Qj6Ft9Fbd90G/mPG8zQ7n+s/4r2Ng/Ke0t04zuNmKQigVKL/jMX5/i/4km0BrVF+6QVnaJguA7/ZQJjn0Vl3ZwFVBZpaaSiWCZYhv/4ZjCVsFr6ez6jlJx3x1ZQuEPYxU36Pj46P0T5OA2XGChb7o2Wg+tlncVOGkzg=",
+    "permission": "manage",
+    "permissions": 4095,
+    "memberCount": 1,
+    "createdAt": 1765000000000,
+    "updatedAt": 1765000001000,
+    "travelSafe": false,
+    "recoveryWrapped": false
+   },
+   {
+    "id": "pxsyumen3emkjipkrguhecis5h",
+    "type": "shared",
+    "encAttrs": {
+     "iv": "Naii7kpC0vXhyhUq",
+     "ct": "mEJKncsfW/2XSwyh7Gk8Y+R8iFdLGP7U14sT35TH4rVJ+Tax9VfFaM/cvfs02SdsIDZqsLnq8zqn9g3lUOaPcQSkjX+iYgF5yFkpgdf5nYjLHB5W0ktrljhBXA=="
+    },
+    "encVaultKey": "AdkqT5rCG0v2vYXlUvzihKFNGlZwcnhTaraOo0OwNBl4AuDr9/QSF+1GVfX0AZL/EzgRa9+/3ncZ4N2MDxBQy9rwc0wSF2iJuiq+aECZJTxtP2NNxnXKVDO2n/NOFNuCldoNhmYDPSEng5ff1qABZd6AebxK58xRvynVmqfbWN7veHnKY1K7KIryi1gN8yZhZZ8s8HunB6Pb0z7U9sduG4IwXDiBChlTh4TQ4/BCnBbQc7LkRNo2BSsglWVj/4imAdTolKrDQVY7TbMh+/OvVf6v1F8YuQvprzd6BxumYmR69ziCgaeeCNAjpIpQzcNi+h4NDwrxR+XhnFdyppp3alpE/kKMFNG+p+Ao7q3pF8NPXg7hBTPPo0NemhJFXD4o/o3BIGTCnxcDwOf/nxMY20NZiykFiMGKL0quoEn0beURicjeEg/0VI7ISlJkqbaR1UhmITLvdBhg4LFmndHGKeOgqoEJ3h214vZmMaviDS4WlkJOL+nJoPYqDZ/sXlEsR7+Gsm5gvwrsW3kY2qKkZhyYe2wokp44r2Rx98tQ4RwaviTdcDVZEgS8VA3hHNVztNGsea7yODFyxlM9jObz9C0yHAlL3zaLgBHwfh3RoHyDhI7Vs0kLAs0cONz72oPapoX72EoEhEdmwW++hMW4ck9NDIckPXNFnwncDnDGwSa61Eipiv/8JYZJI7RFwu/17f95B8TUBclKAC6HKF6pyRBX56JksEBEZULbL8z0RRsGhKP+LTM0XiLt88zMpweWjVTQZxfwEC1TN/rUbOUZAbQkayc8VokoOj8yIhbIhyH8oIy3rDEhQdJGvOzwWo/lYB4Xf10/B5iVkaR9SvLmtDllZyK42FBbV/+e0RpI6tabmFPPxskhjlKU8UTzhBKYcgsdoK756w7epCXljYwYLqbtu4yiZfhJqC12X2KlJyqt0DHpUS2Uz6x/6HGwicZezCxEo+Nr5n9/I5JP/xZgpf60LJLZtc6MJ2NEXhK+r6/ipjohiWKBFwlqSMtuEffQCGaWvlNW0eJNae7qvnoqYRj8xW/uVCpwAcE+K+P3afT4FG6MLL/bp2RX2VKUtTNnFNJp0GaF8F3Mq9vS4rjAF2JrO7WBZHzJHiWTdMt547hPrE1YY/YyWw+S2MzJoqQLuxiB2Z1FG/4HwdA3za0QfWaHzyVtrqMvJaeNvJXEX/70KXDl1ng0M1wrHdX6/Ah64YMFktcij/XtWRyOpfps3lk0EYBB8P4H6MFpNWaroaDgP11SHU2MIboWWc6DaALmZ7XtYunxgfRqOrsXSto1miEVv3yh93TFtpdo72lrjhQJJmSdRRmfQOoihbrcXoTZAD38SWiLnXm92HpekQx8uWZhLGxK3yrJatDfEiRMJrGMu815u/ummXPY6sq8Ynqs+qK1RbKNOED+acs3d0aoT/eCSdRFNjzWbjdwyRvL7FuE3BQnb66tYGJzWY+z+gT8MM0I4h8dvggUtMWwXojb4xyuyeU3DPHk5tsUX2PcPo6Oj4wXPGU4C5VmXci2tfVqxrcO240mYvfL8qN9l6lwT9OCtvRW2pXJSKyLGXE=",
+    "permission": "manage",
+    "permissions": 4095,
+    "memberCount": 1,
+    "createdAt": 1765000000000,
+    "updatedAt": 1765000001000,
+    "travelSafe": false,
+    "recoveryWrapped": false,
+    "via": {
+     "groupId": "r2qejvnsiqt435mg3kmqy7w6ez",
+     "encGroupKey": "AdX0Su+BLTqHu/pTHzOmqzSGsYIMl+oIgT6Cej6sb25cSuuXOnl9TMEfXg4lr62ZPx94RmHRbxZ23ngbaprned30xNYk1YH2BDfKeWgPi+OB0is8pRaJQvRWM6yJKulI6orOmAwKuPvtqPNnyWH3QbmXNFjgFXWtEmQgbjfDDElw0dqUJl7gABaoNXavr05fWUyYXByOEgsGf1U6TlTAWAUvkB1cXOHFY0Q9C/o80Eqfw4LU5YJhr34l+a0MknSTR2tBK0EuAM6xSYW8QbD1r2D4Yvj+eLMZOkwyIFsxJxiDvHvIPdhWDws6qPJ+sEi61HCxJVrwlt1sARkzMXtvyUUf0GO9TZJSUxcoJ5oKj+Xsn2dFTsghyfztTSaKdM6J27Npz2xf/cb4299vveGM9iH4SzOcYccqhZQ8C7veDgaf1U0CkDA7X3/iaAhfN96sGfzHobi+9L6G6p5D87KwCqc7uFvkJ9RfAl6Zk18GSDu+sQ7HVKfhlWXUWcQspr63WVOEZ2g+S3E5AtC8vlAkqmUUwnQZqxKLk1B6dSN6exOqzGsT+GiVxKYHizAGBSfr5xQ7MzspYQqkFNpbvAq3RoRzCenzvW5UvZgPDqq+7wufFzz9qn+JMMmAgandDtAVfWbN4tEiSQ40fX/UXEYeHp24b/KlfrB8V+mC7vQKaiZ1+TtnCBkm7TT9wBtHQlTUIB3pO8PZDxd8Xn3PuHpTR0HOlm1S/p5t4D1dUw7odysHKIfwH2YKD5QFM1Yzb4jTuEUvTLfNMfbL9PkXTVIoV6kxW5WuNzMqsK0e2qKc1X8SSNBTeqEXVa9IOAP8vn1VIDokF29XhaIHMBgNsovueVs0ydP4bSX5juJJ7BjlZq0a9kUzYWOO5FcvkjC+fDwXCig/NmvdNtbpXyFb8+s0k8O3/o+nDJm3vodkJKpiwWham+Ox/9c8VWdfPEVnrj7JU6anSl46N0c5jK2S07YeKr49TIt2XSU7XRLLBuY5IWmHJwjJZjzd0/20qjeNKvdyofLLXwsYSJsw0j1B0mldiBReeRMNa6mDYTaooWgnLNBJPy0CgRNddf2oZgVxWbrpSFKcvykHSVRITkzPReHF7GgFTBIxjbtpcjTdXQydBniw9FDqm4GnHx1ZBuhHEvdDMJG4yw/rbPTxUN018iStBkzUXfyVe49spLqzxVSnpnphlcdjU4hlG5jrQt/m2d5qMqlNz1/G87LlUmMwQBw1zCqdGlIkwTBLJ6KKSsDjJ7ts9MJ/gWBA1eE2kiVmNrXtIsISnoNjsPxv/5dpguDHdbJSoPBVFbRSLhnihD2SrnGkanbB7ZY/3BOejjyKYl2gvyYO5+dtwQOBsU+ZbzUWm1O/gKf2MR+k73uGZ6Mu3roUHOeYL6idWY86zDAPR+Bbo0i95zOaEFu1dOl0MciG50zRRUBiI5EqnYl6NCLzw7q2JlW8eHAMlgWSp974L5U36gIyRO9vVo8QjjwpNgHcVQTxHSHOrD9y3NScqmJsMx4eDGo+AcDkU8hbqWlbr2brqRlF/T4i4aQqsiPnCEWtFjlkXlYwLrDQ+tEYzn0=",
+     "groupEncPrivateKey": {
+      "iv": "KDpiQlqXAGT075Kr",
+      "ct": "904hAYKscnjVgFuj8SBRcgP2zr2v4IVEZKWxcijw20eRCBHRz9IZ9hDQsB3oiZPO"
+     }
+    }
+   }
+  ],
+  "items": [
+   {
+    "id": "htay4zgefafleniil3pd4nwnjn",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "enc": {
+     "iv": "SZvaA1iH2nQ7dgE6",
+     "ct": "mdSegdLcM6/9iF+nKi/7+HUW2IThTyIDDy8Vp/ySMyCABNpDhKnRUbPE7IJq0JmTZml21P1oknOWO34q+xdGd6IWX2hK1ueduSnp+v3NRlX63CebqXajZtpUyswEBm4WbM8b3DFMlABWHuMGK9FPA+EkL/LSbwgG79zUnUoe9RJHIglwNsXamVA5BUkoF+F1hNQ0uHWBEVIbw9/58wP4WpirF7FzLrLYERjidwYFeiYQ4wbyGw9w9HaRS4YQmJo/3EjQbJYdAL7fqLqVI24eMB1fN2ztkpIpUlevEN9ObShkPC5nbLzcNzQ7dqGhQr3zcUSAuem526AyqCoOOTQxUuOQrg63S722Geo/6zaL+H9tnP1JIHdsFtAupBhG/waX/A1QI2ypyF6aMlmrN76r4YZwDvtpPkyCuC88ksF12suheAWtwbKiv7Ls4yIbOEcEqArqxfScnCdnfBg0SDiNxnsHBOQW4wmk7jA+Bs0MBUn1A6mjk4X7+feiHCGjghdfPTOoSh0U+w92LO9LLjPQMB7GwRjQPQfngUfCqM4c7Cxwj3SeZ4n5fPgq4x8txdLAQ/9x5W85vlWHdialDZGtRjvPhB3PfCm1AKol61oDW70mkkLCGAo5rx1lCKOGNDxquV1vu3uSOdHv0No5KN+nkeS35NXMvNZqp7FwyWR1eHehtt5ePITCgH2ROpXS10FfyPURe8xzJNtXzP2lTjIBgWEijWIkJ9yhrakRoaLonPkBc/geJckcHxI+ZIb34V9NY73a8xsEOZZSSlruYo+T6g553zgE1sWopSA4XGEfsF52w+OvpmtDeUsf01TX9UNatQznyv7WhCZsDWiDwnaczs7W5jp6DKnvGw8HHh/6M2+kkU0Op6k2e4EaTtYCbRRApQQVL+QTCckp8pONCS8SbUV6u9PV9xQPJaW8yP2gQ4dOfLXWeSVcNqBYCH8VnaIjRLrBlgLTxkXiXUMqVwf2UWFxr6jntxwS45KGaHyKv9C5aZ8qXJc+yA9dNyChXqgRW+R8kzFy+Gt2hiJzL3R0p8bSdIqYtO0AoDGzgNiWrBKvwqGRJs8x9PI4jHS9WVdo5oDBB6qpUQzo/qdKnjmQ9kbcR0O8UV/wdt724OY6mVRn3Y7oopn5psizpwFqIeYCaTDrtyjE6L5GWIhBKqn7u4KQh0We/eDvT9i4yiDSrUjR6Aa39y4YV2bG8YKf66oVHfZk0Thn5Y4pd0wd097fRA06EN+5rii52ubUB58MSH8ejGFTrXjocT2Hacfj/TTFusY7QZo/DyJNXwb48iCdGt1JARQaBXJqJVtDV8gW2zQeY5k/yaVvBBvcXkWjeeUqLZFUOOVD+vCv6sDzwoAXzBHfADwsrsjFfB1Hr8zTd2rdKsjAP5D4RjpfT1f3HcRYv/XL1nGOmVBjrNNiUZWe4b2/UF9BV0NZnBlk+A7+MTxvC8NLv1o25qPVpi37q1EzlNQ1velrg5PKyLcQWXTbf8pBW/6WWq6BfcmitStYcELKcHW54X3CqmvoGYWgNWkPNLZj7FG/oihPj2cakcRvhRcCckfz17efHIYUOQ=="
+    },
+    "state": "active",
+    "version": 1,
+    "updatedAt": 1765000002000,
+    "deleted": false
+   },
+   {
+    "id": "w3xs5tt4uoub6vk6wleaotne7b",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "enc": {
+     "iv": "Sw/dDGai2qEdQSdd",
+     "ct": "9ovGwaqgcv5tiMtBFguqVXB1h34DyUH0EThtx723zg5Z5mM57itzzgbV14s0FFK8AtW+J+v/jhSS00WMFW9V3ZAlCouaD3io8nKMbYLEtaRx2bnG0D0oBjX4Bb7+y9gJtkeemHYKpYJ82FZnoHdmA42HXZVx3I/kDTAJvzwcHAFm6co7qlAW3c2Yzoxlt4WwDIroWcNtd02YS5tDqKt8g9sYdQ0VzXn2wddAFyCbrC+d7HUxQKHu5hoMo/v/pXz2ak+1+2UHO44hovt74fSd7HuFv47Z6yJhSQzKkhODVu0KC+1bexevOKjaalLPJguCMzxImGf5KWMYLUhBxGpJue+1/lkx7GRIzVynNQU24RS7bPqevBlBVx9HlWWTCiy+4sVUyvLwPn6f4lvEChjlBGqmUPo9DnmIDxqnIGBbT+YE6rqsq38mcUcG+ZaAm9iWUuRWyE17ZSyekOy65e6ZWFu2zNdultl75l0xq+rieBkqQiJkjQlVP6oJTSJli+g9YbrOJBOWtlMbDmIXznQl08SW6HUMY3xaYpMadY3BaXrhA0Vhu5tomEhoHcmVLPixCCReRMVZgyh2Rf3AabaEzOFiA7grJ6AsrzN3bEqPo6CjvtiMb/BrmuwZ4/9ghLz1yqHlp4wRTr7v371RCJ9kbeCMB+G4bWc0FYtr+Dr/DmQrqg+SarFcHtPG0TiEHMHobOItuwDJV0Jyp6Ey4tdHjoA8Amh4yFR1aIEFUpIpD18n261n6SPtjeoXwbwBUMfrIiG7CwI5GdR086NnrM2Nl7J5wsWq7OK1ytd7nqXkW6bXqSNtzslU1u+O"
+    },
+    "state": "archived",
+    "version": 2,
+    "updatedAt": 1765000004000,
+    "deleted": false
+   },
+   {
+    "id": "yjm7preom6rc54336455s5zpdr",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "enc": {
+     "iv": "RVU9lvxawuxXnTWS",
+     "ct": "G9O5W1i7Mo2Nq2EOkILDr/9V8sqntCVbqbr3B9p9R778hVojwvFTbJ+zC0AP47sLfLJobon8TihZPBN4T5vVdd5xEMWUABoHDyUycIyWjfDK6njs7BnW1y+PqnxzYfPU0hhfT4GOtmGAbENZxlAxQs7EIom0vKNIrRTXOw4FapQ3vX1PKnSlYCazCBtB31Lgku7G83RZHh0f93pbSiEt5I7/f8RegW3A+A9EuAsls0gL1Ic2MVx+jOSSSAvHhv9sGHJbGt5cKw6TkO0lzcn5rAKjhTuuk7/pFSfnhkH3Zi+nmvZ1of5lTritM0EcGDAle5BCDIkNRrRzs7GRLxkR0TCiPDBOqv5pGHRgUzdAIGrSmRrc8ocslZru7xaLZ2q27yuibyPpG5DnHBi+omz4zfZqiB1euJ+FhkjFN/KnEWFutEgk82H7oWqwhVyLqWtHlYYYDUY0BEEsxl0fedaWu/NvjbyczAqm07Y+I8QJjVdgIY5EfnDiYO8IP3ljI0F2TLfSFpKoQIhr5vL0Qi7r0/QuYPDczuxhM7KQb/qEgTJNlTLE/j3jcBmah3Iv2Zx3FAUXeGmuX5AUrTD2TOiDkZMlfUwJYRRjG/JxlFCL7QskORQox39PLbDFgUwTjvf/RvQD/NfzkKMYc0dYWzCnZcrTFYQD+/91nhQUTw8pgNurAkXyThPcYlMawJQA8PITHF4uEIJy1Wk8jtMnUS1PmAKaiNTq82G2FiLyUJdLvxkxgVjq82L6i5OvaSEMH+w4cFhqLC8fjdxnnij6mLsHgYiG93vVzyidR3byqZ7SCmB3Bmm/PJdRbppK"
+    },
+    "state": "trashed",
+    "version": 3,
+    "updatedAt": 1765000006000,
+    "deleted": false
+   },
+   {
+    "id": "n44h3skxlgxjrl3cradq7tmn4r",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "enc": {
+     "iv": "Afb2enHe9Ec+QCXx",
+     "ct": "38B0tPyZ3lMRGUQ2sBQ8aQtdm3RRumqFEDVgS/b9RmNIBQQScYlfiYCX5flZ50sj/vNYJTXTNfOUyEEDunvvGZQHIR21uOREY7zhxbUnFrC/APUlE3vv5fQ2HO/OeLhe6CJIq5zTDfpq6/R8SW/dr23bvSIXSwKuVPlcbnYzidz9AtSKW5bEa+Rn59swjJhVVtKUjCDVYBmBXpsN0sxia6AV2t/D/vsuQ3zGsjn9h1dOkwHxtqq+gjBVlApvCqWaY7GcAuwGnCLSekDHdu0qtDdQRpqW6elSj/kjOkvVmyX9XXcPXqPsS8WWngXEwswcJIxVRD4nyRMFfqZbEu7XVCrHUBs3Q7LeWeh6b8yW6PhZED7pDd+FZzN1qB1yXwlAf8BYftVb9mGWSnDqFYFQWs+DyIUcleOm/vKRXpjm+IQVelY2SukbeohT+xzCKqyALRQqmW2b3ry0WW++4+6OViWz/O6she2rJdhKL1S6gggwnlQWgMJk8qT+nsdcPnHt3DvM5hwoL6APXDpyoNhE26fliEdOIZgwdMyDjwGuKM4T2x2ZQ1Jih1hgswe/X//nOspj4DJUQzXQsgJIMwKTHATzA/bRE0KaLDbbgiS532eu15BeinYNmchmnsWjj83UskTZnJziP2OBcFwCvMMGDcSLISaH+tJNF6oxyTadIG9GH0cf1VsSkhXT0uoFZyyaOAboIhfPgJKs+VI9zNSCA4z9dNSPUqQVdWUiKEjTDizIj4jGPGVtT8tZ4OZ2MBNWeblH+lshGi0N9JfClx9IzVkvcQ=="
+    },
+    "state": "active",
+    "version": 4,
+    "updatedAt": 1765000008000,
+    "deleted": false
+   },
+   {
+    "id": "ijyndfryturysq3pihlterucdf",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "enc": {
+     "iv": "/NjBnbfEp4WvpzLE",
+     "ct": "J8GqPRksdZNR7vXMDjNTmJLBm/1Oe3dE2blKGAT1b86n6idt/bw4oBAfki/8i1T7BkFF2RpjcjYdfyv8A1f4iQyGh/87PF3ImlB0RHCUwYbR4eRlDaXNUFuWPRd72eNrCt6jq22qxQt6oIJx8d1PLvyfPmO5ijM1oLWJsrVUwQwMgDv4j8LAwGEp6hxWtILZSXQjTMBOD37S++6O3IPNWz3D7OQ18+XmGv5y2V0p/kNWtlgaiZn5MlmADwQN1WKfOoSLER1x6A5PcfiX39jkk7WTho1y+5NAE25rdJVrZ28xSgAasms5JrxG+I2+DAa/CqO0ZwmHt55KJxmUjXsE80khOdR4eiyCg0InpnZ9yQd0+fwyiPIUXEj8kPl1HYMm/zD/KSwCeCTps1wownvRahQ167AV4yxS+pDbYy2QNQvyzSZ8xM+rvRITBhiBs1sQkVYte9/AT15P/CRy8eqMmZTwVz+6qPH0yuO7s3urXuD+yaTqAmrVoyyx/Etn3i9MJehUv4vSUuDOxNOrnUXEhBFdGPc+RJlfPoLzqMVbuFRPAlRUEjSViDZbFC6Sh3+N1tKQAAPZIPE7OsXHjMbH6egv5cfBw37A46vPqIKWIP5ry/dRF7YEzxRk1zR40S95AcoQvx8kV24vWyrvFTW3zjkoIW3vS3tAiDhCcQz0gyWwndN2VvYDkBsnduwpPjjgdAq7ig17GzZ7/w2yJ+OfF1NN0LVRle8/hyl3KCVjT8+RmUR2XJcRnwMOsQbdqpxCc99fNNdh3Z1an3MRlYf6owayBas7hneqoXLStoXq"
+    },
+    "state": "archived",
+    "version": 5,
+    "updatedAt": 1765000010000,
+    "deleted": false
+   },
+   {
+    "id": "yrlhojabqkpbyb4rjywqdpx5sp",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "enc": {
+     "iv": "G+zjCTQApj9hHfgr",
+     "ct": "gUVCN+mlNlHo6vCXEQfebQlPf2we163qFgBXtHXkk8Ux56v62IEEAF3UyHO5WO5eoMKhk8aXotY9BOBDJkMNTcFbv9WbNupwW0owkttytWfPT/MdZdM5x1jbvWcOZEp8kYZqIfLNadojGnCToGYCea9KGAIRUvhWDOYcpC9o7Xv1O0wyTsFHVbcOn8aTVoQzRPF13ewOhjoXuObX/1ApIPpGRiKIlAnZ0+nk0rvX5VA2oooqiXe7XAFd3qvZWsWEwzT0Qs2GsauAN9IiVDEXNrNDLNEdZgbIu4iTAp4VZLYwzjM0VEXvoUWdxacAvBI/OPoKgtUkjlqZH1cAOwZ4ItqmHdMwc5uykCi180+aMxTSKlmWhjS3vG2kcJCxzwqdVictAVxTCmS7XhxbW7V/NGqWe8EH98JxuOtu5ci73Xa5sfTbTKf118v9cgwuIs1EEqgrsc5RhK9TYfVaPaMKoj0BBovmc9KQk0KS71bfy1Itjs8JGbCO25J6kXKnEZG3SIMb1UbxWZov1KNg3BdAlwUjF3F++a+2fcJS7Xc="
+    },
+    "state": "active",
+    "version": 6,
+    "updatedAt": 1765000012000,
+    "deleted": false
+   },
+   {
+    "id": "oavw3qz6c4rvudvyzwc5u3t7k7",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "enc": {
+     "iv": "3/g89ERUu2zcKdmh",
+     "ct": "c0mAXMiXgIUYtIA0X2d0vEFyDaHifychZOhtgA5b8KuikWM6L9cuhjIc9D79mcqr5sSFl8RxHBuBbRLTc2Os2Bl+Kz1HbRQYeWtvYckoOR3essuyN4NYms/PxQ1kABbHk247CS7bpczcWXYZhtiWDCZFPsyt+jLURjyl2J7rbl4HJsCdUznmul4X8ST2wS09+M8zNvUDdojy93SfUDXAsm/UwAqrGmy4ork1aYRn0R4ZTNYz3Ri86FqoGrP4oK5g7mKDpiwYEz8FR5fMTMoomExku6qrNR//jjzB4TmhEwCersRkDmkf5P/4BSpmC6weXO3uPfA1e6c3noMmzI2f90ZQnca66p5Wt7EQ7vnya6wWc0SAPZcOlrMVZpWNrdylto9FtPsXMdyfUSNrJPKNHZVwHuS9tFJozgqI/+P0uM0IcTVUpbsrJ7wYjZSqy3ZRoUnR2Cw+a+MVUU2zKmgM7iC0f7juQugm86CnQ7XbOoO7pAMkagwMbUYgZNkomOAw4sxv6si2Jh/voMk4i+sqruhzqwjpXKHEl1ZUGSJfSD76TtpgSvGV2/w88LWh5HrrvJE1PnQxUrnDspmUYodDqS4H23fLnX6u6NzzZfsY+OW46dL/4L4msIIroHvwQx9OsatVTOLyRsCy3uhKI8/kfVnDh2wlCasjK8CqGXe+OrhRjJQta90TFq9/Bz5oeQwHTgE3+Upw28+hpDWCiCKbIhHFt228cq1RsjIUn+QeY32Ur5Uquna8vBz9MPdDJxvbDJoRVGXr26IBWntSrqkgYzvp8pJZQZCFqBg+aZ1P8Erv2Wx0yXXvV7VIMfOZwosbj5vvio2P+vGcilvG2wegM1Rs6/QXLlfZjveygABxvtP+2T7wJcnCP1cy6WUDQzmW96sBAkEawIt6MHLVndKls+7+yAkwCXBUvhFcsY365VwPlRdNlVGRBZv9e8mw1ZEOB6gf3muJngsfVd1W8IHjREpqow7GP6yKEnCkHabmMo3/A7Q+5HHefshtI520zM/jLLDUyxtJYiR/KGk1iYdv2Dg2pxb7vpiHWNEy+Olp+/3zMo4pnLeBXnbX8b2mjvhGlbNViS8E68tzxKW5cTujCoC5Rp9YTarHyzepx3cyKq6UDlpnSKNEKTdaekcjSDoHGsgv19JkEPr21KvLaiQ1NuMHCv9BzBzgg1Qkiz+xpywuYGilx49v2WMBNdf3E73d/XCmas70lnXP0C/rXsYkkUI/1Uesyt0rkQ+Low0x"
+    },
+    "state": "active",
+    "version": 7,
+    "updatedAt": 1765000014000,
+    "deleted": false
+   },
+   {
+    "id": "bqzu3nf6l64qqg7qvksslhzvee",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "enc": {
+     "iv": "pOpzGqoeGp6WPiRd",
+     "ct": "tUxZ1zKo568KHMAe0VL6kvX8COhaQVDJ68o7vdgOAVZoN94C/qsVdnYBKNIDCfTGY31fumSF+G3iAy6AEaNS9afPNyFjQReYY5wMtLqQbNywIaHzcmO37FxBpbBmSK+V6vGu9qBhhSm7HNsskNafusuNe8V5vHswlaM3whLPtKsACdSW4N+IH2j2LhLM1WeaCvfEswxyJBxHjx7Koc0+7nj76KvRo0pJ5KUOwscXa5v2Csc4N1j6gGHE22LeYwNSDCjiDM+oEKgFIfk95qeuH84IudtzHao1NG9FW1BL6JZxV5BtPTIEiyZbJGFbFFMDWOMP54QfLHIzqkuCu7fsHB9eNHJ+zolyKeZxt0lYIuNagTSymLEcebqfl550YvXwPSp1jR+3Koci3Nb/uQGxg2KjQYY42dKIxqjp6Tg+YaPFbQNWf8TuPyHWha/CU9WxKqcM7EK3sWq4lpTTpVsaLNNu03A1Fq0ZIWYrfKlbp1jdEguRiFrW/oROveP93Y46gXxFU07uLKYeMpgtqtj8DASWjrtubedQxyFRBMJgzj2oVD34nM4V4CCBCKx284isMWzYWMWhbkuHql4IeQz4CihQnNjJGBum+qhlzNjn3gNwlTPbj0p1wSW/gCSMFNHnW4fgd64Dey6goaZU5sPtleOt7uKHl4VHc9hYRK1EAIbkO+zrZmdZvbhBKTWy1D7K8rDvQrR8OmD1lBETF007YQSG3ww1gjj84AM+6pdZl3BpmK9ruNEYBB5BgjstyjoN2vxr5ZOK+6LSc4WYC3T54aHwZeqkOHKdPrG6w/Cbv8ZPMpuIJyF5MJTrr0qHrj/gKF/tZ8vHeHuibOXJVLcVZykBbzc4Lv78jWOmXRreM7aeZiDbIOhTGO0QFAoZyIMfqOQM4dHKEYeSiMh4amtSEspESfkGFeZRfxCUF3Jiwqe88rjr7KdPZ6Po0cwTwKl+1KuRQTEVapyLmx4txy6VlR13jzp2oPbcvqEn2mDoMP++KUtKkcWJJDJ8DV9jJUyCQ64sfwB8+YWwOBmuhWE/dEk0SMzX+a4NpQxUam5u+v6pQgvU+0sy57mAtqL5Dqu/gwVIssjesqHr1yCHQR5vNKOVvwKSC+Tc2/5t+srW24AQcK1JYT0ioOXgx3euGsUtL+9lGE5kkUzgF5yC73Ngk8maZ7ce9uZNEd2t"
+    },
+    "state": "active",
+    "version": 8,
+    "updatedAt": 1765000016000,
+    "deleted": false
+   },
+   {
+    "id": "6gsl776iwma5rqhwsfvl2tp6lv",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "enc": {
+     "iv": "nkPI7zDHpNPZ8XdH",
+     "ct": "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"
+    },
+    "state": "active",
+    "version": 9,
+    "updatedAt": 1765000018000,
+    "deleted": false
+   },
+   {
+    "id": "3ycdptdma6rd3zgaxny5xpz5cu",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "enc": {
+     "iv": "G0tNM7wvihignCCz",
+     "ct": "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"
+    },
+    "state": "active",
+    "version": 10,
+    "updatedAt": 1765000020000,
+    "deleted": false
+   },
+   {
+    "id": "jgmze7zekv4xfkfl3igd7d6dog",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "enc": {
+     "iv": "0fZuYb5X9nepRK/r",
+     "ct": "nzfazR3kLna6d9P6lscddrecyIPaTo+AFSQFyzChqJLJvdlC/lKKfg5DPHyKfAl8axWGuWxrPv2UomHY9mrJ940KTO1vp854Mu8Mv025hpUYr3OgLLBravfhPhLKPITTKyMyfZlWeT1xLgQRrd2I53wwjPeI57JQBxch5JQP7vFdlY7f6W4MIA1y6m0gunnXuGMJP8vNXzy6LysjZWd17Do5E5sGrgRuq1KkOtB0GTcp/xlO4VKgXLXrY9tUpCGyZMwBwPHnziZYrj6RZbnZoes/0x0FvISIsB0SYWQPMzVQQD7hJApW5X/stG2wWS1G6K5kQ17PrBCgSySY0XKq6TYVb4dSBGArmqSX7qhuFusBIUXkF8bQl4ZtaLlsnOoGtJKWCuzQeAGE2Lz+0EkdxjO7UXaDX2LkB8KaP09yr0yEYuIb/kBGkHHBoOyJnqdphMbbZDt67y2/NeBbYL5YBLmI98DQ+0Wd+Am8JVAvZnZzKT4GqrUOKfRUvXDhaP9V9J2MiQGMLfNj6ppMtA7MwHEHjcpEC7A1QL01/Sf91GFDXoNNaeAudzAOUFWbXVM461Y8QKqFEhxS1NkqA6Kv7HKuDq6TnOmX8SR5G9rtnDm7GksRe4zX+kcKAbML4jUucBnHpdKCDE+BPDCQk106Y2vddhjS2n/Es+tNoldHDnSBJqS8cFZq66W+d8JFKMwUiIeKuXAsbxXYgv0WIWnvF6yWExA3AvWblwv+tRC15RWczjiivgCdOVCaXYTcG0lleNwfjXmu2GomnYiRflDI/e6XFJ4feZ/+6YaT8b7BJcWs1O8n4+icXvuBKa3JdPtMZ2NRKwxVPUVP9X2GEWU5QH9AB9cBWk1qcj+B5VL/EVzF7ot2R0tiZ4Hmx2cNkiOxpjlg6VkeRHdfbIFReGHYt1QbVIFeO4EhAwCQfKSkmpKsUpnrkPRTdFlcQwnoKfhRSXGpGyUu7LFB5TIOIeU3S1qf5VlF45g4OoudiknAfdPsoPdDJqzEZdQcKY81jUjHDjmIDA6R8GHRwkM3O7TiaCJWidDbs6B8bO9glfod7bUXgCt4LVpZ8ry+PKz+8oItOs5wwic7LUAbmW0o5MsoIiLMmwQe8FFTzWvEBr8C+WxubmhFrUYLBahJBAnea7AZ2xNkMq4Dv5UXK/9iCuH+JMJ991IilR44lXDqNdDi8E3InI4="
+    },
+    "state": "active",
+    "version": 11,
+    "updatedAt": 1765000022000,
+    "deleted": false
+   },
+   {
+    "id": "glmmtzgpodyfpk36nifsxv4sul",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "enc": {
+     "iv": "QZp7CpqMZ5eGk3Xe",
+     "ct": "UwaVCwOF54C1biWfYfUL6uCG3Vq5Xe0dztMGqyxXV95ZgLPqmdFbylS/u6AMtWfxYiETNlX/Z2YmY8AYfvVaZY0EWam84Wv+VCoLLB/SHWlkBtsBUyrTIIEFkEMmIpnouP3q5wmsXDVw7Cd7xslLx7dtcLnM/t4YnZdCYDFVggwCFKLcsPLrk7DBe2C+6sZ4wJLLtwMI6eWbThjVEAY4K4RW+TKaL0iBtty4LFYb9mLVEBpPr8r+GyaUAHujo1otItyLfULG3AzgQlDjzMw2jW/J0tlp1BuHCuaWFJtC1wqnwU0OmPIdZvhtY3jmulWbOIjkYPIAMHRk6bfxBGLbqBUGQwrGro2wWLWaoHyWmWlmkHeZqjUWDZAgG7yP4xmBYCP/FAtl8Lq+2dTQKzIP2+ldw2/TlyauhvkJkMekWvVC+T+cppjNRozaOgm4TQTcLo0MOxmlxmpUNsl322Q3l4JshqV2z16T/p3pvLihRye3kPEEU8SHQqWO9UMovitzqij/6Qc8p7QRlKJ7TORC3Vyr0QkFBNPKsaMZETrIfmijhhAIUAJg3XrcHyB2sgvCjriE/lRvD8h2886FKj6t4IDRfS0REJXZFD/PWsw0yQVgXS/QSNrpOqYn3FUL5oqwM0dAUcT/gugMh4dNkAcYs4fs+FJN5nZ3RF/yjugAqbUL2exjPjSUGYulYToQQ9PGn8rkQpJbxYyVyc7WxjUu8v4gqn3yWfnejA=="
+    },
+    "state": "active",
+    "version": 12,
+    "updatedAt": 1765000024000,
+    "deleted": false
+   },
+   {
+    "id": "wemt2d46nti76af3broeb7up7j",
+    "vaultId": "amsogjl3iyrkje6avyf7git4qr",
+    "enc": {
+     "iv": "F9ORa5zmXTc51E+Y",
+     "ct": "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"
+    },
+    "state": "active",
+    "version": 13,
+    "updatedAt": 1765000026000,
+    "deleted": false
+   },
+   {
+    "id": "nkxioteuzbg3cybqba35fibrss",
+    "vaultId": "amsogjl3iyrkje6avyf7git4qr",
+    "enc": {
+     "iv": "cAzD1zLXTsn76DLt",
+     "ct": "x4QKd5U0PQYH5S+nOfazA5L6p2xWAQzUumNlPLtUcGJm2+Xc73x2oICCj4gpvplARdOypJTbQ0ot8FLSFBytzUvirHclJIhyzG8wo2mZ55AM6zQktbnBen/qw7kYa0vZAuacPur7s1wF7N/VP3l7N6qzxomfpmHuiHmMDSzsblzqOdtndTNKoZj+Tp0f6PivouTNNgirz0Rii+05gkUdzRqd7CAhSfCO4Cbppr3lsRPH387coRYlWMQuYO6puHgnjf7z3Acn3fRib8RVy79Wnqp0+j5vj0xubHt4dsklK7027POI7Bo4mZMfKREKfpnFJzQJ4lHkjUBiM73mdNNipS0ZSYCsbHd7HASUupfalW2GRhU7wgmC4XEJ5GQp1biiuviplQuMlSgn9D3PZlPADM9qGGrBmenss1eybL2aCxr0xCcCGou5UmBQp63ItEOHjp0IEwrqlaom9dwfqFwLkRI5dQm9LonUPWgbEeUuNhfIENKYhSYa1YhOF/GIV/Dil+PA+w0YnjJbObGpegm5/FvrVEAdxbUBtS7ULjema4KHCcAElc2DwTzCsRss8wIryhF3jTcxtbcJtQsCw+HY3GUoBym3AtaTq+hLRAxsMyBto5vRpDpCf8SIImaFRhR1JdFjworBXqSux/ZI0O/S79Tshr0D+eAjLAD3dxroZZOZspSwzub6/RXROJYMvXbSh8iQw+2uNbLHT/6oaZPKN3wVplUyQODszjSkP4V5//SBL68ekxRA+Lq1FB37iivzvgUSvmLtd9RmNk1Hi2Y="
+    },
+    "state": "active",
+    "version": 14,
+    "updatedAt": 1765000028000,
+    "deleted": false
+   },
+   {
+    "id": "5ztivvjiscrmnd5b4h4x5bsszg",
+    "vaultId": "amsogjl3iyrkje6avyf7git4qr",
+    "enc": {
+     "iv": "P5VWvVfT+oUVUkBQ",
+     "ct": "bFx4Z0kkta/+FwE2iS6RTDWFI0peWNqyFuhTCYSZaebon2WYWabKffW48BdrRji9FWXDwIWNuvYVtCy3o8N4eS9dmVpbOnR3ncC9myRd8aM1Nr7lut5oWiHvKJa4Cba2A2EP74Rwi1KgN/WxdOJ7MdQ6i9If0mLaTOU7r79EgMJT2rHoP7KdjLAl7MXpF/TR6mdHAFIdLgwO+xO6EXsT7MXpoetGPzXEgCyOCRpUvBkM0t7/n+Uc0kbkm/+l/Adro0qIuDcS2jVgikaqLg3MwKNCNsci6ZxFbp0cYO7ekadTOAVEZOKzh1YccodDa27+ULPre78zPV/KMXDAKtH8fteJSL4+p1x3bzEqDAMkVwQDXMBlIZc9r7T/dNMaElcmP4d4DS6Or6tVOCBESaZXS5aONe3GR7rGP9FZN4mAD0zZA6upO2/0QGL9miMGEfYJRIsNfWOCMENTNZxcHgUrgGEnuCzq9LtmAGZrcHNf4LBVoam4P21Fb3ejnWTPcBh+lg+mjr9qT2MgUnBGK7H/MrILstpPfvYFVCCk4N5+rQGRxvqbWumHvpHUXyyAoB2o8Jj8yGU2Fa6BGPe0QoQJJzwBPd8zIb2SekRNeVYg06U04wR3sC5I+kBeCE+AZhfoc7yOeJnMb3/DIy2O2cxhgaZmdFZnBQXX6zQUFufpACZD016SxpTc+kPTw8LBDgTuG3aIkahCGBcUIjvXJXYk6obnnhej/1na59QvU3s/1qwnRcH3EyKCTtJDbUb+jdBHJfLW84qhwk40Yw3uIyY="
+    },
+    "state": "active",
+    "version": 15,
+    "updatedAt": 1765000030000,
+    "deleted": false
+   },
+   {
+    "id": "dgctt26j6ju6cthcqkxafsalgd",
+    "vaultId": "amsogjl3iyrkje6avyf7git4qr",
+    "enc": {
+     "iv": "qYpJ8fGD2WlnE4tT",
+     "ct": "3/xX5fAezNXV9yy9o5Jm3/QoGLCfAkFjDQxDFKhdb85btrY2KqEo24SqpgxCtZHHB7NbaHtMyFoZf+tj/0OHW6xIahVSgzs6njfh2uB9WMxwv54QuXRrRjMGFBZx22x4Bjw5fykcdStrgHrITp+K3/eJhGU2kMmQywXaq2npyKHx1orAJUzcrsK1Jc8r9C+d4zGHSWAFX0nY/ej0zf42x80HI66dUfpsQSdoID2gTfS9RAo1y48E7z/CBDmtN0552/vAyrVcAs7/zW7MEPpqbqMKEY1a52RCAiqJ28a0qFOwJ8IvyryNseEq1gX+NrC2MHgcBNGxN4OElxVKnVTmzTA58RyGpkRDHdpGzNjeKjaFTo1hfM0xBNAT7Gw/tB0R+v0mBZDOpW4Ns8gyEr42g+0Uu//xBgizTT0VTLqkmpb3GC1WsLWKt8pYGchZoyUowk9Uhmtk/JiQ10Fw/LjZFV+gOm5C8/FZVpbMCD/qj1llfR0Gr0YTltchdlRa9jgom2DhNZJg/1WlI705peo6Pe2HVx06aw4O3vNpLwikwVQNl0gALCqQ9ICtnf9oUNYhRonFo95C/yTjWaT1Cm3p/rY3N9O3s5d0lXUpaSJHZXl5p/fUBO/PzUiobygH3e0LuVaiIoSJlFgMOaNBBeipbHmfX/6uAzSNvxxcbV6ooGKd5P+O3MealxlqyyUMW1dE01KcOoglxzY+dx+0IOctxeFzjnObGaocmCEttdX5/52G0CvoCq32xtyJ9fx/Y8nCjWxq0fUUJFnojUt0Wg96FiMGYsiKjFax1GiK1ii36ttC93Z82vICdF6Dz9zidKhFm17C46YhRmIOiswL9S5Yi2kxHWrl47k0aI14TOAhf3SCndXjqyuQ3Ti1qPOtAmXNYzKBKptKN6IeotNkM9dKcoHMlxj0aS+26bJDWZR1IDTUAYRL6+IyyO/xxwqTs4qpQ9h9N35YeGtlM23f8tUWgzvidDHDTlc07bYchR4="
+    },
+    "state": "active",
+    "version": 16,
+    "updatedAt": 1765000032000,
+    "deleted": false
+   },
+   {
+    "id": "wlesjwxtljwybov7twr5f2trk7",
+    "vaultId": "6jiksfxe77csartiw3jcjqjo3z",
+    "enc": {
+     "iv": "8KzYVZdkLsZEdzol",
+     "ct": "og/Nhv/dOsqTdvp4qfmpZ64DCbY/au8coYBjgj6CDcTK93g+2lv4p8ur6Nyy+Mu0N7OjuZdNEWjs1uKcKxA92cBAHAsgXrS8Gwlr4rIXsEImAgEtXr3beNfksLj+QtFtgb21kGhuOqE0evR8T0ffy+bt8jseZd4adDKWWW6IO/L4skw/33jC/MbxwMRTAbq/f0wbzCv+Z6RIJ2BDj78U6k/HHiRE/JnMXdnOZlIEKkdETudZJJJh0ABgXkQhkQsJKIhOjPwixHunkDm2VDk7YtiusKYKeyMcZz0FenxeUPw+2/6Xm7eA4+/9xw91xvs/IP6Q6nDO04r3OX+wFi2HkCih2BzJdfNY23zsId2IdQIzZBJZZwqWhqvJvYCHENDXq+4ZtKIkbU/lahX0ze/+kM3xjgD2DCBGpMXYuwuxcLDF9Oh6a//m3PazkwKUpg1Pdp5b15L481xdCTx6J4Mn0u2ACxYursX/7ix0a0Ok69YxGMwHtU/Y1aIloR38LOEJ16XQ/0DQKRZ0J9wURAEMcbAy2N2E2bd7D/yYEAysXQpZkkRBy15CyyZI23kVasteHWCeg5I/k6BFRYha/TfhMiXNXe8Xbr/wGYxFM3VPpZSBDX03pf36uYb0bNUhH/gcKzy+aaiMePM+k6eywAqxikIXJnr7UM2yyo9S68Dkl4kfP3yyHMnivR7SG/vWMyHoDiSfwYzPFJYeUoxPbRyqgswHEUo7eFdLwIq9p1aH4ZOR7eKIBXNIL7gmjM/GlsZydgnOckGqWXDjFhw7wAWhRCy7e4sXFZWlAImzcE9r"
+    },
+    "state": "active",
+    "version": 17,
+    "updatedAt": 1765000034000,
+    "deleted": false
+   },
+   {
+    "id": "k2ht6vv43wppqfqfqwhbsa25dl",
+    "vaultId": "6jiksfxe77csartiw3jcjqjo3z",
+    "enc": {
+     "iv": "q68/3PKz0CSZZwI2",
+     "ct": "0koPqyDkUSSavAdwxvxHCSc48F+m/aXnJKjpFUaN4VFue5JJuaxBfuoGO9ifJYRpi5oMe2vxzJHlbsMRKnaSuAeQn78K4cezL9KkS2UgTqiZK7xDIVEbhsDLUwnWTcaznMnsybXrDnXDUmPlUD91oa/iru3tJ+TuQhxRoLJTBuhjHulhj5zWgHnfVmqOXrYOJz1dpcLN4cjUlSwtHjIGdaTD2DsHdKmO/gvlpUGxYDEYpjgZRPY+ycmbDJMJSIj62HnCALMJKASFyfNotwHnjKxe22ohXMlkII8eotIr7kaeVYKlGGTTqfoAVUXIcbkYJf3yVIMLfpSk29sga2on4DLjvTi4d1OtOd1Tt7xL3BqfSWXdeJwj3KTUucyfvZWO6yHVRVPRlPI0I6a3XYKutZ8vmif6A3mz00QRLit99DxeqrlYJEur8GQ7YfJAZeozoD8kpoqrAs9gwZt3GSWB7vmD9QtIMpJXfWk6ggBOZjTCCV/yD++Tgv75jSgEHRFoXwYwUfAgNkfIeS9iSfEzL8SR/FAwa9WmE0myf57Ahv/IPnM6U+q2Ab/7L4PqXn0UlkqTp3A5bKW+Ul+y1u/2MLD58ycEAva7R7sbqGAg9D4nDFHy"
+    },
+    "state": "active",
+    "version": 18,
+    "updatedAt": 1765000036000,
+    "deleted": false
+   },
+   {
+    "id": "nnrp334yfq5jwki3tlvylmysrq",
+    "vaultId": "nnnagvtjxpzormc5qjgali6wqy",
+    "enc": {
+     "iv": "LeucB2bI+BZ+6HIM",
+     "ct": "UwLk5Jh0rsoxSH9b3SNTAAIEMNJHSyc2ghz0mwk4Q7TLDi652jYzld7x0+nmXDQkVaNKaQML3fc4SuhuDyciEazIFpJTDJADRKbZ3mn01xHZLCBQX+RIDHFIhAca2PiVTVy3R7dx2ovbsfQse5gAAcJ5zFtCrWpwUhvRdyOA2NNRYdssJE0bVwhOsGiseZ53GdTI/76B0HQyxRs+vFk3ai7La0gtP76eo9tL6ke4yk2HVQP1iIAiZXVBcC0rqosCXjKQ+SXYv4b9nr6RBPro1Nj3z/SfP7jvx4uMHzaGJCjoNWic0NpPXoAT+1vnIleEF64Gs4ZXOlBx8uYJYFhe3nQnJZSOiGR9XQgaRlPTioTdsnTSJaEBAisbGt4KHziRZFxsgjURD7eM9v2GBDmuv8QD40X+uIHSsdlwg8j58xEHgECcR8QhEu+UKKl2+o/6h3XH6iHZWx1uqcrKjJB1C6Z9QYNcaBr0+pN2vGpGpRwDpVDoEv3QwY6xgaXTkjaZ8gzLjGHde/eUyoXHGS5taLU4Az+sLpmTmzQcc+QhZcOws23dciCu0DGAfFBwxwdyXZpiLEp0sBGc2zU7xz2/fVv1Xwy1T82QvUltBy55hmQipJgdOYKAb0CHPJ5XMSHym9bKQPKMRnJndkWJ9nlPBG8+YoB/Jg2dktYyDK/Ddb/Xx46QksDyAbDdWDV9/bqYmC+asDGlUYxXvNNgcN7M46qiwXg+6XRG7rEkZVyOB5fbM8xB3n7y4w4S4UTUwvRkJzSEjqDAhML7dz5bcaLvYnkBSQ=="
+    },
+    "state": "active",
+    "version": 19,
+    "updatedAt": 1765000038000,
+    "deleted": false
+   },
+   {
+    "id": "i7bpc2q3w6vbsvb3jwokmx642w",
+    "vaultId": "pxsyumen3emkjipkrguhecis5h",
+    "enc": {
+     "iv": "qxfoToykRLG9321+",
+     "ct": "AzH5kX885ekrLI6BAHXbrzyWdP94ZZ6ijU1jyWHv9+e9OdSFNwKdF8Ur16vHEuZ7hnQ6KoTbbC8xx6MqYxSG7Bj09QG/qdsbyGAS80XB4HpDZl6pDttO+jsFf76hHwln9Cu5xOCQwtMTkstK62zevkrcOmfzNUjcv/sXTw4bDDD2YIuOsh4162eQbo7Kw42ViHmltz7c1jSwdhuaLl0+vXS962pvF2pDotz25e9AMJRKJY4YqewEvjy4YZbpKr3a2O5ya5+EJu3CD1N3AscTVXCjyvA5UJDk6xyKK22LC411ubfk6wNJIV7dcOXwCOkyxexqqZsES3BFPe+WDbQbGLwdAaNfNRomClX2UCZvPV3EpKwFbglmEYj5VYt+bhIU8jZNefeVZaNPK7m2+WP38wUdfANQo/zpfdMHitBPQgbitL/3p/3NLk4hL4F2ODGK1BfYn9BS9gL9uqpSObzKJxLEXUahOm3afPwCgL3bDp68FZVSlhKmvASc+dwKj7OvX4cu4vBvUh392mc1KXiSRccZ3gCOWlbxSClTDRpgUinexqYJ03ApC1ihDZl5WA5yAdUZVxb3MlbvfG4tauejbjQMmKGTFoQrsKBdkAt7hHuctw1muiXO2TOWwU9C1tQvACKB2C0HAnk1J0k9LcZ6uhl/+Y/bzvIlJp/4cH4Gn72jsLS66LF+vCu+AKdAGciQhlR6SYfKjvUUVGnZsW9PklaswlG26hdL/gKMw6KG4PUiOXO/a/ypIPNUnnAq6wG2Sgn7GMPh41HDwHz68Rb2BuR2IQ=="
+    },
+    "state": "active",
+    "version": 20,
+    "updatedAt": 1765000040000,
+    "deleted": false
+   }
+  ],
+  "travelMode": false,
+  "recoveryPublicKey": null
+ },
+ "files": {
+  "file-jfevhxmyrunhbfw7fjn22inb6i": "JNdt5WJIp+ZoIKIchv65Rror3wM82KUgcg9WUIp0ef8GVnUg2FijpDWj0WJGUg=="
+ },
+ "expected": {
+  "vaults": [
+   {
+    "name": "Personal",
+    "description": "Personal vault",
+    "icon": "personal",
+    "color": "#4f7cff",
+    "id": "in46qr77ywpf7m33v6fismugxz",
+    "type": "personal",
+    "permission": "manage",
+    "permissions": 4095,
+    "createdAt": 1765000000000,
+    "updatedAt": 1765000001000,
+    "memberCount": 1,
+    "travelSafe": true
+   },
+   {
+    "name": "FillOnly",
+    "description": "FillOnly vault",
+    "icon": "vault",
+    "color": "#4f7cff",
+    "id": "6jiksfxe77csartiw3jcjqjo3z",
+    "type": "shared",
+    "permission": "view",
+    "permissions": 1,
+    "createdAt": 1765000000000,
+    "updatedAt": 1765000001000,
+    "memberCount": 1,
+    "travelSafe": false
+   },
+   {
+    "name": "Shared",
+    "description": "Shared vault",
+    "icon": "vault",
+    "color": "#4f7cff",
+    "id": "amsogjl3iyrkje6avyf7git4qr",
+    "type": "shared",
+    "permission": "edit",
+    "permissions": 127,
+    "createdAt": 1765000000000,
+    "updatedAt": 1765000001000,
+    "memberCount": 1,
+    "travelSafe": false
+   },
+   {
+    "name": "team",
+    "description": "team vault",
+    "icon": "vault",
+    "color": "#4f7cff",
+    "id": "pxsyumen3emkjipkrguhecis5h",
+    "type": "shared",
+    "permission": "manage",
+    "permissions": 4095,
+    "createdAt": 1765000000000,
+    "updatedAt": 1765000001000,
+    "memberCount": 1,
+    "travelSafe": false
+   },
+   {
+    "name": "Team",
+    "description": "Team vault",
+    "icon": "vault",
+    "color": "#4f7cff",
+    "id": "nnnagvtjxpzormc5qjgali6wqy",
+    "type": "shared",
+    "permission": "manage",
+    "permissions": 4095,
+    "createdAt": 1765000000000,
+    "updatedAt": 1765000001000,
+    "memberCount": 1,
+    "travelSafe": false
+   }
+  ],
+  "items": {
+   "htay4zgefafleniil3pd4nwnjn": {
+    "title": "GitHub",
+    "category": "LOGIN",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "xxsyeicjsvj5lg5ze3zewe6nwl",
+        "type": "text",
+        "label": "username",
+        "value": "octocat",
+        "purpose": "USERNAME"
+       },
+       {
+        "id": "xvjskpwh5mhlymv4u663zydzbh",
+        "type": "concealed",
+        "label": "password",
+        "value": "gh-pässword-1",
+        "purpose": "PASSWORD"
+       },
+       {
+        "id": "vwavbvzhpeayyiay6bqisjezsx",
+        "type": "otp",
+        "label": "one-time password",
+        "value": "otpauth://totp/GitHub:octocat?secret=JBSWY3DPEHPK3PXP&issuer=GitHub"
+       },
+       {
+        "id": "lc7s4gq3yncoorna5lvst3kich",
+        "type": "text",
+        "label": "backup seed",
+        "value": "GEZDGNBVGY3TQOJQ"
+       }
+      ]
+     },
+     {
+      "id": "tldtpnqb7sqt7edmmbit3cyra7",
+      "title": "Extra",
+      "fields": [
+       {
+        "id": "sdsb65ecg5j3cwayrd2l7vxpsm",
+        "type": "text",
+        "label": "recovery",
+        "value": "extra-recovery"
+       },
+       {
+        "id": "hb6omn7k3w4nmge72ulylvhxfp",
+        "type": "concealed",
+        "label": "password",
+        "value": "section-password"
+       }
+      ]
+     }
+    ],
+    "websites": [
+     {
+      "id": "kcpjqpba7s7g6medgky7om5g3l",
+      "url": "https://www.github.com/login",
+      "label": "website",
+      "autofill": "default"
+     }
+    ],
+    "notes": "line one\nline two",
+    "tags": [
+     "dev",
+     "dev/code"
+    ],
+    "favorite": true,
+    "createdAt": 1765000001000,
+    "updatedAt": 1765000002000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": null,
+    "trashedAt": null,
+    "history": [],
+    "id": "htay4zgefafleniil3pd4nwnjn",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "version": 1
+   },
+   "w3xs5tt4uoub6vk6wleaotne7b": {
+    "title": "Old login",
+    "category": "LOGIN",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "to7dja7wuvmzdebebh3sqerwes",
+        "type": "text",
+        "label": "username",
+        "value": "old-user",
+        "purpose": "USERNAME"
+       },
+       {
+        "id": "l5nbwn6sjvq6fgidn5shsusbzp",
+        "type": "concealed",
+        "label": "password",
+        "value": "old-password",
+        "purpose": "PASSWORD"
+       }
+      ]
+     }
+    ],
+    "websites": [
+     {
+      "id": "q6h5lpw7kkfwuxtza5jcglpmkz",
+      "url": "",
+      "label": "website",
+      "autofill": "default"
+     }
+    ],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000002000,
+    "updatedAt": 1765000004000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": 1765000005000,
+    "trashedAt": null,
+    "history": [],
+    "id": "w3xs5tt4uoub6vk6wleaotne7b",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "version": 2
+   },
+   "yjm7preom6rc54336455s5zpdr": {
+    "title": "Deleted login",
+    "category": "LOGIN",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "2akkradrci7tigtezk3arntuyn",
+        "type": "text",
+        "label": "username",
+        "value": "",
+        "purpose": "USERNAME"
+       },
+       {
+        "id": "5q2z6y47vcm354zqm2nbdm3vfn",
+        "type": "concealed",
+        "label": "password",
+        "value": "deleted-password",
+        "purpose": "PASSWORD"
+       }
+      ]
+     }
+    ],
+    "websites": [
+     {
+      "id": "cyxqebagpphn2uvow6l6i74vfx",
+      "url": "",
+      "label": "website",
+      "autofill": "default"
+     }
+    ],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000003000,
+    "updatedAt": 1765000006000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": null,
+    "trashedAt": 1765000006000,
+    "history": [],
+    "id": "yjm7preom6rc54336455s5zpdr",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "version": 3
+   },
+   "n44h3skxlgxjrl3cradq7tmn4r": {
+    "title": "Same",
+    "category": "LOGIN",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "ycjh57b34suk57hu6hb6ztdgot",
+        "type": "text",
+        "label": "username",
+        "value": "",
+        "purpose": "USERNAME"
+       },
+       {
+        "id": "l5g7gvrdnpbetgwkhgf2ylfqqx",
+        "type": "concealed",
+        "label": "password",
+        "value": "same-active",
+        "purpose": "PASSWORD"
+       }
+      ]
+     }
+    ],
+    "websites": [
+     {
+      "id": "lhhpg6536isbpfmobqgj54qsdc",
+      "url": "",
+      "label": "website",
+      "autofill": "default"
+     }
+    ],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000004000,
+    "updatedAt": 1765000008000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": null,
+    "trashedAt": null,
+    "history": [],
+    "id": "n44h3skxlgxjrl3cradq7tmn4r",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "version": 4
+   },
+   "ijyndfryturysq3pihlterucdf": {
+    "title": "Same",
+    "category": "LOGIN",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "jxovsig7zx5j6r4gcz2smcbppn",
+        "type": "text",
+        "label": "username",
+        "value": "",
+        "purpose": "USERNAME"
+       },
+       {
+        "id": "tzwf5kgoll5ctym7ow7edtcjwb",
+        "type": "concealed",
+        "label": "password",
+        "value": "same-archived",
+        "purpose": "PASSWORD"
+       }
+      ]
+     }
+    ],
+    "websites": [
+     {
+      "id": "t52rjitdru62z5dbbajx552poz",
+      "url": "",
+      "label": "website",
+      "autofill": "default"
+     }
+    ],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000005000,
+    "updatedAt": 1765000010000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": 1765000005000,
+    "trashedAt": null,
+    "history": [],
+    "id": "ijyndfryturysq3pihlterucdf",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "version": 5
+   },
+   "yrlhojabqkpbyb4rjywqdpx5sp": {
+    "title": "a/b?c%d",
+    "category": "PASSWORD",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "fi6phkfvtbx3hkyt6eirmlf7mk",
+        "type": "concealed",
+        "label": "password",
+        "value": "slashes",
+        "purpose": "PASSWORD"
+       }
+      ]
+     }
+    ],
+    "websites": [],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000006000,
+    "updatedAt": 1765000012000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": null,
+    "trashedAt": null,
+    "history": [],
+    "id": "yrlhojabqkpbyb4rjywqdpx5sp",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "version": 6
+   },
+   "oavw3qz6c4rvudvyzwc5u3t7k7": {
+    "title": "Mail",
+    "category": "LOGIN",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "prq5mzd7wyxay5tmcjxv6didke",
+        "type": "text",
+        "label": "email",
+        "value": "me@example.com",
+        "purpose": "USERNAME"
+       },
+       {
+        "id": "ip62icym2sxhaa75not2w53fe7",
+        "type": "concealed",
+        "label": "password",
+        "value": "",
+        "purpose": "PASSWORD"
+       },
+       {
+        "id": "rys74ztlnzngc2iidpejxwzafa",
+        "type": "reference",
+        "label": "sign in with",
+        "value": "Google",
+        "signIn": {
+         "provider": "google",
+         "account": "me@gmail.com"
+        },
+        "ref": "htay4zgefafleniil3pd4nwnjn"
+       },
+       {
+        "id": "c257btlvnzeuv5krbzkuk5fjuq",
+        "type": "reference",
+        "label": "related item",
+        "value": "GitHub",
+        "ref": "htay4zgefafleniil3pd4nwnjn",
+        "related": true
+       }
+      ]
+     }
+    ],
+    "websites": [
+     {
+      "id": "sjxabqm3djpqsyt4bzj3k5q6b7",
+      "url": "mail.example.com",
+      "label": "website",
+      "autofill": "default"
+     }
+    ],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000007000,
+    "updatedAt": 1765000014000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": null,
+    "trashedAt": null,
+    "history": [],
+    "id": "oavw3qz6c4rvudvyzwc5u3t7k7",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "version": 7
+   },
+   "bqzu3nf6l64qqg7qvksslhzvee": {
+    "title": "deploy key",
+    "category": "SSH_KEY",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "sewyq35ssemrj2mdv4oscwdks3",
+        "type": "sshKey",
+        "label": "private key",
+        "value": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACBwCS7A4CPuUA5x0uZJjqERqazaf7IFIIXbMVgy4qX4DAAAAJjWfDJi1nwy\nYgAAAAtzc2gtZWQyNTUxOQAAACBwCS7A4CPuUA5x0uZJjqERqazaf7IFIIXbMVgy4qX4DA\nAAAEA8HbBWqSrb19+Vhdq3bgAJ9pHvH4osk9QKR/t2uhVtsHAJLsDgI+5QDnHS5kmOoRGp\nrNp/sgUghdsxWDLipfgMAAAAD2ZpeHR1cmVAZXhhbXBsZQECAwQFBg==\n-----END OPENSSH PRIVATE KEY-----\n"
+       },
+       {
+        "id": "rt7jb76bsuox4qhujowza3gjhw",
+        "type": "text",
+        "label": "comment",
+        "value": "fixture"
+       }
+      ]
+     }
+    ],
+    "websites": [],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000008000,
+    "updatedAt": 1765000016000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": null,
+    "trashedAt": null,
+    "history": [],
+    "id": "bqzu3nf6l64qqg7qvksslhzvee",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "version": 8
+   },
+   "6gsl776iwma5rqhwsfvl2tp6lv": {
+    "title": "Me",
+    "category": "IDENTITY",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": []
+     },
+     {
+      "id": "p2pxr5dje3id6sedhup2ddba3n",
+      "title": "Identification",
+      "fields": [
+       {
+        "id": "nmyxacqzq4t2ljw4nrld7saohv",
+        "type": "text",
+        "label": "first name",
+        "value": "Ada"
+       },
+       {
+        "id": "ie5rkfmoerw2gmfg3yh4lgree3",
+        "type": "text",
+        "label": "initial",
+        "value": ""
+       },
+       {
+        "id": "beacsweqv5rbylrtcbjvckisik",
+        "type": "text",
+        "label": "last name",
+        "value": "Lovelace"
+       },
+       {
+        "id": "tui4mrp3nlc5bd36gqeabtq5s6",
+        "type": "menu",
+        "label": "sex",
+        "value": "",
+        "options": [
+         "",
+         "Female",
+         "Male",
+         "Non-binary",
+         "Other"
+        ]
+       },
+       {
+        "id": "qicij3zpd2ilxjnk2dqsartjbx",
+        "type": "date",
+        "label": "birth date",
+        "value": ""
+       },
+       {
+        "id": "zgiqg3o5ypmhfxcqzewxwj33iq",
+        "type": "text",
+        "label": "occupation",
+        "value": ""
+       },
+       {
+        "id": "iltdmmcgcnnwslrrt5aqiej2md",
+        "type": "text",
+        "label": "company",
+        "value": ""
+       },
+       {
+        "id": "qjnxaue7zq2uzpv4ihofsyhlrc",
+        "type": "text",
+        "label": "department",
+        "value": ""
+       },
+       {
+        "id": "futozucvz632wluvgilwqkui4o",
+        "type": "text",
+        "label": "job title",
+        "value": ""
+       }
+      ]
+     },
+     {
+      "id": "2osvsfxod33badelznnwyn5loj",
+      "title": "Address",
+      "fields": [
+       {
+        "id": "wceaz64q2snjdivfd4cggfj7ub",
+        "type": "address",
+        "label": "address",
+        "value": "",
+        "address": {
+         "street": "1 Main St",
+         "city": "Springfield",
+         "state": "",
+         "zip": "62701",
+         "country": "US"
+        }
+       },
+       {
+        "id": "wpbp5fyqum27gq6z74org4fbtq",
+        "type": "phone",
+        "label": "default phone",
+        "value": ""
+       },
+       {
+        "id": "gx4nqrsaqktcccfhjg2hd2suvm",
+        "type": "phone",
+        "label": "home",
+        "value": ""
+       },
+       {
+        "id": "a7teetmeeykyfvgflcplgl7jr5",
+        "type": "phone",
+        "label": "cell",
+        "value": ""
+       },
+       {
+        "id": "bfne4qfo7nlz5px4bwbulbtti5",
+        "type": "phone",
+        "label": "business",
+        "value": ""
+       }
+      ]
+     },
+     {
+      "id": "a7obzc4ut3nl6xq46jj2bqvgud",
+      "title": "Internet Details",
+      "fields": [
+       {
+        "id": "pk2vzu6ggdxo5vnlu7s4v4o7ld",
+        "type": "text",
+        "label": "username",
+        "value": ""
+       },
+       {
+        "id": "lqvwufr24ianduph6lladfnia4",
+        "type": "text",
+        "label": "reminder question",
+        "value": ""
+       },
+       {
+        "id": "4jl64irx6gy52ncvshbjxfk4db",
+        "type": "concealed",
+        "label": "reminder answer",
+        "value": ""
+       },
+       {
+        "id": "uu677bvilqxofznj7hbcnkuaxb",
+        "type": "email",
+        "label": "email",
+        "value": ""
+       },
+       {
+        "id": "eeq75t6i4rtjd5oadqwel5l5mj",
+        "type": "url",
+        "label": "website",
+        "value": ""
+       }
+      ]
+     }
+    ],
+    "websites": [],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000009000,
+    "updatedAt": 1765000018000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": null,
+    "trashedAt": null,
+    "history": [],
+    "id": "6gsl776iwma5rqhwsfvl2tp6lv",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "version": 9
+   },
+   "3ycdptdma6rd3zgaxny5xpz5cu": {
+    "title": "Visa card",
+    "category": "CREDIT_CARD",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "emvteu35f7shwzfhr4u36uhjvd",
+        "type": "text",
+        "label": "cardholder name",
+        "value": ""
+       },
+       {
+        "id": "g5myyy7rxm5qjstmwyqvbzip5a",
+        "type": "creditCardType",
+        "label": "type",
+        "value": "",
+        "options": [
+         "Visa",
+         "Mastercard",
+         "American Express",
+         "Discover",
+         "Diners Club",
+         "JCB",
+         "UnionPay",
+         "Maestro",
+         "RuPay",
+         "Other"
+        ]
+       },
+       {
+        "id": "6wt4jhqoqceizkjvqroby2brqw",
+        "type": "creditCardNumber",
+        "label": "number",
+        "value": "4111111111111111"
+       },
+       {
+        "id": "bztslodekz3p2rct3rpieytqwy",
+        "type": "concealed",
+        "label": "verification number",
+        "value": "123"
+       },
+       {
+        "id": "si26hslfubdxltdxc4gmxumylv",
+        "type": "monthYear",
+        "label": "expiry date",
+        "value": ""
+       },
+       {
+        "id": "dsw766wjo75o2l7gj4ez6drthm",
+        "type": "monthYear",
+        "label": "valid from",
+        "value": ""
+       }
+      ]
+     },
+     {
+      "id": "mvnbvo5fhvcxdhhj3cgmhx47y5",
+      "title": "Contact Information",
+      "fields": [
+       {
+        "id": "456v67fcxkoy2vzsexspuxhg4u",
+        "type": "text",
+        "label": "issuing bank",
+        "value": ""
+       },
+       {
+        "id": "pkmdahmovjuulu3sghkvhetbp3",
+        "type": "phone",
+        "label": "phone (local)",
+        "value": ""
+       },
+       {
+        "id": "jdlvhv67mftmpzokxewctfdjbe",
+        "type": "phone",
+        "label": "phone (toll free)",
+        "value": ""
+       },
+       {
+        "id": "ttlyocxu72igtl5cd2aut75qme",
+        "type": "phone",
+        "label": "phone (intl)",
+        "value": ""
+       },
+       {
+        "id": "be67xvqwtbokj67xoqeadlzww5",
+        "type": "url",
+        "label": "website",
+        "value": ""
+       }
+      ]
+     },
+     {
+      "id": "ceioskhttxldyg2xyzwakfzmwz",
+      "title": "Additional Details",
+      "fields": [
+       {
+        "id": "be2zrbiazcfnnl4exsbqltfsaz",
+        "type": "concealed",
+        "label": "PIN",
+        "value": ""
+       },
+       {
+        "id": "pux6dgkfjmeaeyfs7kj5eb6qpb",
+        "type": "text",
+        "label": "credit limit",
+        "value": ""
+       },
+       {
+        "id": "7fbjabpu2v4bnhzki3hytdwzv7",
+        "type": "text",
+        "label": "cash withdrawal limit",
+        "value": ""
+       },
+       {
+        "id": "u5ujpysmianvwdpolllefyfqkn",
+        "type": "text",
+        "label": "interest rate",
+        "value": ""
+       },
+       {
+        "id": "p4zgkflej6a2tdssv5h4afi2hq",
+        "type": "text",
+        "label": "issue number",
+        "value": ""
+       }
+      ]
+     }
+    ],
+    "websites": [],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000010000,
+    "updatedAt": 1765000020000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": null,
+    "trashedAt": null,
+    "history": [],
+    "id": "3ycdptdma6rd3zgaxny5xpz5cu",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "version": 10
+   },
+   "jgmze7zekv4xfkfl3igd7d6dog": {
+    "title": "Passkey site",
+    "category": "LOGIN",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "oi4cx6fcax7ig7woqzujwqxuhf",
+        "type": "text",
+        "label": "username",
+        "value": "",
+        "purpose": "USERNAME"
+       },
+       {
+        "id": "jccei4bsakhvo5sosy7c7sts44",
+        "type": "concealed",
+        "label": "password",
+        "value": "",
+        "purpose": "PASSWORD"
+       },
+       {
+        "id": "2gr7ipts7wsgqrkt7lgogk7cer",
+        "type": "passkey",
+        "label": "passkey",
+        "value": "",
+        "passkey": {
+         "credentialId": "AAAA",
+         "rpId": "example.com",
+         "rpName": "Example",
+         "userHandle": "BBBB",
+         "userName": "me",
+         "userDisplayName": "Me",
+         "privateKeyJwk": {
+          "kty": "EC"
+         },
+         "publicKeyCose": "CCCC",
+         "signCount": 0,
+         "createdAt": 1765000000000
+        }
+       }
+      ]
+     }
+    ],
+    "websites": [
+     {
+      "id": "5sedyx7igmnunqljrhnyz7cden",
+      "url": "",
+      "label": "website",
+      "autofill": "default"
+     }
+    ],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000011000,
+    "updatedAt": 1765000022000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": null,
+    "trashedAt": null,
+    "history": [],
+    "id": "jgmze7zekv4xfkfl3igd7d6dog",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "version": 11
+   },
+   "glmmtzgpodyfpk36nifsxv4sul": {
+    "title": "Contract",
+    "category": "DOCUMENT",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "itlt2xts4vxaebju54iiusbbps",
+        "type": "file",
+        "label": "document",
+        "value": "contract.txt",
+        "file": {
+         "fileId": "file-jfevhxmyrunhbfw7fjn22inb6i",
+         "name": "contract.txt",
+         "size": 18,
+         "mime": "text/plain",
+         "sha256": "z9Ord9gfQemCaD59M5V2g/RDJH3NPa735jd3FgAXatw="
+        }
+       }
+      ]
+     }
+    ],
+    "websites": [],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000012000,
+    "updatedAt": 1765000024000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": null,
+    "trashedAt": null,
+    "history": [],
+    "id": "glmmtzgpodyfpk36nifsxv4sul",
+    "vaultId": "in46qr77ywpf7m33v6fismugxz",
+    "version": 12
+   },
+   "wemt2d46nti76af3broeb7up7j": {
+    "title": "AWS",
+    "category": "SERVER",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "p6jonl774pnwkejrrf4bgzepzw",
+        "type": "url",
+        "label": "URL",
+        "value": "https://aws.example.com"
+       },
+       {
+        "id": "7xasdb54vka5bcforbzsqpv4uf",
+        "type": "text",
+        "label": "username",
+        "value": "admin",
+        "purpose": "USERNAME"
+       },
+       {
+        "id": "4ewonqtgyakkqhkjifg5qds2yy",
+        "type": "concealed",
+        "label": "password",
+        "value": "aws-password",
+        "purpose": "PASSWORD"
+       }
+      ]
+     },
+     {
+      "id": "pjz77kuwbhz7sv26s2vkn4mzxq",
+      "title": "Admin Console",
+      "fields": [
+       {
+        "id": "67ft4ooun53xlgd3xlmtjfm4iy",
+        "type": "url",
+        "label": "admin console URL",
+        "value": ""
+       },
+       {
+        "id": "tfhzyj3uxocxh2cjtkvuy46b6h",
+        "type": "text",
+        "label": "admin console username",
+        "value": ""
+       },
+       {
+        "id": "wgs2jmxc2h6nmc5czorz5tvlnu",
+        "type": "concealed",
+        "label": "console password",
+        "value": ""
+       }
+      ]
+     },
+     {
+      "id": "n4xbnvgvwr37bzgmlhtt5uvedg",
+      "title": "Hosting Provider",
+      "fields": [
+       {
+        "id": "ng4ir5ppz56fopk7lje5carimt",
+        "type": "text",
+        "label": "name",
+        "value": ""
+       },
+       {
+        "id": "j4defi3r2ce2zofqjdpi5pj43i",
+        "type": "url",
+        "label": "website",
+        "value": ""
+       },
+       {
+        "id": "4lnftl5rxyg7fs6adhm3tjozbw",
+        "type": "url",
+        "label": "support URL",
+        "value": ""
+       },
+       {
+        "id": "4f5e2wu46jutr7yakkyk6wjnc7",
+        "type": "phone",
+        "label": "support phone",
+        "value": ""
+       }
+      ]
+     },
+     {
+      "id": "sec-server",
+      "title": "Server",
+      "fields": [
+       {
+        "id": "ng6fu46shbl43jbt5tnpkgjkin",
+        "type": "text",
+        "label": "port",
+        "value": "5432"
+       },
+       {
+        "id": "ez5nf3ihaxduxwwnkj4i3d3zac",
+        "type": "concealed",
+        "label": "token",
+        "value": "aws-token"
+       }
+      ]
+     }
+    ],
+    "websites": [],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000013000,
+    "updatedAt": 1765000026000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": null,
+    "trashedAt": null,
+    "history": [],
+    "id": "wemt2d46nti76af3broeb7up7j",
+    "vaultId": "amsogjl3iyrkje6avyf7git4qr",
+    "version": 13
+   },
+   "nkxioteuzbg3cybqba35fibrss": {
+    "title": "twin",
+    "category": "LOGIN",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "vsex4xjwy2sdkzo65da44dzbyl",
+        "type": "text",
+        "label": "username",
+        "value": "",
+        "purpose": "USERNAME"
+       },
+       {
+        "id": "ibztux75ymj4t4xso6a6lj4m4b",
+        "type": "concealed",
+        "label": "password",
+        "value": "twin-1",
+        "purpose": "PASSWORD"
+       }
+      ]
+     }
+    ],
+    "websites": [
+     {
+      "id": "7xwhi5uozjvmhsczwvem3vat7j",
+      "url": "",
+      "label": "website",
+      "autofill": "default"
+     }
+    ],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000014000,
+    "updatedAt": 1765000028000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": null,
+    "trashedAt": null,
+    "history": [],
+    "id": "nkxioteuzbg3cybqba35fibrss",
+    "vaultId": "amsogjl3iyrkje6avyf7git4qr",
+    "version": 14
+   },
+   "5ztivvjiscrmnd5b4h4x5bsszg": {
+    "title": "twin",
+    "category": "LOGIN",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "jdyjvtpm2vw6c6y6dkbgaqcjab",
+        "type": "text",
+        "label": "username",
+        "value": "",
+        "purpose": "USERNAME"
+       },
+       {
+        "id": "lgscpfgqce4nqbr5rqdwg5vupb",
+        "type": "concealed",
+        "label": "password",
+        "value": "twin-2",
+        "purpose": "PASSWORD"
+       }
+      ]
+     }
+    ],
+    "websites": [
+     {
+      "id": "tgiskswrzkegsnnpwxjdebpwxa",
+      "url": "",
+      "label": "website",
+      "autofill": "default"
+     }
+    ],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000015000,
+    "updatedAt": 1765000030000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": null,
+    "trashedAt": null,
+    "history": [],
+    "id": "5ztivvjiscrmnd5b4h4x5bsszg",
+    "vaultId": "amsogjl3iyrkje6avyf7git4qr",
+    "version": 15
+   },
+   "dgctt26j6ju6cthcqkxafsalgd": {
+    "title": "Production",
+    "category": "ENVIRONMENT",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "q3cebtldqvh35tx4hl6dv45dlp",
+        "type": "concealed",
+        "label": "API_KEY",
+        "value": "sk_live_123"
+       },
+       {
+        "id": "b6wwlpy4c4wzrwmorreyj5mc6m",
+        "type": "text",
+        "label": "REGION",
+        "value": "eu-west-1"
+       },
+       {
+        "id": "tundqosrspp6cdtv4r7wh4xxmu",
+        "type": "concealed",
+        "label": "API_KEY",
+        "value": "ignored duplicate"
+       },
+       {
+        "id": "5d4qnw4zd6u3y5zybfwifn7hiq",
+        "type": "text",
+        "label": "not a name",
+        "value": "x"
+       },
+       {
+        "id": "mhbjqwjpln3aqlzls7mophveet",
+        "type": "file",
+        "label": "FILE",
+        "value": "f"
+       }
+      ]
+     }
+    ],
+    "websites": [],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000016000,
+    "updatedAt": 1765000032000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": null,
+    "trashedAt": null,
+    "history": [],
+    "id": "dgctt26j6ju6cthcqkxafsalgd",
+    "vaultId": "amsogjl3iyrkje6avyf7git4qr",
+    "version": 16
+   },
+   "wlesjwxtljwybov7twr5f2trk7": {
+    "title": "Fill",
+    "category": "LOGIN",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "h2wsnfw4g5o7ii67lnhupd5tlb",
+        "type": "text",
+        "label": "username",
+        "value": "fill-user",
+        "purpose": "USERNAME"
+       },
+       {
+        "id": "irbrb3e6puhht7657ey6wrrvwb",
+        "type": "concealed",
+        "label": "password",
+        "value": "fill-password",
+        "purpose": "PASSWORD"
+       }
+      ]
+     }
+    ],
+    "websites": [
+     {
+      "id": "thl7asddjzzkjce7xbomhfo6in",
+      "url": "",
+      "label": "website",
+      "autofill": "default"
+     }
+    ],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000017000,
+    "updatedAt": 1765000034000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": null,
+    "trashedAt": null,
+    "history": [],
+    "id": "wlesjwxtljwybov7twr5f2trk7",
+    "vaultId": "6jiksfxe77csartiw3jcjqjo3z",
+    "version": 17
+   },
+   "k2ht6vv43wppqfqfqwhbsa25dl": {
+    "title": "Hidden env",
+    "category": "ENVIRONMENT",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "lze7pdnih6onmtb4jyjgnhwzss",
+        "type": "concealed",
+        "label": "TOKEN",
+        "value": "t"
+       },
+       {
+        "id": "4xh4kuhidfc2l2p4u3n3mjsos2",
+        "type": "text",
+        "label": "PUBLIC",
+        "value": "p"
+       }
+      ]
+     }
+    ],
+    "websites": [],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000018000,
+    "updatedAt": 1765000036000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": null,
+    "trashedAt": null,
+    "history": [],
+    "id": "k2ht6vv43wppqfqfqwhbsa25dl",
+    "vaultId": "6jiksfxe77csartiw3jcjqjo3z",
+    "version": 18
+   },
+   "nnrp334yfq5jwki3tlvylmysrq": {
+    "title": "In team A",
+    "category": "LOGIN",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "yfj4tls3mzy3is44ethnjfm5bg",
+        "type": "text",
+        "label": "username",
+        "value": "",
+        "purpose": "USERNAME"
+       },
+       {
+        "id": "qu33znn67tewfjb6yybn7tpf34",
+        "type": "concealed",
+        "label": "password",
+        "value": "team-a",
+        "purpose": "PASSWORD"
+       }
+      ]
+     }
+    ],
+    "websites": [
+     {
+      "id": "2iziexdv43l6bgzu6y36hswz3x",
+      "url": "",
+      "label": "website",
+      "autofill": "default"
+     }
+    ],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000019000,
+    "updatedAt": 1765000038000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": null,
+    "trashedAt": null,
+    "history": [],
+    "id": "nnrp334yfq5jwki3tlvylmysrq",
+    "vaultId": "nnnagvtjxpzormc5qjgali6wqy",
+    "version": 19
+   },
+   "i7bpc2q3w6vbsvb3jwokmx642w": {
+    "title": "In team B",
+    "category": "LOGIN",
+    "sections": [
+     {
+      "id": "main",
+      "title": "",
+      "fields": [
+       {
+        "id": "drc5d5potyplh5j55mo3jjmyyn",
+        "type": "text",
+        "label": "username",
+        "value": "",
+        "purpose": "USERNAME"
+       },
+       {
+        "id": "fntb2nqrzbbmtt36kz7egczx2n",
+        "type": "concealed",
+        "label": "password",
+        "value": "team-b",
+        "purpose": "PASSWORD"
+       }
+      ]
+     }
+    ],
+    "websites": [
+     {
+      "id": "2sujvureb4digfdnuttvpu4sjc",
+      "url": "",
+      "label": "website",
+      "autofill": "default"
+     }
+    ],
+    "notes": "",
+    "tags": [],
+    "favorite": false,
+    "createdAt": 1765000020000,
+    "updatedAt": 1765000040000,
+    "createdBy": "user-1",
+    "updatedBy": "user-1",
+    "archivedAt": null,
+    "trashedAt": null,
+    "history": [],
+    "id": "i7bpc2q3w6vbsvb3jwokmx642w",
+    "vaultId": "pxsyumen3emkjipkrguhecis5h",
+    "version": 20
+   }
+  },
+  "subtitles": {
+   "htay4zgefafleniil3pd4nwnjn": "octocat",
+   "w3xs5tt4uoub6vk6wleaotne7b": "old-user",
+   "yjm7preom6rc54336455s5zpdr": "",
+   "n44h3skxlgxjrl3cradq7tmn4r": "",
+   "ijyndfryturysq3pihlterucdf": "",
+   "yrlhojabqkpbyb4rjywqdpx5sp": "",
+   "oavw3qz6c4rvudvyzwc5u3t7k7": "mail.example.com",
+   "bqzu3nf6l64qqg7qvksslhzvee": "SSH key",
+   "6gsl776iwma5rqhwsfvl2tp6lv": "Ada Lovelace",
+   "3ycdptdma6rd3zgaxny5xpz5cu": "Visa •••• 1111",
+   "jgmze7zekv4xfkfl3igd7d6dog": "",
+   "glmmtzgpodyfpk36nifsxv4sul": "contract.txt",
+   "wemt2d46nti76af3broeb7up7j": "https://aws.example.com",
+   "nkxioteuzbg3cybqba35fibrss": "",
+   "5ztivvjiscrmnd5b4h4x5bsszg": "",
+   "dgctt26j6ju6cthcqkxafsalgd": "",
+   "wlesjwxtljwybov7twr5f2trk7": "fill-user",
+   "k2ht6vv43wppqfqfqwhbsa25dl": "",
+   "nnrp334yfq5jwki3tlvylmysrq": "",
+   "i7bpc2q3w6vbsvb3jwokmx642w": ""
+  },
+  "environmentList": [
+   "k2ht6vv43wppqfqfqwhbsa25dl",
+   "dgctt26j6ju6cthcqkxafsalgd"
+  ]
+ },
+ "now": 1765432100000,
+ "refs": [
+  {
+   "ref": "opw://Personal/GitHub/password",
+   "parsed": {
+    "vault": "Personal",
+    "item": "GitHub",
+    "section": null,
+    "field": "password",
+    "attribute": "value",
+    "raw": "opw://Personal/GitHub/password"
+   },
+   "value": "gh-pässword-1"
+  },
+  {
+   "ref": "opw://personal/github/USERNAME",
+   "parsed": {
+    "vault": "personal",
+    "item": "github",
+    "section": null,
+    "field": "USERNAME",
+    "attribute": "value",
+    "raw": "opw://personal/github/USERNAME"
+   },
+   "value": "octocat"
+  },
+  {
+   "ref": "opw://in46qr77ywpf7m33v6fismugxz/htay4zgefafleniil3pd4nwnjn/xvjskpwh5mhlymv4u663zydzbh",
+   "parsed": {
+    "vault": "in46qr77ywpf7m33v6fismugxz",
+    "item": "htay4zgefafleniil3pd4nwnjn",
+    "section": null,
+    "field": "xvjskpwh5mhlymv4u663zydzbh",
+    "attribute": "value",
+    "raw": "opw://in46qr77ywpf7m33v6fismugxz/htay4zgefafleniil3pd4nwnjn/xvjskpwh5mhlymv4u663zydzbh"
+   },
+   "value": "gh-pässword-1"
+  },
+  {
+   "ref": "opw://Personal/GitHub/one-time password?attribute=otp",
+   "parsed": {
+    "vault": "Personal",
+    "item": "GitHub",
+    "section": null,
+    "field": "one-time password",
+    "attribute": "otp",
+    "raw": "opw://Personal/GitHub/one-time password?attribute=otp"
+   },
+   "value": "392398"
+  },
+  {
+   "ref": "opw://Personal/GitHub/one-time password?attribute=TOTP",
+   "parsed": {
+    "vault": "Personal",
+    "item": "GitHub",
+    "section": null,
+    "field": "one-time password",
+    "attribute": "totp",
+    "raw": "opw://Personal/GitHub/one-time password?attribute=TOTP"
+   },
+   "value": "392398"
+  },
+  {
+   "ref": "opw://Personal/GitHub/backup seed?attribute=otp",
+   "parsed": {
+    "vault": "Personal",
+    "item": "GitHub",
+    "section": null,
+    "field": "backup seed",
+    "attribute": "otp",
+    "raw": "opw://Personal/GitHub/backup seed?attribute=otp"
+   },
+   "value": "710761"
+  },
+  {
+   "ref": "opw://Personal/GitHub/username?attribute=otp",
+   "error": {
+    "code": "not_found",
+    "message": "\"username\" in \"GitHub\" isn't a one-time password field (opw://Personal/GitHub/username?attribute=otp)",
+    "hint": null
+   }
+  },
+  {
+   "ref": "opw://Personal/GitHub/password?attribute=type",
+   "parsed": {
+    "vault": "Personal",
+    "item": "GitHub",
+    "section": null,
+    "field": "password",
+    "attribute": "type",
+    "raw": "opw://Personal/GitHub/password?attribute=type"
+   },
+   "value": "concealed"
+  },
+  {
+   "ref": "opw://Personal/GitHub/password?attribute=id",
+   "parsed": {
+    "vault": "Personal",
+    "item": "GitHub",
+    "section": null,
+    "field": "password",
+    "attribute": "id",
+    "raw": "opw://Personal/GitHub/password?attribute=id"
+   },
+   "value": "xvjskpwh5mhlymv4u663zydzbh"
+  },
+  {
+   "ref": "opw://Personal/GitHub/Password?attribute=label",
+   "parsed": {
+    "vault": "Personal",
+    "item": "GitHub",
+    "section": null,
+    "field": "Password",
+    "attribute": "label",
+    "raw": "opw://Personal/GitHub/Password?attribute=label"
+   },
+   "value": "password"
+  },
+  {
+   "ref": "opw://Personal/GitHub/notesPlain",
+   "parsed": {
+    "vault": "Personal",
+    "item": "GitHub",
+    "section": null,
+    "field": "notesPlain",
+    "attribute": "value",
+    "raw": "opw://Personal/GitHub/notesPlain"
+   },
+   "value": "line one\nline two"
+  },
+  {
+   "ref": "opw://Personal/GitHub/notes",
+   "parsed": {
+    "vault": "Personal",
+    "item": "GitHub",
+    "section": null,
+    "field": "notes",
+    "attribute": "value",
+    "raw": "opw://Personal/GitHub/notes"
+   },
+   "value": "line one\nline two"
+  },
+  {
+   "ref": "opw://Personal/GitHub/title",
+   "parsed": {
+    "vault": "Personal",
+    "item": "GitHub",
+    "section": null,
+    "field": "title",
+    "attribute": "value",
+    "raw": "opw://Personal/GitHub/title"
+   },
+   "value": "GitHub"
+  },
+  {
+   "ref": "opw://Personal/GitHub/website",
+   "parsed": {
+    "vault": "Personal",
+    "item": "GitHub",
+    "section": null,
+    "field": "website",
+    "attribute": "value",
+    "raw": "opw://Personal/GitHub/website"
+   },
+   "value": "https://www.github.com/login"
+  },
+  {
+   "ref": "opw://Personal/GitHub/url",
+   "parsed": {
+    "vault": "Personal",
+    "item": "GitHub",
+    "section": null,
+    "field": "url",
+    "attribute": "value",
+    "raw": "opw://Personal/GitHub/url"
+   },
+   "value": "https://www.github.com/login"
+  },
+  {
+   "ref": "opw://Personal/GitHub/website?attribute=label",
+   "parsed": {
+    "vault": "Personal",
+    "item": "GitHub",
+    "section": null,
+    "field": "website",
+    "attribute": "label",
+    "raw": "opw://Personal/GitHub/website?attribute=label"
+   },
+   "value": "website"
+  },
+  {
+   "ref": "opw://Personal/GitHub/website?attribute=type",
+   "error": {
+    "code": "not_found",
+    "message": "No field \"website\" in \"GitHub\" (opw://Personal/GitHub/website?attribute=type)",
+    "hint": "Fields: username, password, one-time password, backup seed, recovery, password"
+   }
+  },
+  {
+   "ref": "opw://Personal/GitHub/recovery",
+   "parsed": {
+    "vault": "Personal",
+    "item": "GitHub",
+    "section": null,
+    "field": "recovery",
+    "attribute": "value",
+    "raw": "opw://Personal/GitHub/recovery"
+   },
+   "value": "extra-recovery"
+  },
+  {
+   "ref": "opw://Personal/GitHub/Extra/password",
+   "parsed": {
+    "vault": "Personal",
+    "item": "GitHub",
+    "section": "Extra",
+    "field": "password",
+    "attribute": "value",
+    "raw": "opw://Personal/GitHub/Extra/password"
+   },
+   "value": "section-password"
+  },
+  {
+   "ref": "opw://Personal/GitHub/extra/RECOVERY",
+   "parsed": {
+    "vault": "Personal",
+    "item": "GitHub",
+    "section": "extra",
+    "field": "RECOVERY",
+    "attribute": "value",
+    "raw": "opw://Personal/GitHub/extra/RECOVERY"
+   },
+   "value": "extra-recovery"
+  },
+  {
+   "ref": "opw://Personal/GitHub/Nope/password",
+   "error": {
+    "code": "not_found",
+    "message": "No section \"Nope\" in \"GitHub\" (opw://Personal/GitHub/Nope/password)",
+    "hint": null
+   }
+  },
+  {
+   "ref": "opw://Personal/GitHub/nope",
+   "error": {
+    "code": "not_found",
+    "message": "No field \"nope\" in \"GitHub\" (opw://Personal/GitHub/nope)",
+    "hint": "Fields: username, password, one-time password, backup seed, recovery, password"
+   }
+  },
+  {
+   "ref": "opw://Personal/github.com/password",
+   "parsed": {
+    "vault": "Personal",
+    "item": "github.com",
+    "section": null,
+    "field": "password",
+    "attribute": "value",
+    "raw": "opw://Personal/github.com/password"
+   },
+   "value": "gh-pässword-1"
+  },
+  {
+   "ref": "opw://Personal/Nope/password",
+   "error": {
+    "code": "not_found",
+    "message": "No item \"Nope\" in vault \"Personal\"",
+    "hint": "Use the item's name or id."
+   }
+  },
+  {
+   "ref": "opw://Nope/GitHub/password",
+   "error": {
+    "code": "not_found",
+    "message": "No vault \"Nope\"",
+    "hint": "Vaults: Personal, FillOnly, Shared, team, Team"
+   }
+  },
+  {
+   "ref": "opw://Personal/Old login/password",
+   "parsed": {
+    "vault": "Personal",
+    "item": "Old login",
+    "section": null,
+    "field": "password",
+    "attribute": "value",
+    "raw": "opw://Personal/Old login/password"
+   },
+   "value": "old-password"
+  },
+  {
+   "ref": "opw://Personal/Deleted login/password",
+   "error": {
+    "code": "not_found",
+    "message": "No item \"Deleted login\" in vault \"Personal\"",
+    "hint": "Use the item's name or id."
+   }
+  },
+  {
+   "ref": "opw://Personal/Same/password",
+   "parsed": {
+    "vault": "Personal",
+    "item": "Same",
+    "section": null,
+    "field": "password",
+    "attribute": "value",
+    "raw": "opw://Personal/Same/password"
+   },
+   "value": "same-active"
+  },
+  {
+   "ref": "opw://Personal/a%2Fb%3Fc%25d/password",
+   "parsed": {
+    "vault": "Personal",
+    "item": "a/b?c%d",
+    "section": null,
+    "field": "password",
+    "attribute": "value",
+    "raw": "opw://Personal/a%2Fb%3Fc%25d/password"
+   },
+   "value": "slashes"
+  },
+  {
+   "ref": "opw://Personal/Mail/username",
+   "parsed": {
+    "vault": "Personal",
+    "item": "Mail",
+    "section": null,
+    "field": "username",
+    "attribute": "value",
+    "raw": "opw://Personal/Mail/username"
+   },
+   "value": "me@example.com"
+  },
+  {
+   "ref": "opw://Personal/Mail/sign in with",
+   "parsed": {
+    "vault": "Personal",
+    "item": "Mail",
+    "section": null,
+    "field": "sign in with",
+    "attribute": "value",
+    "raw": "opw://Personal/Mail/sign in with"
+   },
+   "value": "google:me@gmail.com"
+  },
+  {
+   "ref": "opw://Personal/Mail/related item",
+   "parsed": {
+    "vault": "Personal",
+    "item": "Mail",
+    "section": null,
+    "field": "related item",
+    "attribute": "value",
+    "raw": "opw://Personal/Mail/related item"
+   },
+   "value": "htay4zgefafleniil3pd4nwnjn"
+  },
+  {
+   "ref": "opw://Personal/mail.example.com/email",
+   "parsed": {
+    "vault": "Personal",
+    "item": "mail.example.com",
+    "section": null,
+    "field": "email",
+    "attribute": "value",
+    "raw": "opw://Personal/mail.example.com/email"
+   },
+   "value": "me@example.com"
+  },
+  {
+   "ref": "opw://Personal/deploy key/private key?attribute=public-key",
+   "parsed": {
+    "vault": "Personal",
+    "item": "deploy key",
+    "section": null,
+    "field": "private key",
+    "attribute": "public-key",
+    "raw": "opw://Personal/deploy key/private key?attribute=public-key"
+   },
+   "value": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHAJLsDgI+5QDnHS5kmOoRGprNp/sgUghdsxWDLipfgM"
+  },
+  {
+   "ref": "opw://Personal/deploy key/private key?attribute=fingerprint",
+   "parsed": {
+    "vault": "Personal",
+    "item": "deploy key",
+    "section": null,
+    "field": "private key",
+    "attribute": "fingerprint",
+    "raw": "opw://Personal/deploy key/private key?attribute=fingerprint"
+   },
+   "value": "SHA256:+D5leWBIvXx8vOFyjOYIrvvx3OY5Y/S44lvG29G8J3c"
+  },
+  {
+   "ref": "opw://Personal/deploy key/comment?attribute=fingerprint",
+   "error": {
+    "code": "not_found",
+    "message": "\"comment\" in \"deploy key\" isn't an SSH key (opw://Personal/deploy key/comment?attribute=fingerprint)",
+    "hint": null
+   }
+  },
+  {
+   "ref": "opw://Personal/Me/address",
+   "parsed": {
+    "vault": "Personal",
+    "item": "Me",
+    "section": null,
+    "field": "address",
+    "attribute": "value",
+    "raw": "opw://Personal/Me/address"
+   },
+   "value": "1 Main St, Springfield, 62701, US"
+  },
+  {
+   "ref": "opw://Personal/Me/first name",
+   "parsed": {
+    "vault": "Personal",
+    "item": "Me",
+    "section": null,
+    "field": "first name",
+    "attribute": "value",
+    "raw": "opw://Personal/Me/first name"
+   },
+   "value": "Ada"
+  },
+  {
+   "ref": "opw://Personal/Visa card/number",
+   "parsed": {
+    "vault": "Personal",
+    "item": "Visa card",
+    "section": null,
+    "field": "number",
+    "attribute": "value",
+    "raw": "opw://Personal/Visa card/number"
+   },
+   "value": "4111111111111111"
+  },
+  {
+   "ref": "opw://Personal/Passkey site/passkey",
+   "error": {
+    "code": "invalid",
+    "message": "\"passkey\" is a passkey: its private key never leaves OpenPassword (opw://Personal/Passkey site/passkey)",
+    "hint": null
+   }
+  },
+  {
+   "ref": "opw://Personal/Passkey site/passkey?attribute=type",
+   "parsed": {
+    "vault": "Personal",
+    "item": "Passkey site",
+    "section": null,
+    "field": "passkey",
+    "attribute": "type",
+    "raw": "opw://Personal/Passkey site/passkey?attribute=type"
+   },
+   "value": "passkey"
+  },
+  {
+   "ref": "opw://Personal/Contract/document",
+   "parsed": {
+    "vault": "Personal",
+    "item": "Contract",
+    "section": null,
+    "field": "document",
+    "attribute": "value",
+    "raw": "opw://Personal/Contract/document"
+   },
+   "value": {
+    "bytes": "ZmlsZSBjb250ZW50cyDinJMK"
+   }
+  },
+  {
+   "ref": "opw://Shared/AWS/Server/port",
+   "parsed": {
+    "vault": "Shared",
+    "item": "AWS",
+    "section": "Server",
+    "field": "port",
+    "attribute": "value",
+    "raw": "opw://Shared/AWS/Server/port"
+   },
+   "value": "5432"
+  },
+  {
+   "ref": "opw://Shared/AWS/sec-server/token",
+   "parsed": {
+    "vault": "Shared",
+    "item": "AWS",
+    "section": "sec-server",
+    "field": "token",
+    "attribute": "value",
+    "raw": "opw://Shared/AWS/sec-server/token"
+   },
+   "value": "aws-token"
+  },
+  {
+   "ref": "opw://Shared/AWS/port",
+   "parsed": {
+    "vault": "Shared",
+    "item": "AWS",
+    "section": null,
+    "field": "port",
+    "attribute": "value",
+    "raw": "opw://Shared/AWS/port"
+   },
+   "value": "5432"
+  },
+  {
+   "ref": "opw://Shared/AWS/URL",
+   "parsed": {
+    "vault": "Shared",
+    "item": "AWS",
+    "section": null,
+    "field": "URL",
+    "attribute": "value",
+    "raw": "opw://Shared/AWS/URL"
+   },
+   "value": "https://aws.example.com"
+  },
+  {
+   "ref": "opw://Shared/twin/password",
+   "error": {
+    "code": "ambiguous",
+    "message": "More than one item matches \"twin\":\n  nkxioteuzbg3cybqba35fibrss  twin  (vault Shared)\n  5ztivvjiscrmnd5b4h4x5bsszg  twin  (vault Shared)",
+    "hint": "Use the item id instead, or name the vault."
+   }
+  },
+  {
+   "ref": "opw://Shared/Production/API_KEY",
+   "parsed": {
+    "vault": "Shared",
+    "item": "Production",
+    "section": null,
+    "field": "API_KEY",
+    "attribute": "value",
+    "raw": "opw://Shared/Production/API_KEY"
+   },
+   "value": "sk_live_123"
+  },
+  {
+   "ref": "opw://FillOnly/Fill/password",
+   "error": {
+    "code": "forbidden",
+    "message": "Your permissions in \"FillOnly\" don't include viewing and copying passwords (opw://FillOnly/Fill/password)",
+    "hint": null
+   }
+  },
+  {
+   "ref": "opw://FillOnly/Fill/password?attribute=label",
+   "parsed": {
+    "vault": "FillOnly",
+    "item": "Fill",
+    "section": null,
+    "field": "password",
+    "attribute": "label",
+    "raw": "opw://FillOnly/Fill/password?attribute=label"
+   },
+   "value": "password"
+  },
+  {
+   "ref": "opw://FillOnly/Fill/username",
+   "parsed": {
+    "vault": "FillOnly",
+    "item": "Fill",
+    "section": null,
+    "field": "username",
+    "attribute": "value",
+    "raw": "opw://FillOnly/Fill/username"
+   },
+   "value": "fill-user"
+  },
+  {
+   "ref": "opw://Team/In team A/password",
+   "error": {
+    "code": "ambiguous",
+    "message": "More than one vault matches \"Team\":\n  pxsyumen3emkjipkrguhecis5h  team\n  nnnagvtjxpzormc5qjgali6wqy  Team",
+    "hint": "Use the vault id instead."
+   }
+  },
+  {
+   "ref": "opw://nnnagvtjxpzormc5qjgali6wqy/In team A/password",
+   "parsed": {
+    "vault": "nnnagvtjxpzormc5qjgali6wqy",
+    "item": "In team A",
+    "section": null,
+    "field": "password",
+    "attribute": "value",
+    "raw": "opw://nnnagvtjxpzormc5qjgali6wqy/In team A/password"
+   },
+   "value": "team-a"
+  },
+  {
+   "ref": "opw://pxsyumen3emkjipkrguhecis5h/In team B/password",
+   "parsed": {
+    "vault": "pxsyumen3emkjipkrguhecis5h",
+    "item": "In team B",
+    "section": null,
+    "field": "password",
+    "attribute": "value",
+    "raw": "opw://pxsyumen3emkjipkrguhecis5h/In team B/password"
+   },
+   "value": "team-b"
+  },
+  {
+   "ref": "opw://Personal/wemt2d46nti76af3broeb7up7j/password",
+   "error": {
+    "code": "not_found",
+    "message": "No item \"wemt2d46nti76af3broeb7up7j\" in vault \"Personal\"",
+    "hint": "Use the item's name or id."
+   }
+  },
+  {
+   "ref": "opw://Personal/GitHub/password?attribute=nope",
+   "error": {
+    "code": "invalid",
+    "message": "Unknown attribute \"nope\" in \"opw://Personal/GitHub/password?attribute=nope\"",
+    "hint": "Use one of: value, otp, totp, type, id, label, public-key, fingerprint"
+   }
+  },
+  {
+   "ref": "opw://Personal/GitHub/password?foo=bar",
+   "error": {
+    "code": "invalid",
+    "message": "Unknown parameter \"foo\" in \"opw://Personal/GitHub/password?foo=bar\"",
+    "hint": "Supported: ?attribute=value|otp|totp|type|id|label|public-key|fingerprint"
+   }
+  },
+  {
+   "ref": "opw://Personal/GitHub",
+   "error": {
+    "code": "invalid",
+    "message": "Invalid secret reference \"opw://Personal/GitHub\"",
+    "hint": "Use opw://<vault>/<item>/<field> or opw://<vault>/<item>/<section>/<field>"
+   }
+  },
+  {
+   "ref": "opw://Personal/GitHub/a/b/c",
+   "error": {
+    "code": "invalid",
+    "message": "Invalid secret reference \"opw://Personal/GitHub/a/b/c\"",
+    "hint": "Use opw://<vault>/<item>/<field> or opw://<vault>/<item>/<section>/<field>"
+   }
+  },
+  {
+   "ref": "opw://Personal//password",
+   "error": {
+    "code": "invalid",
+    "message": "Invalid secret reference \"opw://Personal//password\"",
+    "hint": "Use opw://<vault>/<item>/<field> or opw://<vault>/<item>/<section>/<field>"
+   }
+  },
+  {
+   "ref": "opw://Personal/ /password",
+   "error": {
+    "code": "invalid",
+    "message": "Invalid secret reference \"opw://Personal/ /password\"",
+    "hint": "Use opw://<vault>/<item>/<field> or opw://<vault>/<item>/<section>/<field>"
+   }
+  },
+  {
+   "ref": "opw://Personal/GitHub/%E0%A4%A",
+   "error": {
+    "code": "invalid",
+    "message": "Invalid percent-encoding in \"opw://Personal/GitHub/%E0%A4%A\"",
+    "hint": null
+   }
+  },
+  {
+   "ref": "opw://Personal/GitHub/%zz",
+   "error": {
+    "code": "invalid",
+    "message": "Invalid percent-encoding in \"opw://Personal/GitHub/%zz\"",
+    "hint": null
+   }
+  },
+  {
+   "ref": "https://example.com/a/b",
+   "error": {
+    "code": "invalid",
+    "message": "\"https://example.com/a/b\" isn't a secret reference",
+    "hint": "References look like opw://<vault>/<item>/[<section>/]<field>"
+   }
+  },
+  {
+   "ref": "  opw://Personal/GitHub/password  ",
+   "parsed": {
+    "vault": "Personal",
+    "item": "GitHub",
+    "section": null,
+    "field": "password",
+    "attribute": "value",
+    "raw": "opw://Personal/GitHub/password"
+   },
+   "value": "gh-pässword-1"
+  },
+  {
+   "ref": "opw://Personal/GitHub/password?attribute=",
+   "error": {
+    "code": "invalid",
+    "message": "Unknown attribute \"\" in \"opw://Personal/GitHub/password?attribute=\"",
+    "hint": "Use one of: value, otp, totp, type, id, label, public-key, fingerprint"
+   }
+  },
+  {
+   "ref": "opw://Personal/GitHub/password?attribute=value&attribute=type",
+   "parsed": {
+    "vault": "Personal",
+    "item": "GitHub",
+    "section": null,
+    "field": "password",
+    "attribute": "value",
+    "raw": "opw://Personal/GitHub/password?attribute=value&attribute=type"
+   },
+   "value": "gh-pässword-1"
+  },
+  {
+   "ref": "opw://Personal/GitHub/pass+word?attribute=va%6Cue",
+   "error": {
+    "code": "not_found",
+    "message": "No field \"pass+word\" in \"GitHub\" (opw://Personal/GitHub/pass+word?attribute=va%6Cue)",
+    "hint": "Fields: username, password, one-time password, backup seed, recovery, password"
+   }
+  }
+ ],
+ "inject": [
+  {
+   "template": "DB={{ opw://Personal/GitHub/password }} USER={{opw://Personal/GitHub/username}} again {{ opw://Personal/GitHub/password }}",
+   "output": "DB=gh-pässword-1 USER=octocat again gh-pässword-1"
+  },
+  {
+   "template": "region={{ opw://$VAULT/Production/REGION }} braces={{ opw://${VAULT}/Production/API_KEY }}",
+   "output": "region=eu-west-1 braces=sk_live_123"
+  },
+  {
+   "template": "missing={{ opw://$NOPE/Production/REGION }}",
+   "error": {
+    "code": "invalid",
+    "message": "opw://$NOPE/Production/REGION: The environment variable NOPE (used in a secret reference) isn't set.",
+    "hint": null
+   }
+  },
+  {
+   "template": "bad={{ opw://Personal/GitHub/nope }}",
+   "error": {
+    "code": "not_found",
+    "message": "No field \"nope\" in \"GitHub\" (opw://Personal/GitHub/nope)",
+    "hint": "Fields: username, password, one-time password, backup seed, recovery, password"
+   }
+  },
+  {
+   "template": "no refs {{ not-a-ref }} {{ opw://Personal/GitHub/username }",
+   "output": "no refs {{ not-a-ref }} {{ opw://Personal/GitHub/username }"
+  }
+ ],
+ "environments": [
+  {
+   "q": "Production",
+   "id": "dgctt26j6ju6cthcqkxafsalgd",
+   "variables": [
+    {
+     "name": "API_KEY",
+     "value": "sk_live_123",
+     "secret": true
+    },
+    {
+     "name": "REGION",
+     "value": "eu-west-1",
+     "secret": false
+    }
+   ],
+   "readable": [
+    {
+     "name": "API_KEY",
+     "value": "sk_live_123",
+     "secret": true
+    },
+    {
+     "name": "REGION",
+     "value": "eu-west-1",
+     "secret": false
+    }
+   ]
+  },
+  {
+   "q": "production",
+   "vault": "Shared",
+   "id": "dgctt26j6ju6cthcqkxafsalgd",
+   "variables": [
+    {
+     "name": "API_KEY",
+     "value": "sk_live_123",
+     "secret": true
+    },
+    {
+     "name": "REGION",
+     "value": "eu-west-1",
+     "secret": false
+    }
+   ],
+   "readable": [
+    {
+     "name": "API_KEY",
+     "value": "sk_live_123",
+     "secret": true
+    },
+    {
+     "name": "REGION",
+     "value": "eu-west-1",
+     "secret": false
+    }
+   ]
+  },
+  {
+   "q": "Hidden env",
+   "id": "k2ht6vv43wppqfqfqwhbsa25dl",
+   "variables": [
+    {
+     "name": "TOKEN",
+     "value": "t",
+     "secret": true
+    },
+    {
+     "name": "PUBLIC",
+     "value": "p",
+     "secret": false
+    }
+   ],
+   "readable": {
+    "code": "forbidden",
+    "message": "Your permissions in \"FillOnly\" don't include viewing and copying passwords, which the secret variables of \"Hidden env\" need.",
+    "hint": null
+   }
+  },
+  {
+   "q": "Nope",
+   "error": {
+    "code": "not_found",
+    "message": "No environment \"Nope\"",
+    "hint": "Environments: Hidden env, Production"
+   }
+  },
+  {
+   "q": "GitHub",
+   "error": {
+    "code": "not_found",
+    "message": "No environment \"GitHub\"",
+    "hint": "Environments: Hidden env, Production"
+   }
+  }
+ ]
+}

@@ -1,0 +1,5910 @@
+{
+ "categories": [
+  {
+   "input": "login",
+   "id": "LOGIN"
+  },
+  {
+   "input": "Secure Note",
+   "id": "SECURE_NOTE"
+  },
+  {
+   "input": "secure-note",
+   "id": "SECURE_NOTE"
+  },
+  {
+   "input": "SECURE_NOTE",
+   "id": "SECURE_NOTE"
+  },
+  {
+   "input": "API Credentials",
+   "id": "API_CREDENTIAL"
+  },
+  {
+   "input": "api-credential",
+   "id": "API_CREDENTIAL"
+  },
+  {
+   "input": "note",
+   "id": "SECURE_NOTE"
+  },
+  {
+   "input": "ssn",
+   "id": "SOCIAL_SECURITY_NUMBER"
+  },
+  {
+   "input": "wifi",
+   "id": "WIRELESS_ROUTER"
+  },
+  {
+   "input": "Wireless Router",
+   "id": "WIRELESS_ROUTER"
+  },
+  {
+   "input": "credit card",
+   "id": "CREDIT_CARD"
+  },
+  {
+   "input": "nope",
+   "error": {
+    "code": "invalid",
+    "message": "Unknown category \"nope\"",
+    "hint": "Categories: login, secure-note, credit-card, identity, api-credential, document, bank-account, crypto-wallet, database, driver-license, email-account, medical-record, membership, outdoor-license, passport, password, reward-program, ssh-key, server, social-security-number, software-license, wireless-router, environment"
+   }
+  },
+  {
+   "input": "",
+   "error": {
+    "code": "invalid",
+    "message": "Unknown category \"\"",
+    "hint": "Categories: login, secure-note, credit-card, identity, api-credential, document, bank-account, crypto-wallet, database, driver-license, email-account, medical-record, membership, outdoor-license, passport, password, reward-program, ssh-key, server, social-security-number, software-license, wireless-router, environment"
+   }
+  },
+  {
+   "input": "Environment",
+   "id": "ENVIRONMENT"
+  }
+ ],
+ "built": [
+  {
+   "category": "LOGIN",
+   "title": " ",
+   "urls": [
+    "github.com",
+    "",
+    "ftp://files.example.com"
+   ],
+   "tags": [
+    " a ",
+    "a",
+    "",
+    "b/c"
+   ],
+   "fields": [
+    {
+     "label": "username",
+     "value": "alice"
+    },
+    {
+     "label": "password",
+     "type": "concealed",
+     "value": "pw"
+    },
+    {
+     "label": "one-time password",
+     "type": "otp",
+     "value": " JBSWY3DPEHPK3PXP "
+    },
+    {
+     "section": "Server",
+     "label": "port",
+     "value": "5432"
+    },
+    {
+     "label": "email",
+     "type": "email",
+     "value": " a@b.co "
+    }
+   ],
+   "result": {
+    "title": "github.com",
+    "notes": "",
+    "tags": [
+     "a",
+     "b/c"
+    ],
+    "websites": [
+     {
+      "url": "https://github.com",
+      "label": "website",
+      "autofill": "default"
+     },
+     {
+      "url": "ftp://files.example.com",
+      "label": "website",
+      "autofill": "default"
+     }
+    ],
+    "sections": [
+     {
+      "main": true,
+      "title": "",
+      "fields": [
+       {
+        "type": "text",
+        "label": "username",
+        "value": "alice",
+        "purpose": "USERNAME"
+       },
+       {
+        "type": "concealed",
+        "label": "password",
+        "value": "pw",
+        "purpose": "PASSWORD"
+       },
+       {
+        "type": "otp",
+        "label": "one-time password",
+        "value": "JBSWY3DPEHPK3PXP"
+       },
+       {
+        "type": "email",
+        "label": "email",
+        "value": "a@b.co"
+       }
+      ]
+     },
+     {
+      "main": false,
+      "title": "Server",
+      "fields": [
+       {
+        "type": "text",
+        "label": "port",
+        "value": "5432"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "category": "LOGIN",
+   "fields": [
+    {
+     "label": "Password",
+     "value": "matched by label"
+    },
+    {
+     "label": "USERNAME",
+     "type": "email",
+     "value": "x@y.z"
+    }
+   ],
+   "result": {
+    "title": "Untitled Login",
+    "notes": "",
+    "tags": [],
+    "websites": [],
+    "sections": [
+     {
+      "main": true,
+      "title": "",
+      "fields": [
+       {
+        "type": "email",
+        "label": "username",
+        "value": "x@y.z",
+        "purpose": "USERNAME"
+       },
+       {
+        "type": "concealed",
+        "label": "password",
+        "value": "matched by label",
+        "purpose": "PASSWORD"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "category": "SECURE_NOTE",
+   "fields": [
+    {
+     "label": "password",
+     "value": "concealed by name"
+    },
+    {
+     "label": "Password2",
+     "value": "plain"
+    },
+    {
+     "label": "notesPlain",
+     "value": "the notes"
+    }
+   ],
+   "result": {
+    "title": "Untitled Secure Note",
+    "notes": "the notes",
+    "tags": [],
+    "websites": [],
+    "sections": [
+     {
+      "main": true,
+      "title": "",
+      "fields": [
+       {
+        "type": "concealed",
+        "label": "password",
+        "value": "concealed by name"
+       },
+       {
+        "type": "text",
+        "label": "Password2",
+        "value": "plain"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "category": "SECURE_NOTE",
+   "fields": [
+    {
+     "label": "notes",
+     "value": "n"
+    },
+    {
+     "label": "notes",
+     "type": "delete"
+    }
+   ],
+   "result": {
+    "title": "Untitled Secure Note",
+    "notes": "",
+    "tags": [],
+    "websites": [],
+    "sections": [
+     {
+      "main": true,
+      "title": "",
+      "fields": []
+     }
+    ]
+   }
+  },
+  {
+   "category": "IDENTITY",
+   "fields": [
+    {
+     "label": "address",
+     "value": "1 Main St, Springfield, IL, 62701, US"
+    },
+    {
+     "label": "home addr",
+     "type": "address",
+     "address": {
+      "city": "Paris"
+     }
+    },
+    {
+     "section": "internet details",
+     "label": "username",
+     "value": "ada"
+    }
+   ],
+   "result": {
+    "title": "Untitled Identity",
+    "notes": "",
+    "tags": [],
+    "websites": [],
+    "sections": [
+     {
+      "main": true,
+      "title": "",
+      "fields": [
+       {
+        "type": "address",
+        "label": "home addr",
+        "value": "",
+        "address": {
+         "street": "",
+         "city": "Paris",
+         "state": "",
+         "zip": "",
+         "country": ""
+        }
+       }
+      ]
+     },
+     {
+      "main": false,
+      "title": "Identification",
+      "fields": [
+       {
+        "type": "text",
+        "label": "first name",
+        "value": ""
+       },
+       {
+        "type": "text",
+        "label": "initial",
+        "value": ""
+       },
+       {
+        "type": "text",
+        "label": "last name",
+        "value": ""
+       },
+       {
+        "type": "menu",
+        "label": "sex",
+        "value": "",
+        "options": [
+         "",
+         "Female",
+         "Male",
+         "Non-binary",
+         "Other"
+        ]
+       },
+       {
+        "type": "date",
+        "label": "birth date",
+        "value": ""
+       },
+       {
+        "type": "text",
+        "label": "occupation",
+        "value": ""
+       },
+       {
+        "type": "text",
+        "label": "company",
+        "value": ""
+       },
+       {
+        "type": "text",
+        "label": "department",
+        "value": ""
+       },
+       {
+        "type": "text",
+        "label": "job title",
+        "value": ""
+       }
+      ]
+     },
+     {
+      "main": false,
+      "title": "Address",
+      "fields": [
+       {
+        "type": "address",
+        "label": "address",
+        "value": "",
+        "address": {
+         "street": "1 Main St",
+         "city": "Springfield",
+         "state": "IL",
+         "zip": "62701",
+         "country": "US"
+        }
+       },
+       {
+        "type": "phone",
+        "label": "default phone",
+        "value": ""
+       },
+       {
+        "type": "phone",
+        "label": "home",
+        "value": ""
+       },
+       {
+        "type": "phone",
+        "label": "cell",
+        "value": ""
+       },
+       {
+        "type": "phone",
+        "label": "business",
+        "value": ""
+       }
+      ]
+     },
+     {
+      "main": false,
+      "title": "Internet Details",
+      "fields": [
+       {
+        "type": "text",
+        "label": "username",
+        "value": "ada"
+       },
+       {
+        "type": "text",
+        "label": "reminder question",
+        "value": ""
+       },
+       {
+        "type": "concealed",
+        "label": "reminder answer",
+        "value": ""
+       },
+       {
+        "type": "email",
+        "label": "email",
+        "value": ""
+       },
+       {
+        "type": "url",
+        "label": "website",
+        "value": ""
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "category": "CREDIT_CARD",
+   "fields": [
+    {
+     "label": "type",
+     "value": "visa"
+    },
+    {
+     "label": "number",
+     "value": "4111 1111-1111 1111"
+    },
+    {
+     "label": "expiry date",
+     "value": "12/27"
+    },
+    {
+     "label": "valid from",
+     "value": "2027-1"
+    },
+    {
+     "section": "Contact Information",
+     "label": "issuing bank",
+     "value": "Bank"
+    }
+   ],
+   "result": {
+    "title": "Untitled Credit Card",
+    "notes": "",
+    "tags": [],
+    "websites": [],
+    "sections": [
+     {
+      "main": true,
+      "title": "",
+      "fields": [
+       {
+        "type": "text",
+        "label": "cardholder name",
+        "value": ""
+       },
+       {
+        "type": "creditCardType",
+        "label": "type",
+        "value": "visa",
+        "options": [
+         "Visa",
+         "Mastercard",
+         "American Express",
+         "Discover",
+         "Diners Club",
+         "JCB",
+         "UnionPay",
+         "Maestro",
+         "RuPay",
+         "Other"
+        ]
+       },
+       {
+        "type": "creditCardNumber",
+        "label": "number",
+        "value": "4111111111111111"
+       },
+       {
+        "type": "concealed",
+        "label": "verification number",
+        "value": ""
+       },
+       {
+        "type": "monthYear",
+        "label": "expiry date",
+        "value": "2027-12"
+       },
+       {
+        "type": "monthYear",
+        "label": "valid from",
+        "value": "2027-01"
+       }
+      ]
+     },
+     {
+      "main": false,
+      "title": "Contact Information",
+      "fields": [
+       {
+        "type": "text",
+        "label": "issuing bank",
+        "value": "Bank"
+       },
+       {
+        "type": "phone",
+        "label": "phone (local)",
+        "value": ""
+       },
+       {
+        "type": "phone",
+        "label": "phone (toll free)",
+        "value": ""
+       },
+       {
+        "type": "phone",
+        "label": "phone (intl)",
+        "value": ""
+       },
+       {
+        "type": "url",
+        "label": "website",
+        "value": ""
+       }
+      ]
+     },
+     {
+      "main": false,
+      "title": "Additional Details",
+      "fields": [
+       {
+        "type": "concealed",
+        "label": "PIN",
+        "value": ""
+       },
+       {
+        "type": "text",
+        "label": "credit limit",
+        "value": ""
+       },
+       {
+        "type": "text",
+        "label": "cash withdrawal limit",
+        "value": ""
+       },
+       {
+        "type": "text",
+        "label": "interest rate",
+        "value": ""
+       },
+       {
+        "type": "text",
+        "label": "issue number",
+        "value": ""
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "category": "CREDIT_CARD",
+   "fields": [
+    {
+     "label": "type",
+     "value": "Monopoly"
+    }
+   ],
+   "result": {
+    "title": "Untitled Credit Card",
+    "notes": "",
+    "tags": [],
+    "websites": [],
+    "sections": [
+     {
+      "main": true,
+      "title": "",
+      "fields": [
+       {
+        "type": "text",
+        "label": "cardholder name",
+        "value": ""
+       },
+       {
+        "type": "creditCardType",
+        "label": "type",
+        "value": "Monopoly",
+        "options": [
+         "Visa",
+         "Mastercard",
+         "American Express",
+         "Discover",
+         "Diners Club",
+         "JCB",
+         "UnionPay",
+         "Maestro",
+         "RuPay",
+         "Other"
+        ]
+       },
+       {
+        "type": "creditCardNumber",
+        "label": "number",
+        "value": ""
+       },
+       {
+        "type": "concealed",
+        "label": "verification number",
+        "value": ""
+       },
+       {
+        "type": "monthYear",
+        "label": "expiry date",
+        "value": ""
+       },
+       {
+        "type": "monthYear",
+        "label": "valid from",
+        "value": ""
+       }
+      ]
+     },
+     {
+      "main": false,
+      "title": "Contact Information",
+      "fields": [
+       {
+        "type": "text",
+        "label": "issuing bank",
+        "value": ""
+       },
+       {
+        "type": "phone",
+        "label": "phone (local)",
+        "value": ""
+       },
+       {
+        "type": "phone",
+        "label": "phone (toll free)",
+        "value": ""
+       },
+       {
+        "type": "phone",
+        "label": "phone (intl)",
+        "value": ""
+       },
+       {
+        "type": "url",
+        "label": "website",
+        "value": ""
+       }
+      ]
+     },
+     {
+      "main": false,
+      "title": "Additional Details",
+      "fields": [
+       {
+        "type": "concealed",
+        "label": "PIN",
+        "value": ""
+       },
+       {
+        "type": "text",
+        "label": "credit limit",
+        "value": ""
+       },
+       {
+        "type": "text",
+        "label": "cash withdrawal limit",
+        "value": ""
+       },
+       {
+        "type": "text",
+        "label": "interest rate",
+        "value": ""
+       },
+       {
+        "type": "text",
+        "label": "issue number",
+        "value": ""
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "category": "CREDIT_CARD",
+   "fields": [
+    {
+     "label": "expiry date",
+     "value": "13-2020"
+    }
+   ],
+   "error": {
+    "code": "invalid",
+    "message": "Invalid month",
+    "hint": "Use YYYY-MM or MM/YYYY."
+   }
+  },
+  {
+   "category": "LOGIN",
+   "fields": [
+    {
+     "label": "birthday",
+     "type": "date",
+     "value": "2020-13-45"
+    }
+   ],
+   "error": {
+    "code": "invalid",
+    "message": "Invalid date for \"birthday\"",
+    "hint": "Use YYYY-MM-DD."
+   }
+  },
+  {
+   "category": "LOGIN",
+   "fields": [
+    {
+     "label": "birthday",
+     "type": "date",
+     "value": "2020-02-29"
+    },
+    {
+     "label": "when",
+     "type": "monthYear",
+     "value": ""
+    }
+   ],
+   "result": {
+    "title": "Untitled Login",
+    "notes": "",
+    "tags": [],
+    "websites": [],
+    "sections": [
+     {
+      "main": true,
+      "title": "",
+      "fields": [
+       {
+        "type": "text",
+        "label": "username",
+        "value": "",
+        "purpose": "USERNAME"
+       },
+       {
+        "type": "concealed",
+        "label": "password",
+        "value": "",
+        "purpose": "PASSWORD"
+       },
+       {
+        "type": "date",
+        "label": "birthday",
+        "value": "2020-02-29"
+       },
+       {
+        "type": "monthYear",
+        "label": "when",
+        "value": ""
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "category": "LOGIN",
+   "fields": [
+    {
+     "label": "mail",
+     "type": "email",
+     "value": "not an email"
+    }
+   ],
+   "error": {
+    "code": "invalid",
+    "message": "Invalid email address for \"mail\"",
+    "hint": null
+   }
+  },
+  {
+   "category": "LOGIN",
+   "fields": [
+    {
+     "label": "code",
+     "type": "otp",
+     "value": "not base32 !"
+    }
+   ],
+   "error": {
+    "code": "invalid",
+    "message": "\"code\" needs an otpauth://totp/… URI or a base32 secret.",
+    "hint": null
+   }
+  },
+  {
+   "category": "LOGIN",
+   "fields": [
+    {
+     "label": "x",
+     "type": "wat",
+     "value": "1"
+    }
+   ],
+   "error": {
+    "code": "invalid",
+    "message": "Unknown field type \"wat\"",
+    "hint": "Types: text, concealed, email, url, phone, date, monthYear, otp, address, menu, multiline, sshKey, creditCardNumber, creditCardType, reference, file, delete"
+   }
+  },
+  {
+   "category": "LOGIN",
+   "fields": [
+    {
+     "label": "x",
+     "type": "passkey",
+     "value": "1"
+    },
+    {
+     "label": "y",
+     "type": "Pass-Key",
+     "value": "1"
+    }
+   ],
+   "error": {
+    "code": "invalid",
+    "message": "Passkeys can't be created or changed here.",
+    "hint": "Save passkeys with the browser extension or the apps."
+   }
+  },
+  {
+   "category": "LOGIN",
+   "fields": [
+    {
+     "label": "username"
+    },
+    {
+     "label": "password",
+     "value": null
+    },
+    {
+     "label": "  ",
+     "value": "x"
+    }
+   ],
+   "error": {
+    "code": "invalid",
+    "message": "Every template field needs a \"label\".",
+    "hint": null
+   }
+  },
+  {
+   "category": "LOGIN",
+   "fields": [
+    {
+     "label": "username",
+     "type": "delete"
+    },
+    {
+     "label": "password",
+     "type": "delete"
+    }
+   ],
+   "result": {
+    "title": "Untitled Login",
+    "notes": "",
+    "tags": [],
+    "websites": [],
+    "sections": [
+     {
+      "main": true,
+      "title": "",
+      "fields": []
+     }
+    ]
+   }
+  },
+  {
+   "category": "LOGIN",
+   "fields": [
+    {
+     "label": "nope",
+     "type": "delete"
+    }
+   ],
+   "error": {
+    "code": "invalid",
+    "message": "No field \"nope\" to delete in \"this item\"",
+    "hint": null
+   }
+  },
+  {
+   "category": "LOGIN",
+   "fields": [
+    {
+     "section": "Nope",
+     "label": "x",
+     "type": "delete"
+    }
+   ],
+   "error": {
+    "code": "invalid",
+    "message": "No section \"Nope\" in \"this item\"",
+    "hint": null
+   }
+  },
+  {
+   "category": "LOGIN",
+   "fields": [
+    {
+     "section": "Temp",
+     "label": "only",
+     "value": "1"
+    },
+    {
+     "section": "temp",
+     "label": "ONLY",
+     "type": "delete"
+    }
+   ],
+   "result": {
+    "title": "Untitled Login",
+    "notes": "",
+    "tags": [],
+    "websites": [],
+    "sections": [
+     {
+      "main": true,
+      "title": "",
+      "fields": [
+       {
+        "type": "text",
+        "label": "username",
+        "value": "",
+        "purpose": "USERNAME"
+       },
+       {
+        "type": "concealed",
+        "label": "password",
+        "value": "",
+        "purpose": "PASSWORD"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "category": "LOGIN",
+   "fields": [
+    {
+     "label": "linked",
+     "type": "reference",
+     "value": "github"
+    },
+    {
+     "label": "unlinked",
+     "type": "reference",
+     "value": ""
+    }
+   ],
+   "result": {
+    "title": "Untitled Login",
+    "notes": "",
+    "tags": [],
+    "websites": [],
+    "sections": [
+     {
+      "main": true,
+      "title": "",
+      "fields": [
+       {
+        "type": "text",
+        "label": "username",
+        "value": "",
+        "purpose": "USERNAME"
+       },
+       {
+        "type": "concealed",
+        "label": "password",
+        "value": "",
+        "purpose": "PASSWORD"
+       },
+       {
+        "type": "reference",
+        "label": "linked",
+        "value": "GitHub",
+        "ref": "id-github"
+       },
+       {
+        "type": "reference",
+        "label": "unlinked",
+        "value": ""
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "category": "LOGIN",
+   "fields": [
+    {
+     "label": "username",
+     "type": "multiline",
+     "value": "a\nb"
+    },
+    {
+     "label": "s",
+     "type": "sshkey",
+     "value": "k"
+    },
+    {
+     "label": "c",
+     "type": "ccnum",
+     "value": "4111 1111"
+    },
+    {
+     "label": "t",
+     "type": "Credit Card Type",
+     "value": "x"
+    },
+    {
+     "label": "u",
+     "type": "link",
+     "value": "https://x"
+    }
+   ],
+   "result": {
+    "title": "Untitled Login",
+    "notes": "",
+    "tags": [],
+    "websites": [],
+    "sections": [
+     {
+      "main": true,
+      "title": "",
+      "fields": [
+       {
+        "type": "multiline",
+        "label": "username",
+        "value": "a\nb",
+        "purpose": "USERNAME"
+       },
+       {
+        "type": "concealed",
+        "label": "password",
+        "value": "",
+        "purpose": "PASSWORD"
+       },
+       {
+        "type": "sshKey",
+        "label": "s",
+        "value": "k"
+       },
+       {
+        "type": "creditCardNumber",
+        "label": "c",
+        "value": "41111111"
+       },
+       {
+        "type": "creditCardType",
+        "label": "t",
+        "value": "x"
+       },
+       {
+        "type": "url",
+        "label": "u",
+        "value": "https://x"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "category": "LOGIN",
+   "fields": [
+    {
+     "label": "username",
+     "value": "a"
+    },
+    {
+     "section": "Server",
+     "label": "port",
+     "value": "1"
+    }
+   ],
+   "remove": [
+    "username",
+    "Server.port",
+    "password",
+    "nope.x"
+   ],
+   "error": {
+    "code": "invalid",
+    "message": "No field \"Server.port\" to delete in \"this item\"",
+    "hint": null
+   }
+  },
+  {
+   "category": "LOGIN",
+   "fields": [
+    {
+     "label": "username",
+     "value": "a"
+    }
+   ],
+   "remove": [
+    "nope"
+   ],
+   "error": {
+    "code": "invalid",
+    "message": "No field \"nope\" to delete in \"this item\"",
+    "hint": null
+   }
+  },
+  {
+   "category": "LOGIN",
+   "fields": [
+    {
+     "section": {
+      "title": "Obj"
+     },
+     "label": "a",
+     "value": "1"
+    },
+    {
+     "section": {
+      "label": "Obj"
+     },
+     "label": "b",
+     "value": "2"
+    },
+    {
+     "section": "",
+     "label": "c",
+     "value": "3"
+    }
+   ],
+   "result": {
+    "title": "Untitled Login",
+    "notes": "",
+    "tags": [],
+    "websites": [],
+    "sections": [
+     {
+      "main": true,
+      "title": "",
+      "fields": [
+       {
+        "type": "text",
+        "label": "username",
+        "value": "",
+        "purpose": "USERNAME"
+       },
+       {
+        "type": "concealed",
+        "label": "password",
+        "value": "",
+        "purpose": "PASSWORD"
+       },
+       {
+        "type": "text",
+        "label": "c",
+        "value": "3"
+       }
+      ]
+     },
+     {
+      "main": false,
+      "title": "Obj",
+      "fields": [
+       {
+        "type": "text",
+        "label": "a",
+        "value": "1"
+       },
+       {
+        "type": "text",
+        "label": "b",
+        "value": "2"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "category": "LOGIN",
+   "fields": [
+    {
+     "label": "a\\.b",
+     "value": "dots stay"
+    },
+    {
+     "label": "x",
+     "type": "menu",
+     "value": "anything",
+     "options": [
+      "One",
+      "Two"
+     ]
+    }
+   ],
+   "error": {
+    "code": "invalid",
+    "message": "That isn't an option for \"x\"",
+    "hint": "Options: One, Two"
+   }
+  },
+  {
+   "category": "API_CREDENTIAL",
+   "fields": [
+    {
+     "label": "credential",
+     "value": "secret"
+    },
+    {
+     "label": "type",
+     "value": "bearer"
+    },
+    {
+     "label": "expires",
+     "value": "2030-01-01"
+    }
+   ],
+   "result": {
+    "title": "Untitled API Credentials",
+    "notes": "",
+    "tags": [],
+    "websites": [],
+    "sections": [
+     {
+      "main": true,
+      "title": "",
+      "fields": [
+       {
+        "type": "text",
+        "label": "username",
+        "value": ""
+       },
+       {
+        "type": "concealed",
+        "label": "credential",
+        "value": "secret"
+       },
+       {
+        "type": "menu",
+        "label": "type",
+        "value": "bearer",
+        "options": [
+         "",
+         "bearer",
+         "jwt",
+         "oauth",
+         "api key",
+         "basic",
+         "other"
+        ]
+       },
+       {
+        "type": "text",
+        "label": "filename",
+        "value": ""
+       },
+       {
+        "type": "date",
+        "label": "valid from",
+        "value": ""
+       },
+       {
+        "type": "date",
+        "label": "expires",
+        "value": "2030-01-01"
+       },
+       {
+        "type": "text",
+        "label": "hostname",
+        "value": ""
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "history": {
+  "prev": {
+   "id": "wbyabiygm5qojqz3brqcck7ewn",
+   "vaultId": "vault-1",
+   "version": 0,
+   "title": "before",
+   "category": "LOGIN",
+   "sections": [
+    {
+     "id": "main",
+     "title": "",
+     "fields": [
+      {
+       "id": "boz6x4erpc26glvfg4c2aaa4ei",
+       "type": "text",
+       "label": "username",
+       "value": "",
+       "purpose": "USERNAME"
+      },
+      {
+       "id": "y47zs4opm6cru7l5lb44lpy5uh",
+       "type": "concealed",
+       "label": "password",
+       "value": "",
+       "purpose": "PASSWORD"
+      }
+     ]
+    }
+   ],
+   "websites": [
+    {
+     "id": "arsqdpt2ckonnatidao4mu3vtx",
+     "url": "",
+     "label": "website",
+     "autofill": "default"
+    }
+   ],
+   "notes": "",
+   "tags": [],
+   "favorite": false,
+   "createdAt": 1797395601767,
+   "updatedAt": 1765000000000,
+   "createdBy": "user-1",
+   "updatedBy": "user-1",
+   "archivedAt": null,
+   "trashedAt": null,
+   "history": [
+    {
+     "savedAt": 1765000000000,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999999,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999998,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999997,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999996,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999995,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999994,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999993,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999992,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999991,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999990,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999989,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999988,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999987,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999986,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999985,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999984,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999983,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999982,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999981,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999980,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999979,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999978,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999977,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999976,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999975,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999974,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999973,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999972,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999971,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    }
+   ],
+   "shares": [
+    {
+     "id": "s",
+     "createdAt": 1,
+     "expiresAt": 2,
+     "oneTime": false,
+     "key": "k",
+     "emails": []
+    }
+   ]
+  },
+  "next": {
+   "id": "wbyabiygm5qojqz3brqcck7ewn",
+   "vaultId": "vault-1",
+   "version": 0,
+   "title": "after",
+   "category": "LOGIN",
+   "sections": [
+    {
+     "id": "main",
+     "title": "",
+     "fields": [
+      {
+       "id": "boz6x4erpc26glvfg4c2aaa4ei",
+       "type": "text",
+       "label": "username",
+       "value": "",
+       "purpose": "USERNAME"
+      },
+      {
+       "id": "y47zs4opm6cru7l5lb44lpy5uh",
+       "type": "concealed",
+       "label": "password",
+       "value": "",
+       "purpose": "PASSWORD"
+      }
+     ]
+    }
+   ],
+   "websites": [
+    {
+     "id": "arsqdpt2ckonnatidao4mu3vtx",
+     "url": "",
+     "label": "website",
+     "autofill": "default"
+    }
+   ],
+   "notes": "",
+   "tags": [],
+   "favorite": false,
+   "createdAt": 1797395601767,
+   "updatedAt": 1765000000000,
+   "createdBy": "user-1",
+   "updatedBy": "user-2",
+   "archivedAt": null,
+   "trashedAt": null,
+   "history": [
+    {
+     "savedAt": 1765000000000,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999999,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999998,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999997,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999996,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999995,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999994,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999993,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999992,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999991,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999990,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999989,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999988,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999987,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999986,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999985,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999984,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999983,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999982,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999981,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999980,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999979,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999978,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999977,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999976,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999975,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999974,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999973,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999972,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999971,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    }
+   ],
+   "shares": [
+    {
+     "id": "s",
+     "createdAt": 1,
+     "expiresAt": 2,
+     "oneTime": false,
+     "key": "k",
+     "emails": []
+    }
+   ]
+  },
+  "result": {
+   "id": "wbyabiygm5qojqz3brqcck7ewn",
+   "vaultId": "vault-1",
+   "version": 0,
+   "title": "after",
+   "category": "LOGIN",
+   "sections": [
+    {
+     "id": "main",
+     "title": "",
+     "fields": [
+      {
+       "id": "boz6x4erpc26glvfg4c2aaa4ei",
+       "type": "text",
+       "label": "username",
+       "value": "",
+       "purpose": "USERNAME"
+      },
+      {
+       "id": "y47zs4opm6cru7l5lb44lpy5uh",
+       "type": "concealed",
+       "label": "password",
+       "value": "",
+       "purpose": "PASSWORD"
+      }
+     ]
+    }
+   ],
+   "websites": [
+    {
+     "id": "arsqdpt2ckonnatidao4mu3vtx",
+     "url": "",
+     "label": "website",
+     "autofill": "default"
+    }
+   ],
+   "notes": "",
+   "tags": [],
+   "favorite": false,
+   "createdAt": 1797395601767,
+   "updatedAt": 1765432100000,
+   "createdBy": "user-1",
+   "updatedBy": "user-2",
+   "archivedAt": null,
+   "trashedAt": null,
+   "history": [
+    {
+     "savedAt": 1765000000000,
+     "savedBy": "user-1",
+     "snapshot": {
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1765000000000,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999999,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999998,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999997,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999996,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999995,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999994,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999993,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999992,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999991,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999990,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999989,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999988,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999987,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999986,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999985,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999984,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999983,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999982,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999981,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999980,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999979,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999978,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999977,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999976,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999975,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999974,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999973,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    },
+    {
+     "savedAt": 1764999999972,
+     "snapshot": {
+      "id": "wbyabiygm5qojqz3brqcck7ewn",
+      "vaultId": "vault-1",
+      "version": 0,
+      "title": "before",
+      "category": "LOGIN",
+      "sections": [
+       {
+        "id": "main",
+        "title": "",
+        "fields": [
+         {
+          "id": "boz6x4erpc26glvfg4c2aaa4ei",
+          "type": "text",
+          "label": "username",
+          "value": "",
+          "purpose": "USERNAME"
+         },
+         {
+          "id": "y47zs4opm6cru7l5lb44lpy5uh",
+          "type": "concealed",
+          "label": "password",
+          "value": "",
+          "purpose": "PASSWORD"
+         }
+        ]
+       }
+      ],
+      "websites": [
+       {
+        "id": "arsqdpt2ckonnatidao4mu3vtx",
+        "url": "",
+        "label": "website",
+        "autofill": "default"
+       }
+      ],
+      "notes": "",
+      "tags": [],
+      "favorite": false,
+      "createdAt": 1797395601767,
+      "updatedAt": 1765000000000,
+      "createdBy": "user-1",
+      "updatedBy": "user-1",
+      "archivedAt": null,
+      "trashedAt": null
+     }
+    }
+   ],
+   "shares": [
+    {
+     "id": "s",
+     "createdAt": 1,
+     "expiresAt": 2,
+     "oneTime": false,
+     "key": "k",
+     "emails": []
+    }
+   ]
+  },
+  "now": 1765432100000
+ }
+}

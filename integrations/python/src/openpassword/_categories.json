@@ -1,0 +1,1183 @@
+[
+ {
+  "id": "LOGIN",
+  "name": "Login",
+  "plural": "Logins",
+  "fields": [
+   {
+    "label": "username",
+    "type": "text",
+    "purpose": "USERNAME"
+   },
+   {
+    "label": "password",
+    "type": "concealed",
+    "purpose": "PASSWORD"
+   }
+  ],
+  "sections": [],
+  "website": true,
+  "subtitle": [
+   "username"
+  ]
+ },
+ {
+  "id": "SECURE_NOTE",
+  "name": "Secure Note",
+  "plural": "Secure Notes",
+  "fields": [],
+  "sections": [],
+  "website": false,
+  "subtitle": []
+ },
+ {
+  "id": "CREDIT_CARD",
+  "name": "Credit Card",
+  "plural": "Credit Cards",
+  "fields": [
+   {
+    "label": "cardholder name",
+    "type": "text"
+   },
+   {
+    "label": "type",
+    "type": "creditCardType",
+    "options": [
+     "Visa",
+     "Mastercard",
+     "American Express",
+     "Discover",
+     "Diners Club",
+     "JCB",
+     "UnionPay",
+     "Maestro",
+     "RuPay",
+     "Other"
+    ]
+   },
+   {
+    "label": "number",
+    "type": "creditCardNumber"
+   },
+   {
+    "label": "verification number",
+    "type": "concealed"
+   },
+   {
+    "label": "expiry date",
+    "type": "monthYear"
+   },
+   {
+    "label": "valid from",
+    "type": "monthYear"
+   }
+  ],
+  "sections": [
+   {
+    "title": "Contact Information",
+    "fields": [
+     {
+      "label": "issuing bank",
+      "type": "text"
+     },
+     {
+      "label": "phone (local)",
+      "type": "phone"
+     },
+     {
+      "label": "phone (toll free)",
+      "type": "phone"
+     },
+     {
+      "label": "phone (intl)",
+      "type": "phone"
+     },
+     {
+      "label": "website",
+      "type": "url"
+     }
+    ]
+   },
+   {
+    "title": "Additional Details",
+    "fields": [
+     {
+      "label": "PIN",
+      "type": "concealed"
+     },
+     {
+      "label": "credit limit",
+      "type": "text"
+     },
+     {
+      "label": "cash withdrawal limit",
+      "type": "text"
+     },
+     {
+      "label": "interest rate",
+      "type": "text"
+     },
+     {
+      "label": "issue number",
+      "type": "text"
+     }
+    ]
+   }
+  ],
+  "website": false,
+  "subtitle": [
+   "number"
+  ]
+ },
+ {
+  "id": "IDENTITY",
+  "name": "Identity",
+  "plural": "Identities",
+  "fields": [],
+  "sections": [
+   {
+    "title": "Identification",
+    "fields": [
+     {
+      "label": "first name",
+      "type": "text"
+     },
+     {
+      "label": "initial",
+      "type": "text"
+     },
+     {
+      "label": "last name",
+      "type": "text"
+     },
+     {
+      "label": "sex",
+      "type": "menu",
+      "options": [
+       "",
+       "Female",
+       "Male",
+       "Non-binary",
+       "Other"
+      ]
+     },
+     {
+      "label": "birth date",
+      "type": "date"
+     },
+     {
+      "label": "occupation",
+      "type": "text"
+     },
+     {
+      "label": "company",
+      "type": "text"
+     },
+     {
+      "label": "department",
+      "type": "text"
+     },
+     {
+      "label": "job title",
+      "type": "text"
+     }
+    ]
+   },
+   {
+    "title": "Address",
+    "fields": [
+     {
+      "label": "address",
+      "type": "address"
+     },
+     {
+      "label": "default phone",
+      "type": "phone"
+     },
+     {
+      "label": "home",
+      "type": "phone"
+     },
+     {
+      "label": "cell",
+      "type": "phone"
+     },
+     {
+      "label": "business",
+      "type": "phone"
+     }
+    ]
+   },
+   {
+    "title": "Internet Details",
+    "fields": [
+     {
+      "label": "username",
+      "type": "text"
+     },
+     {
+      "label": "reminder question",
+      "type": "text"
+     },
+     {
+      "label": "reminder answer",
+      "type": "concealed"
+     },
+     {
+      "label": "email",
+      "type": "email"
+     },
+     {
+      "label": "website",
+      "type": "url"
+     }
+    ]
+   }
+  ],
+  "website": false,
+  "subtitle": [
+   "first name",
+   "email"
+  ]
+ },
+ {
+  "id": "API_CREDENTIAL",
+  "name": "API Credentials",
+  "plural": "API Credentials",
+  "fields": [
+   {
+    "label": "username",
+    "type": "text"
+   },
+   {
+    "label": "credential",
+    "type": "concealed"
+   },
+   {
+    "label": "type",
+    "type": "menu",
+    "options": [
+     "",
+     "bearer",
+     "jwt",
+     "oauth",
+     "api key",
+     "basic",
+     "other"
+    ]
+   },
+   {
+    "label": "filename",
+    "type": "text"
+   },
+   {
+    "label": "valid from",
+    "type": "date"
+   },
+   {
+    "label": "expires",
+    "type": "date"
+   },
+   {
+    "label": "hostname",
+    "type": "text"
+   }
+  ],
+  "sections": [],
+  "website": false,
+  "subtitle": [
+   "username",
+   "hostname"
+  ]
+ },
+ {
+  "id": "DOCUMENT",
+  "name": "Document",
+  "plural": "Documents",
+  "fields": [
+   {
+    "label": "document",
+    "type": "file"
+   }
+  ],
+  "sections": [],
+  "website": false,
+  "subtitle": [
+   "document"
+  ]
+ },
+ {
+  "id": "BANK_ACCOUNT",
+  "name": "Bank Account",
+  "plural": "Bank Accounts",
+  "fields": [
+   {
+    "label": "bank name",
+    "type": "text"
+   },
+   {
+    "label": "name on account",
+    "type": "text"
+   },
+   {
+    "label": "type",
+    "type": "menu",
+    "options": [
+     "",
+     "Checking",
+     "Savings",
+     "Line of Credit",
+     "ATM",
+     "Money Market",
+     "Other"
+    ]
+   },
+   {
+    "label": "routing number",
+    "type": "text"
+   },
+   {
+    "label": "account number",
+    "type": "concealed"
+   },
+   {
+    "label": "SWIFT",
+    "type": "text"
+   },
+   {
+    "label": "IBAN",
+    "type": "concealed"
+   },
+   {
+    "label": "PIN",
+    "type": "concealed"
+   }
+  ],
+  "sections": [
+   {
+    "title": "Branch Information",
+    "fields": [
+     {
+      "label": "phone",
+      "type": "phone"
+     },
+     {
+      "label": "address",
+      "type": "address"
+     }
+    ]
+   }
+  ],
+  "website": false,
+  "subtitle": [
+   "bank name",
+   "name on account"
+  ]
+ },
+ {
+  "id": "CRYPTO_WALLET",
+  "name": "Crypto Wallet",
+  "plural": "Crypto Wallets",
+  "fields": [
+   {
+    "label": "recovery phrase",
+    "type": "concealed"
+   },
+   {
+    "label": "password",
+    "type": "concealed",
+    "purpose": "PASSWORD"
+   },
+   {
+    "label": "wallet address",
+    "type": "text"
+   }
+  ],
+  "sections": [
+   {
+    "title": "Wallet",
+    "fields": [
+     {
+      "label": "wallet type",
+      "type": "menu",
+      "options": [
+       "",
+       "Hardware",
+       "Software",
+       "Paper",
+       "Exchange"
+      ]
+     },
+     {
+      "label": "network",
+      "type": "text"
+     }
+    ]
+   }
+  ],
+  "website": false,
+  "subtitle": [
+   "wallet address"
+  ]
+ },
+ {
+  "id": "DATABASE",
+  "name": "Database",
+  "plural": "Databases",
+  "fields": [
+   {
+    "label": "type",
+    "type": "menu",
+    "options": [
+     "",
+     "PostgreSQL",
+     "MySQL",
+     "MariaDB",
+     "SQL Server",
+     "Oracle",
+     "SQLite",
+     "MongoDB",
+     "Redis",
+     "DB2",
+     "Sybase",
+     "Other"
+    ]
+   },
+   {
+    "label": "server",
+    "type": "text"
+   },
+   {
+    "label": "port",
+    "type": "text"
+   },
+   {
+    "label": "database",
+    "type": "text"
+   },
+   {
+    "label": "username",
+    "type": "text",
+    "purpose": "USERNAME"
+   },
+   {
+    "label": "password",
+    "type": "concealed",
+    "purpose": "PASSWORD"
+   },
+   {
+    "label": "SID",
+    "type": "text"
+   },
+   {
+    "label": "alias",
+    "type": "text"
+   },
+   {
+    "label": "connection options",
+    "type": "text"
+   }
+  ],
+  "sections": [],
+  "website": false,
+  "subtitle": [
+   "server",
+   "database"
+  ]
+ },
+ {
+  "id": "DRIVER_LICENSE",
+  "name": "Driver License",
+  "plural": "Driver Licenses",
+  "fields": [
+   {
+    "label": "full name",
+    "type": "text"
+   },
+   {
+    "label": "address",
+    "type": "address"
+   },
+   {
+    "label": "date of birth",
+    "type": "date"
+   },
+   {
+    "label": "sex",
+    "type": "menu",
+    "options": [
+     "",
+     "Female",
+     "Male",
+     "Non-binary",
+     "Other"
+    ]
+   },
+   {
+    "label": "height",
+    "type": "text"
+   },
+   {
+    "label": "number",
+    "type": "text"
+   },
+   {
+    "label": "license class",
+    "type": "text"
+   },
+   {
+    "label": "conditions / restrictions",
+    "type": "text"
+   },
+   {
+    "label": "state",
+    "type": "text"
+   },
+   {
+    "label": "country",
+    "type": "text"
+   },
+   {
+    "label": "expiry date",
+    "type": "monthYear"
+   }
+  ],
+  "sections": [],
+  "website": false,
+  "subtitle": [
+   "full name"
+  ]
+ },
+ {
+  "id": "EMAIL_ACCOUNT",
+  "name": "Email",
+  "plural": "Email Accounts",
+  "fields": [
+   {
+    "label": "type",
+    "type": "menu",
+    "options": [
+     "",
+     "IMAP",
+     "POP3",
+     "Exchange"
+    ]
+   },
+   {
+    "label": "username",
+    "type": "text",
+    "purpose": "USERNAME"
+   },
+   {
+    "label": "server",
+    "type": "text"
+   },
+   {
+    "label": "port number",
+    "type": "text"
+   },
+   {
+    "label": "password",
+    "type": "concealed",
+    "purpose": "PASSWORD"
+   },
+   {
+    "label": "security",
+    "type": "menu",
+    "options": [
+     "None",
+     "SSL",
+     "TLS"
+    ]
+   },
+   {
+    "label": "auth method",
+    "type": "menu",
+    "options": [
+     "None",
+     "Password",
+     "MD5 Challenge-Response",
+     "Kerberos v5",
+     "NTLM"
+    ]
+   }
+  ],
+  "sections": [
+   {
+    "title": "SMTP",
+    "fields": [
+     {
+      "label": "SMTP server",
+      "type": "text"
+     },
+     {
+      "label": "port number",
+      "type": "text"
+     },
+     {
+      "label": "username",
+      "type": "text"
+     },
+     {
+      "label": "password",
+      "type": "concealed"
+     },
+     {
+      "label": "security",
+      "type": "menu",
+      "options": [
+       "None",
+       "SSL",
+       "TLS"
+      ]
+     },
+     {
+      "label": "auth method",
+      "type": "menu",
+      "options": [
+       "None",
+       "Password",
+       "MD5 Challenge-Response",
+       "Kerberos v5",
+       "NTLM"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Contact Information",
+    "fields": [
+     {
+      "label": "provider",
+      "type": "text"
+     },
+     {
+      "label": "provider's website",
+      "type": "url"
+     },
+     {
+      "label": "phone (local)",
+      "type": "phone"
+     },
+     {
+      "label": "phone (toll free)",
+      "type": "phone"
+     }
+    ]
+   }
+  ],
+  "website": false,
+  "subtitle": [
+   "username"
+  ]
+ },
+ {
+  "id": "MEDICAL_RECORD",
+  "name": "Medical Record",
+  "plural": "Medical Records",
+  "fields": [
+   {
+    "label": "date",
+    "type": "date"
+   },
+   {
+    "label": "location",
+    "type": "text"
+   },
+   {
+    "label": "healthcare professional",
+    "type": "text"
+   },
+   {
+    "label": "patient",
+    "type": "text"
+   },
+   {
+    "label": "reason for visit",
+    "type": "multiline"
+   }
+  ],
+  "sections": [
+   {
+    "title": "Medication",
+    "fields": [
+     {
+      "label": "medication",
+      "type": "text"
+     },
+     {
+      "label": "dosage",
+      "type": "text"
+     },
+     {
+      "label": "medication notes",
+      "type": "multiline"
+     }
+    ]
+   }
+  ],
+  "website": false,
+  "subtitle": [
+   "patient",
+   "healthcare professional"
+  ]
+ },
+ {
+  "id": "MEMBERSHIP",
+  "name": "Membership",
+  "plural": "Memberships",
+  "fields": [
+   {
+    "label": "group",
+    "type": "text"
+   },
+   {
+    "label": "member name",
+    "type": "text"
+   },
+   {
+    "label": "member since",
+    "type": "monthYear"
+   },
+   {
+    "label": "expiry date",
+    "type": "monthYear"
+   },
+   {
+    "label": "member ID",
+    "type": "text"
+   },
+   {
+    "label": "PIN",
+    "type": "concealed"
+   },
+   {
+    "label": "telephone",
+    "type": "phone"
+   }
+  ],
+  "sections": [],
+  "website": true,
+  "subtitle": [
+   "member name",
+   "member ID"
+  ]
+ },
+ {
+  "id": "OUTDOOR_LICENSE",
+  "name": "Outdoor License",
+  "plural": "Outdoor Licenses",
+  "fields": [
+   {
+    "label": "full name",
+    "type": "text"
+   },
+   {
+    "label": "valid from",
+    "type": "date"
+   },
+   {
+    "label": "expires",
+    "type": "date"
+   },
+   {
+    "label": "approved wildlife",
+    "type": "text"
+   },
+   {
+    "label": "maximum quota",
+    "type": "text"
+   },
+   {
+    "label": "state",
+    "type": "text"
+   },
+   {
+    "label": "country",
+    "type": "text"
+   }
+  ],
+  "sections": [],
+  "website": false,
+  "subtitle": [
+   "full name"
+  ]
+ },
+ {
+  "id": "PASSPORT",
+  "name": "Passport",
+  "plural": "Passports",
+  "fields": [
+   {
+    "label": "type",
+    "type": "text"
+   },
+   {
+    "label": "issuing country",
+    "type": "text"
+   },
+   {
+    "label": "number",
+    "type": "text"
+   },
+   {
+    "label": "full name",
+    "type": "text"
+   },
+   {
+    "label": "sex",
+    "type": "menu",
+    "options": [
+     "",
+     "Female",
+     "Male",
+     "X"
+    ]
+   },
+   {
+    "label": "nationality",
+    "type": "text"
+   },
+   {
+    "label": "issuing authority",
+    "type": "text"
+   },
+   {
+    "label": "date of birth",
+    "type": "date"
+   },
+   {
+    "label": "place of birth",
+    "type": "text"
+   },
+   {
+    "label": "issued on",
+    "type": "date"
+   },
+   {
+    "label": "expiry date",
+    "type": "date"
+   }
+  ],
+  "sections": [],
+  "website": false,
+  "subtitle": [
+   "full name",
+   "number"
+  ]
+ },
+ {
+  "id": "PASSWORD",
+  "name": "Password",
+  "plural": "Passwords",
+  "fields": [
+   {
+    "label": "password",
+    "type": "concealed",
+    "purpose": "PASSWORD"
+   }
+  ],
+  "sections": [],
+  "website": false,
+  "subtitle": []
+ },
+ {
+  "id": "REWARD_PROGRAM",
+  "name": "Rewards",
+  "plural": "Reward Programs",
+  "fields": [
+   {
+    "label": "company name",
+    "type": "text"
+   },
+   {
+    "label": "member name",
+    "type": "text"
+   },
+   {
+    "label": "member ID",
+    "type": "text"
+   },
+   {
+    "label": "PIN",
+    "type": "concealed"
+   }
+  ],
+  "sections": [
+   {
+    "title": "More Information",
+    "fields": [
+     {
+      "label": "member since",
+      "type": "monthYear"
+     },
+     {
+      "label": "customer service phone",
+      "type": "phone"
+     },
+     {
+      "label": "phone for reservations",
+      "type": "phone"
+     },
+     {
+      "label": "website",
+      "type": "url"
+     }
+    ]
+   }
+  ],
+  "website": false,
+  "subtitle": [
+   "company name",
+   "member ID"
+  ]
+ },
+ {
+  "id": "SSH_KEY",
+  "name": "SSH Key",
+  "plural": "SSH Keys",
+  "fields": [
+   {
+    "label": "private key",
+    "type": "sshKey"
+   }
+  ],
+  "sections": [],
+  "website": false,
+  "subtitle": [
+   "private key"
+  ]
+ },
+ {
+  "id": "SERVER",
+  "name": "Server",
+  "plural": "Servers",
+  "fields": [
+   {
+    "label": "URL",
+    "type": "url"
+   },
+   {
+    "label": "username",
+    "type": "text",
+    "purpose": "USERNAME"
+   },
+   {
+    "label": "password",
+    "type": "concealed",
+    "purpose": "PASSWORD"
+   }
+  ],
+  "sections": [
+   {
+    "title": "Admin Console",
+    "fields": [
+     {
+      "label": "admin console URL",
+      "type": "url"
+     },
+     {
+      "label": "admin console username",
+      "type": "text"
+     },
+     {
+      "label": "console password",
+      "type": "concealed"
+     }
+    ]
+   },
+   {
+    "title": "Hosting Provider",
+    "fields": [
+     {
+      "label": "name",
+      "type": "text"
+     },
+     {
+      "label": "website",
+      "type": "url"
+     },
+     {
+      "label": "support URL",
+      "type": "url"
+     },
+     {
+      "label": "support phone",
+      "type": "phone"
+     }
+    ]
+   }
+  ],
+  "website": false,
+  "subtitle": [
+   "URL",
+   "username"
+  ]
+ },
+ {
+  "id": "SOCIAL_SECURITY_NUMBER",
+  "name": "Social Security Number",
+  "plural": "Social Security Numbers",
+  "fields": [
+   {
+    "label": "name",
+    "type": "text"
+   },
+   {
+    "label": "number",
+    "type": "concealed"
+   }
+  ],
+  "sections": [],
+  "website": false,
+  "subtitle": [
+   "name"
+  ]
+ },
+ {
+  "id": "SOFTWARE_LICENSE",
+  "name": "Software License",
+  "plural": "Software Licenses",
+  "fields": [
+   {
+    "label": "version",
+    "type": "text"
+   },
+   {
+    "label": "license key",
+    "type": "multiline"
+   }
+  ],
+  "sections": [
+   {
+    "title": "Customer",
+    "fields": [
+     {
+      "label": "licensed to",
+      "type": "text"
+     },
+     {
+      "label": "registered email",
+      "type": "email"
+     },
+     {
+      "label": "company",
+      "type": "text"
+     }
+    ]
+   },
+   {
+    "title": "Publisher",
+    "fields": [
+     {
+      "label": "download page",
+      "type": "url"
+     },
+     {
+      "label": "publisher",
+      "type": "text"
+     },
+     {
+      "label": "website",
+      "type": "url"
+     },
+     {
+      "label": "retail price",
+      "type": "text"
+     },
+     {
+      "label": "support email",
+      "type": "email"
+     }
+    ]
+   },
+   {
+    "title": "Order",
+    "fields": [
+     {
+      "label": "purchase date",
+      "type": "date"
+     },
+     {
+      "label": "order number",
+      "type": "text"
+     },
+     {
+      "label": "order total",
+      "type": "text"
+     }
+    ]
+   }
+  ],
+  "website": false,
+  "subtitle": [
+   "version",
+   "licensed to"
+  ]
+ },
+ {
+  "id": "WIRELESS_ROUTER",
+  "name": "Wireless Router",
+  "plural": "Wireless Routers",
+  "fields": [
+   {
+    "label": "base station name",
+    "type": "text"
+   },
+   {
+    "label": "base station password",
+    "type": "concealed",
+    "purpose": "PASSWORD"
+   },
+   {
+    "label": "server / IP address",
+    "type": "text"
+   },
+   {
+    "label": "AirPort ID",
+    "type": "text"
+   },
+   {
+    "label": "network name",
+    "type": "text"
+   },
+   {
+    "label": "wireless security",
+    "type": "menu",
+    "options": [
+     "",
+     "None",
+     "WEP",
+     "WPA",
+     "WPA2 Personal",
+     "WPA2 Enterprise",
+     "WPA3 Personal",
+     "WPA3 Enterprise"
+    ]
+   },
+   {
+    "label": "wireless network password",
+    "type": "concealed"
+   },
+   {
+    "label": "attached storage password",
+    "type": "concealed"
+   }
+  ],
+  "sections": [],
+  "website": false,
+  "subtitle": [
+   "network name",
+   "base station name"
+  ]
+ },
+ {
+  "id": "ENVIRONMENT",
+  "name": "Environment",
+  "plural": "Environments",
+  "fields": [],
+  "sections": [],
+  "website": false,
+  "subtitle": []
+ }
+]

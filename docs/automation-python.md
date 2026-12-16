@@ -3,8 +3,11 @@
 Three clients for [OpenPassword Connect](connect.md) (`opw connect serve`), all in [`integrations/`](../integrations).
 None is published to PyPI, Galaxy or npm: use them from a checkout.
 
-**The clients do no cryptography.** Connect signs in with a service account and decrypts on the machine it runs on; the
-clients send and receive JSON over HTTP. So:
+Python can also skip Connect: the native `openpassword` package (in the same `integrations/python` distribution, with
+the `[sdk]` extra) signs in to the server itself and does the cryptography locally — see the Python section below.
+
+**The Connect clients do no cryptography.** Connect signs in with a service account and decrypts on the machine it runs
+on; the clients send and receive JSON over HTTP. So:
 
 - the Connect host and the access token are as sensitive as the secrets they give access to;
 - traffic to another machine must go through TLS. All three refuse plain HTTP to anything but loopback unless you set
@@ -29,11 +32,92 @@ Give each consumer its own token, limited to the vaults it needs and read-only u
 
 ## Python
 
-Python 3.10+, standard library only, typed (`py.typed`).
+Two packages in one install, Python 3.10+, typed (`py.typed`):
+
+- **`openpassword`**, the native SDK: talks to the OpenPassword server itself and decrypts on the machine it runs on,
+  like the apps and the TypeScript SDK. No Connect in between, and unlike the rest of this page it does
+  cryptography. Needs the `cryptography` package.
+- **`openpassword_connect`**: the Connect client, standard library only.
 
 ```sh
-pip install ./integrations/python
+pip install "./integrations/python[sdk]"    # both; without [sdk] only openpassword_connect works
 ```
+
+### Native SDK (`openpassword`)
+
+```python
+from openpassword import Client, FieldInput, FileInput, NotFoundError
+
+with Client.from_token() as opw:  # OPENPASSWORD_SERVICE_ACCOUNT_TOKEN, or Client.from_token("opw_sa_…")
+    password = opw.resolve("opw://Production/db/password")
+    values = opw.resolve_many({"DB": "opw://Production/db/password", "KEY": "opw://Production/api/credential"})
+    config = opw.inject("url=postgres://app:{{ opw://Production/db/password }}@db/app")
+    env = opw.get_environment("Web", vault="Production")     # env.values: {"DATABASE_URL": …}
+
+    item = opw.get_item("db", vault="Production")
+    item.value("username"), item.password, item.value("port", section="Server")
+
+    new = opw.create_item(
+        "Production", "payments", category="api-credential",
+        fields=[FieldInput("credential", value, type="concealed"),
+                FieldInput("cert", file=FileInput("cert.pem", pem_bytes))],
+        tags=["ci"],
+    )
+    opw.update_item(new.id, fields=[FieldInput("credential", rotated)], remove_fields=["hostname"])
+    opw.delete_item(new.id)          # to Recently Deleted; archive=True or permanent=True
+```
+
+A person can sign in too: `Client.from_credentials("https://vault.example.com", email, secret_key, password,
+two_factor=lambda: input("Code: "))`.
+
+**How it works.** Signing in runs SRP-6a: the account password and Secret Key go through the apps' key derivation
+(PBKDF2-SHA256 and HKDF, combined) and never leave the process; the server only checks a proof, and the client checks
+the server's. The client then unlocks the account's keys, opens the vault keys wrapped to its public key (X-Wing, that
+is X25519 + ML-KEM-768, with HKDF-SHA256 and AES-256-GCM), directly or through a group, and decrypts vaults and items
+with AES-256-GCM. Saves are encrypted the same way before they're sent, so what it writes reads the same in the apps,
+`opw` and the TypeScript SDK. The server only ever sees ciphertext ([security-whitepaper.md](security-whitepaper.md)).
+
+Each call first fetches what changed since the last one (a delta sync); `cache_ttl=60` reuses the data for a minute.
+A service account session that ends (expiry, sign-out) is renewed with the token; a person's isn't. `close()`, or
+leaving the `with` block, signs out.
+
+| Method | |
+| --- | --- |
+| `Client.from_token(token=None, *, cache_ttl=0, timeout=15, device_name=…, ssl_context=None)` | sign in with a service account token |
+| `Client.from_credentials(server, email, secret_key, password, *, two_factor=None, …)` | sign in as a person |
+| `resolve()`, `resolve_bytes()`, `resolve_many()`, `inject()` | `opw://` references, with the same rules and messages as `opw read` |
+| `list_vaults()`, `get_vault()` | `vault.permissions` (bitmask), `vault.permission_names`, `vault.can("view_and_copy_passwords")` |
+| `list_items(vault, *, categories, tags, favorite, search, include_archived, include_deleted)` | summaries, no values |
+| `get_item(item, vault=None)` | one decrypted item, by id, title or website host |
+| `create_item()`, `update_item()`, `delete_item()`, `restore_item()` | the previous version goes into the item's history, as in the apps |
+| `get_file(item, *, file_name=None)` | an attachment, checked against the digest the item holds |
+| `list_environments()`, `get_environment()` | environments (read only) |
+| `sync(full=False)`, `close()` | |
+
+Fields are found by label (ignoring case) or id. A new field without a type is plain text unless it's called
+"password": pass `type="concealed"` for secrets. `item.to_dict()` gives the item exactly as stored, history and
+passkeys included.
+
+**Errors** are subclasses of `OpenPasswordError` with `code` (the TypeScript SDK's codes), `hint`, `status` and
+`server_code`: `InvalidError` (also a `ValueError`), `NotFoundError`, `AmbiguousError` (use an id), `AuthError`,
+`OfflineError`, `ForbiddenError` (vault permissions are checked before anything is sent) and `ConflictError`. A save
+that meets a change made elsewhere is synced and applied again, twice at most.
+
+**Security notes**
+
+- Every request carries the session token. Whoever sees it can act as the client until the session ends, though not
+  decrypt anything: use HTTPS. Plain HTTP isn't refused (nor is it by the TypeScript SDK); redirects aren't followed.
+- Keys and decrypted items stay in the process's memory until `close()`. Python can't wipe memory, only drop
+  references.
+- ML-KEM-768 is pure Python, as `cryptography` has none yet. It's checked against the X-Wing draft's test vectors and
+  against @noble/post-quantum, but isn't constant time. It only opens key wraps the account's own server delivers, and
+  an X-Wing wrap stays secret as long as X25519 (OpenSSL, through `cryptography`) holds.
+
+**Not in the native SDK** (use the TypeScript SDK or `opw`): creating, sharing or deleting vaults, share links,
+changing environments, generating passwords, "Sign in with …" fields, reusing an `opw signin` session, and item
+usage reports.
+
+### Connect client (`openpassword_connect`)
 
 ```python
 from openpassword_connect import ConnectClient, FieldInput, NotFoundError
@@ -68,10 +152,28 @@ opw.delete_item(new.id)          # to Recently Deleted
 `ForbiddenError`, `NotFoundError`, `AmbiguousError` (use an id), `ConflictError`, `UnavailableError`. Input the client
 refuses before sending (a bad URL, token, reference or field) raises `ValueError` or `TypeError`.
 
-**Secrets in output.** Values are `SecretStr`, a `str` whose `repr` is redacted, and models leave values out of their
-`repr`. The client logs nothing, and its exception messages never contain the token or the values you sent. This stops
-accidents, not intent: `print(password)`, `f"{password}"`, `logging.info("%s", password)`, `dataclasses.asdict(item)`
-and string methods such as `password.strip()` all give the plain value.
+### Secrets in output
+
+In both packages values are `SecretStr`, a `str` whose `repr` is redacted, and models leave values out of their
+`repr`. The clients log nothing, and their exception messages never contain tokens, passwords or values. This stops
+accidents, not intent: `print(password)`, `f"{password}"`, `logging.info("%s", password)`, `dataclasses.asdict(item)`,
+`item.to_dict()` and string methods such as `password.strip()` all give the plain value.
+
+### Tests of the native SDK
+
+```sh
+# unit tests of both packages, no server (the native SDK's need cryptography)
+(cd integrations/python && PYTHONPATH=src python3 -m unittest discover -s tests)
+
+# its known-answer fixtures (tests/fixtures), made by packages/core, packages/sdk and @noble/post-quantum
+node --experimental-strip-types --no-warnings integrations/python/tests/make_fixtures.ts
+
+# end to end on a throwaway server (mail going to its data directory, as in scripts/ci.sh): seeds an account
+# with the TypeScript SDK, runs the Python test, then reads back what Python wrote with the TypeScript SDK and
+# checks that none of it is in the server's data directory in plain text
+node --experimental-strip-types --no-warnings integrations/python/tests/with_server.ts \
+  --server http://127.0.0.1:3101 --data "$DATA" -- python3 integrations/python/tests/e2e_native.py
+```
 
 ## Ansible
 
