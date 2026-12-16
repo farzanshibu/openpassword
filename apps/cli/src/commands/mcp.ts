@@ -5,6 +5,8 @@ import { Mounts } from "../mcp/mount.ts";
 import { McpServer, serveStdio } from "../mcp/protocol.ts";
 import { checkEndpoint, checkSite, DEFAULT_CDP_ENDPOINT, type SignInSettings } from "../mcp/signin/policy.ts";
 import { SIGN_IN_NOTE } from "../mcp/signin/tool.ts";
+import { parseModelSpec } from "../changepw/providers.ts";
+import { CHANGE_NOTE, type PasswordChangeSettings } from "../changepw/tool.ts";
 import { buildTools, INSTRUCTIONS } from "../mcp/tools.ts";
 import { VERSION } from "../version.ts";
 import { flagList, flagStr, globals, openCtx } from "./common.ts";
@@ -15,7 +17,9 @@ export function signInSettings(inv: Invocation): SignInSettings | null {
   const endpoint = flagStr(inv, "cdp-endpoint");
   const showUsername = !!inv.flags["sign-in-show-username"];
   if (!inv.flags["allow-sign-in"]) {
-    if (sites.length || endpoint || showUsername) throw usageError("--sign-in-site, --cdp-endpoint and --sign-in-show-username need --allow-sign-in.");
+    if (sites.length || showUsername || (endpoint && !inv.flags["allow-password-change"])) {
+      throw usageError("--sign-in-site, --cdp-endpoint and --sign-in-show-username need --allow-sign-in (--cdp-endpoint also works with --allow-password-change).");
+    }
     return null;
   }
   const settings = { endpoint: endpoint ?? DEFAULT_CDP_ENDPOINT, approvedSites: sites, showUsername };
@@ -27,6 +31,26 @@ export function signInSettings(inv: Invocation): SignInSettings | null {
   }
   if (typeof WebSocket === "undefined") throw usageError("--allow-sign-in needs Node.js 22 or newer (it uses the built-in WebSocket).");
   return settings;
+}
+
+/** --allow-password-change and its options: also decided only by whoever writes the MCP configuration. */
+export function passwordChangeSettings(inv: Invocation): PasswordChangeSettings | null {
+  const model = flagStr(inv, "password-change-model");
+  const url = flagStr(inv, "password-change-model-url");
+  if (!inv.flags["allow-password-change"]) {
+    if (model || url) throw usageError("--password-change-model and --password-change-model-url need --allow-password-change.");
+    return null;
+  }
+  const endpoint = flagStr(inv, "cdp-endpoint") ?? DEFAULT_CDP_ENDPOINT;
+  try {
+    checkEndpoint(endpoint);
+    if (url && !model) throw new Error("--password-change-model-url needs --password-change-model openai:<model>.");
+    const spec = model && model.trim().toLowerCase() !== "none" ? parseModelSpec(model, url) : null;
+    if (typeof WebSocket === "undefined") throw new Error("--allow-password-change needs Node.js 22 or newer (it uses the built-in WebSocket).");
+    return { endpoint, model: spec };
+  } catch (e) {
+    throw usageError((e as Error).message);
+  }
 }
 
 /** What the model is told when a tool fails: the CLI's message and hint. */
@@ -49,6 +73,7 @@ export async function mcpServeCmd(inv: Invocation) {
   if (allowMount && process.platform === "win32") throw usageError("--allow-mount needs Unix named pipes, which Windows doesn't have.");
   const mounts = allowMount ? new Mounts() : null;
   const signIn = signInSettings(inv);
+  const passwordChange = passwordChangeSettings(inv);
   const account = flagStr(inv, "account");
   const g = globals(inv);
   const tools = buildTools({
@@ -59,8 +84,9 @@ export async function mcpServeCmd(inv: Invocation) {
     mounts,
     globalArgs: [...(account ? ["--account", account] : []), ...(g.offline ? ["--offline"] : [])],
     signIn,
+    passwordChange,
   });
-  const instructions = signIn ? `${INSTRUCTIONS}\n${SIGN_IN_NOTE}` : INSTRUCTIONS;
+  const instructions = [INSTRUCTIONS, ...(signIn ? [SIGN_IN_NOTE] : []), ...(passwordChange ? [CHANGE_NOTE] : [])].join("\n");
   const server = new McpServer({ name: "openpassword", version: VERSION, instructions, tools, errorText: toolErrorText });
   const stop = () => {
     void (mounts?.unmountAll() ?? Promise.resolve()).finally(() => process.exit(0));

@@ -23,6 +23,7 @@ import type { Mounts } from "./mount.ts";
 import { childEnv, runMasked } from "./run.ts";
 import type { SignInSettings } from "./signin/policy.ts";
 import { signInTool } from "./signin/tool.ts";
+import { changePasswordTool, type PasswordChangeSettings } from "../changepw/tool.ts";
 
 export interface ToolOptions {
   /** signs in (from the CLI session or service account token) and syncs; called for every tool call */
@@ -36,6 +37,8 @@ export interface ToolOptions {
   globalArgs: string[];
   /** set when signing in to websites is allowed (--allow-sign-in) */
   signIn?: SignInSettings | null;
+  /** set when changing website passwords is allowed (--allow-password-change) */
+  passwordChange?: PasswordChangeSettings | null;
   /** the project directory (.openpassword/agent.json); default: the current directory */
   cwd?: string;
 }
@@ -134,6 +137,7 @@ export function buildTools(o: ToolOptions): Tool[] {
           canRun: o.allowRun,
           canMount: !!o.mounts,
           canSignIn: !!o.signIn,
+          canChangePasswords: !!o.passwordChange,
           ...(o.mounts ? { mounted: o.mounts.list() } : {}),
         };
       },
@@ -358,6 +362,7 @@ export function buildTools(o: ToolOptions): Tool[] {
     );
   }
   if (o.signIn) tools.push(signInTool({ load, settings: o.signIn, cwd: o.cwd ?? process.cwd() }));
+  if (o.passwordChange) tools.push(changePasswordTool({ load, settings: o.passwordChange, cwd: o.cwd ?? process.cwd() }));
   return tools;
 }
 

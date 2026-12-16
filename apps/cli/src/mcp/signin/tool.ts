@@ -27,7 +27,7 @@ export const SIGN_IN_NOTE =
 const REF = "opw://";
 
 /** item and vault from "title", "id" or an opw:// reference (opw://vault/item[/…]) */
-function itemQuery(raw: string): { item: string; vault?: string } {
+export function itemQuery(raw: string): { item: string; vault?: string } {
   if (!raw.startsWith(REF)) return { item: raw };
   const segs = raw.slice(REF.length).split(/[?#]/)[0].split("/");
   let parts: string[];

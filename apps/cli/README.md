@@ -307,7 +307,9 @@ Entra ID and Google: **[docs/scim.md](../../docs/scim.md)**.
 `opw mcp serve` is a Model Context Protocol server for agents such as Claude Code and Cursor: names and `opw://`
 references, never values (`--vault`, `--environment`, `--read-only`; `--allow-run` and `--allow-mount` are opt-in).
 With `--allow-sign-in`, an agent that drives a browser can have OpenPassword sign it in to a website: the login is
-filled into the tab through the browser's DevTools endpoint and the agent hears only whether it worked.
+filled into the tab through the browser's DevTools endpoint and the agent hears only whether it worked. With
+`--allow-password-change`, it can ask OpenPassword to change a login's password on its website (you approve each one;
+see [docs/password-changer.md](../../docs/password-changer.md)).
 `opw agent hook` is the hook that keeps those agents from reading `.env` files or printing secrets. Setup, the
 plugin and what this does not protect against: **[docs/ai-agents.md](../../docs/ai-agents.md)**.
 
@@ -394,6 +396,7 @@ a group that has no keys yet are done in the web app.
 | `opw item restore <item>` | Un-archive / un-delete |
 | `opw item move <item> --destination-vault <vault> [--copy]` | Attachments are re-encrypted for the destination vault; moving keeps the item id |
 | `opw item share <item>` | Share link: `--expires-in 1d`, `--view-once`, `--emails a@x,b@y`; `--list [--reveal]`, `--revoke <id\|all>` |
+| `opw item change-password <item>` | Changes the password on the login's website in a browser and saves the new one (pending until the site confirms): `--url`, `--model gemini\|anthropic\|openai:<model>`, `--model-url`, `--cdp-endpoint`, `--browser`, `--recipe`, `--yes`; `--use-pending` / `--discard-pending` settle an unconfirmed change. See [docs/password-changer.md](../../docs/password-changer.md) |
 | `opw item template list` | The 22 categories and their fields |
 | `opw item template get <category> [-o file]` | A JSON template to fill in for `item create --template` |
 
@@ -609,6 +612,9 @@ Item JSON contains `id`, `title`, `category`, `vault {id,name}`, `state`, `favor
 | `OPENPASSWORD_KEYCHAIN=0` | Don't use the OS keychain |
 | `OPENPASSWORD_SERVICE_ACCOUNT_CACHE=0` | Don't cache service account sessions |
 | `OPENPASSWORD_TIMEOUT_MS` | How long to wait for the server's response headers (default 15000) |
+| `OPENPASSWORD_MODEL`, `OPENPASSWORD_MODEL_URL` | Default `--model` and `--model-url` of `item change-password` |
+| `GEMINI_API_KEY` (or `GOOGLE_API_KEY`), `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | Keys for `item change-password --model`; a value can be an `opw://` reference |
+| `OPENPASSWORD_BROWSER` | The browser `item change-password` starts |
 | `NO_COLOR` | No colors |
 
 ## Files on disk
@@ -622,6 +628,7 @@ All in the config directory (created 0700; files 0600, written atomically):
 | `offline/<user>.json` | Offline copy: ciphertext only, as on the server |
 | `sa-cache/<hash>.json` | Service account session cache, encrypted with a key derived from the token |
 | `plugins.d/<id>.json` | Your own shell plugin definitions (no secrets) |
+| `change-password-browser/` | The browser profile `item change-password` uses (cookies of the sites it signed in to) |
 
 Decrypted values only touch disk when you ask for it (`-o` files, `document get`).
 
@@ -664,6 +671,12 @@ mounting, pushing (with a fake `aws`), `opw connect` and the SDK's environments,
 Playwright's Chromium with remote debugging (`npx playwright install chromium`) and a mock website (one-step,
 two-step with a one-time code, a sign-in that moves to another host), approves through both MCP eras, and checks
 that nothing the server writes contains a password or code.
+
+`apps/cli/test/changepw.e2e.ts` (same `--server`, `--data`, `--cli`) covers `opw item change-password` and the
+`change_website_password` MCP tool with mock sites (`test/changepw-site.ts`: a well-known URL and a sign-in, a
+settings page only a model finds, a site that refuses short passwords, a CAPTCHA and a second factor, a change
+interrupted before it is confirmed) and a fake model behind an OpenAI-compatible endpoint; it checks the vault
+against each site and that nothing secret reached the model. Unit tests: `test/changepw.test.ts`.
 
 ## The JavaScript SDK
 

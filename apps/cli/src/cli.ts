@@ -7,6 +7,8 @@ import { documentCreateCmd, documentDeleteCmd, documentEditCmd, documentGetCmd, 
 import { ENV_EXPORT_FORMATS, PUSH_TARGETS, environmentCreateCmd, environmentDeleteCmd, environmentExportCmd, environmentGetCmd, environmentImportCmd, environmentListCmd, environmentMountCmd, environmentPushCmd, environmentRenameCmd, environmentSetCmd, environmentUnsetCmd } from "./commands/environment.ts";
 import { itemCreateCmd, itemDeleteCmd, itemEditCmd, itemGetCmd, itemListCmd, itemMoveCmd, itemRestoreCmd, itemShareCmd, templateGetCmd, templateListCmd } from "./commands/item.ts";
 import { injectCmd, readCmd, runCmd } from "./commands/secrets.ts";
+import { itemChangePasswordCmd } from "./commands/change-password.ts";
+import { DEFAULT_MODELS } from "./changepw/providers.ts";
 import { mcpServeCmd } from "./commands/mcp.ts";
 import { agentHookCmd } from "./commands/agent.ts";
 import { scimBridgeCmd } from "./commands/scim-bridge.ts";
@@ -292,6 +294,35 @@ export const ROOT: CommandSpec = {
           run: itemShareCmd,
         },
         {
+          name: "change-password",
+          summary: "Change a login's password on its website, in a browser, and save the new one",
+          description:
+            "Opens the site in a browser (one opw starts with a profile of its own, or yours with --cdp-endpoint), finds its change-password form — /.well-known/change-password, a list of known sites, then its own rules — signs in if the site asks, fills the current password and a new one it generates, submits, and checks what the site says.\n\nThe new password is saved in the item as a pending change before it goes into the form. When the site confirms, it becomes the item's password and the old one goes into the item's history. If the site doesn't confirm (or the run is interrupted), the item keeps its old password and the pending one, marked unconfirmed: check which one the site accepts, then run this again with --use-pending or --discard-pending.\n\nWith --model, a small model helps when the rules don't know the next step. It gets an outline of the page (headings, labels, buttons, links, messages), never a value: no password, code or cookie, and not your username unless --model-sees-username. It answers with one step from a fixed list, which is checked before it is done. CAPTCHAs, second factors the login doesn't have, security questions and emails to confirm are left to you, in the browser window. See docs/password-changer.md.",
+          args: [{ name: "item", required: true, description: "Name or id" }],
+          flags: [
+            VAULT_FLAG,
+            { name: "url", type: "string", value: "url", description: "Start at this page of the site (default: its /.well-known/change-password)" },
+            { name: "model", type: "string", value: "provider[:model]", description: `Let a model help: gemini (GEMINI_API_KEY; default ${DEFAULT_MODELS.gemini}), anthropic (ANTHROPIC_API_KEY; default ${DEFAULT_MODELS.anthropic}), openai:<model> (an OpenAI-compatible endpoint such as Ollama), none (default; env OPENPASSWORD_MODEL)` },
+            { name: "model-url", type: "string", value: "url", description: "Base URL of the OpenAI-compatible endpoint (default http://127.0.0.1:11434/v1; env OPENPASSWORD_MODEL_URL)" },
+            { name: "model-sees-username", type: "boolean", description: "Let the model see your username where pages show it (hidden by default)" },
+            { name: "recipe", type: "string", value: "recipe", description: "Recipe for the new password, e.g. random,32 (default: the item's, else random,24)" },
+            { name: "cdp-endpoint", type: "string", value: "url", description: "Use a browser you started with remote debugging instead of starting one" },
+            { name: "browser", type: "string", value: "path", description: "The browser to start (default: Chrome, Chromium, Edge, Brave or Playwright's Chromium; env OPENPASSWORD_BROWSER)" },
+            { name: "browser-profile", type: "string", value: "dir", description: "Its profile directory (default: change-password-browser in opw's config directory)" },
+            { name: "headless", type: "boolean", hidden: true, description: "Start the browser without a window (you can't step in)" },
+            { name: "use-pending", type: "boolean", description: "An unconfirmed change worked: make the pending password the item's password" },
+            { name: "discard-pending", type: "boolean", description: "An unconfirmed change didn't work: remove the pending password" },
+            { name: "yes", short: "y", type: "boolean", description: "Don't ask before changing it" },
+          ],
+          examples: [
+            "opw item change-password GitHub",
+            "GEMINI_API_KEY=opw://Private/Gemini/credential opw item change-password GitHub --model gemini",
+            "opw item change-password 'Home router' --model openai:llama3.2 --model-url http://127.0.0.1:11434/v1",
+            "opw item change-password GitHub --use-pending",
+          ],
+          run: itemChangePasswordCmd,
+        },
+        {
           name: "template",
           summary: "Item templates for every category",
           commands: [
@@ -496,7 +527,7 @@ export const ROOT: CommandSpec = {
           name: "serve",
           summary: "Serve MCP over stdin and stdout",
           description:
-            "A Model Context Protocol server for AI agents such as Claude Code and Cursor. Its tools list vaults, environments, variable names and items, give opw:// references and add variable names; none returns a secret value. It uses this shell's session, the keychain session or OPENPASSWORD_SERVICE_ACCOUNT_TOKEN.\n\n--allow-run and --allow-mount let the agent put secrets into programs it starts. A program can send them anywhere: masking the output is not a security boundary.\n\n--allow-sign-in lets an agent that drives a browser sign in to websites: OpenPassword fills the login into the tab through the browser's DevTools endpoint and returns only whether it worked. You approve each site (when the agent's app can ask you) or name the sites in advance with --sign-in-site. Anything with DevTools access to that browser can read what is filled: use a browser profile just for the agent. See docs/ai-agents.md.",
+            "A Model Context Protocol server for AI agents such as Claude Code and Cursor. Its tools list vaults, environments, variable names and items, give opw:// references and add variable names; none returns a secret value. It uses this shell's session, the keychain session or OPENPASSWORD_SERVICE_ACCOUNT_TOKEN.\n\n--allow-run and --allow-mount let the agent put secrets into programs it starts. A program can send them anywhere: masking the output is not a security boundary.\n\n--allow-sign-in lets an agent that drives a browser sign in to websites: OpenPassword fills the login into the tab through the browser's DevTools endpoint and returns only whether it worked. You approve each site (when the agent's app can ask you) or name the sites in advance with --sign-in-site. Anything with DevTools access to that browser can read what is filled: use a browser profile just for the agent. See docs/ai-agents.md.\n\n--allow-password-change lets the agent ask OpenPassword to change a login's password on its website in that browser. You approve every change in the agent's app (a client that can't ask gets a refusal). See docs/password-changer.md.",
           flags: [
             { name: "vault", type: "string", repeatable: true, value: "vault", description: "Only show this vault (repeatable)" },
             { name: "environment", type: "string", repeatable: true, value: "environment", description: "Only show this environment (name, id or vault/name; repeatable)" },
@@ -505,8 +536,11 @@ export const ROOT: CommandSpec = {
             { name: "allow-mount", type: "boolean", description: "Let the agent mount an environment as a .env file (macOS, Linux)" },
             { name: "allow-sign-in", type: "boolean", description: "Let the agent sign in to websites in a browser (values never returned)" },
             { name: "sign-in-site", type: "string", repeatable: true, value: "site", description: "Sign in to this site and its subdomains without asking each time (repeatable)" },
-            { name: "cdp-endpoint", type: "string", value: "url", description: "The browser's DevTools endpoint (default http://127.0.0.1:9222)" },
+            { name: "cdp-endpoint", type: "string", value: "url", description: "The browser's DevTools endpoint for signing in and changing passwords (default http://127.0.0.1:9222)" },
             { name: "sign-in-show-username", type: "boolean", description: "Name the account that was signed in to in results" },
+            { name: "allow-password-change", type: "boolean", description: "Let the agent change website passwords in the browser (you approve each one; values never returned)" },
+            { name: "password-change-model", type: "string", value: "provider[:model]", description: "A model that helps find the change-password form when the rules can't (outlines only, never values): gemini, anthropic, openai:<model>" },
+            { name: "password-change-model-url", type: "string", value: "url", description: "Base URL of an OpenAI-compatible endpoint for --password-change-model openai:<model>" },
           ],
           examples: [
             '{ "command": "opw", "args": ["mcp", "serve"] }                 # in the agent\'s MCP configuration',

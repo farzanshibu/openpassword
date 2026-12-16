@@ -7,7 +7,7 @@ Three pieces, usable separately:
 
 | Piece | Command | What it does |
 | --- | --- | --- |
-| MCP server | `opw mcp serve` | Tools that list and reference secrets, optionally run or mount with them, and [sign in to websites](#signing-in-to-websites) in a browser the agent drives. No tool returns a secret value. |
+| MCP server | `opw mcp serve` | Tools that list and reference secrets, optionally run or mount with them, [sign in to websites](#signing-in-to-websites) in a browser the agent drives, and [change website passwords](#changing-website-passwords). No tool returns a secret value. |
 | Hook | `opw agent hook` | Stops the agent reading secret files or printing secrets, and holds commands while a project's environments are missing. |
 | Integrations | [`integrations/claude-code-plugin`](../integrations/claude-code-plugin), [`integrations/cursor`](../integrations/cursor) | Ready-made configuration for both, and a skill. |
 
@@ -30,7 +30,8 @@ leak, and the hook refuses the usual ways of reading a value.
 - Files you attach yourself (`@.env` in Claude Code) reach the model without any tool call, so no hook runs.
 - **Signing in to websites** (`--allow-sign-in`) keeps the password and one-time code out of tool results, but an
   agent that has its own DevTools connection to that browser can read what was filled, or the request that sends
-  it. See [what it protects](#what-signing-in-protects-and-what-it-doesnt).
+  it. See [what it protects](#what-signing-in-protects-and-what-it-doesnt). The same goes for
+  [changing website passwords](#changing-website-passwords) (`--allow-password-change`).
 
 If a secret did reach a conversation, rotate it.
 
@@ -153,6 +154,7 @@ revision, and the `initialize` handshake of 2025-11-25 and earlier.
 | `run_with_environment` (`--allow-run`) | exit code and masked output of a program given the variables |
 | `mount_environment`, `unmount_environment` (`--allow-mount`) | a `.env` named pipe, macOS and Linux |
 | `sign_in_to_website` (`--allow-sign-in`) | whether the sign-in on a browser tab worked, and which steps were filled ([below](#signing-in-to-websites)) |
+| `change_website_password` (`--allow-password-change`) | whether a login's password was changed on its website, and what the vault has now ([below](#changing-website-passwords)) |
 
 | Option | Effect |
 | --- | --- |
@@ -163,8 +165,11 @@ revision, and the `initialize` handshake of 2025-11-25 and earlier.
 | `--allow-mount` | adds `mount_environment` |
 | `--allow-sign-in` | adds `sign_in_to_website`; you approve each sign-in |
 | `--sign-in-site <site>` | sign-ins to this site (and its subdomains) don't ask you (repeatable) |
-| `--cdp-endpoint <url>` | the browser's DevTools endpoint (default `http://127.0.0.1:9222`) |
+| `--cdp-endpoint <url>` | the browser's DevTools endpoint (default `http://127.0.0.1:9222`), for signing in and changing passwords |
 | `--sign-in-show-username` | results name the account that was signed in to |
+| `--allow-password-change` | adds `change_website_password`; you approve each change |
+| `--password-change-model <provider[:model]>` | a model that helps find the change-password form (page outlines only): `gemini`, `anthropic`, `openai:<model>` |
+| `--password-change-model-url <url>` | the OpenAI-compatible endpoint for `--password-change-model openai:<model>` |
 | `--account <name>` | which signed-in account |
 
 A limit that matches nothing, or two things, makes the tools fail instead of showing more. Ids can't be confused
@@ -276,6 +281,31 @@ sign-in for anything that matters, and rotate a password if you suspect it was r
 agent may sign in from this project. They only narrow what the server's flags allow: they can't turn signing in
 on, approve a site or set the endpoint, because an agent may create this file. A file that can't be read or parsed
 blocks signing in.
+
+## Changing website passwords
+
+With `--allow-password-change`, an agent can ask OpenPassword to change a login's password on its website:
+`change_website_password` with the login (`item`, and optionally `vault` and a `url` to start from). OpenPassword
+opens a tab in the browser at `--cdp-endpoint`, finds the site's change-password form (its
+`/.well-known/change-password` URL, a list of known sites, its own rules), signs in if the site asks, generates the
+new password, **saves it in the item as a pending change before submitting it**, fills the form and checks what the
+site says. Once the site confirms, the new password becomes the item's password and the old one goes into its
+history. The agent gets the status (`changed`, `unconfirmed`, `need_human`, `failed`) and a message, never a
+password.
+
+- **You approve every change** in the agent's app (MCP elicitation); there is no pre-approval flag, and a client
+  that can't ask you gets a refusal. Pages are checked as for signing in: HTTPS (or this machine), one of the
+  login's websites, and the project's `signIn` limits in `.openpassword/agent.json`.
+- **A model is optional** (`--password-change-model`). It only sees a sanitized outline of the page (no field
+  values, passwords, codes, cookies or usernames) and answers with one action from a fixed list that is checked
+  before it is done. It is not the agent's model: the agent never sees the outline either.
+- **A CAPTCHA, a second factor the login doesn't have, a security question or an email to confirm** ends the call
+  with `need_human`: the tab stays open for the user.
+- If the site doesn't confirm, the item keeps its old password and the pending one, marked unconfirmed, until the
+  user settles it with `opw item change-password <item> --use-pending` or `--discard-pending`.
+
+People can do the same from a terminal with `opw item change-password <item>`. Everything about it — the steps, the
+vault, the models and their keys, what the model gets: **[password-changer.md](password-changer.md)**.
 
 ## The hook
 
