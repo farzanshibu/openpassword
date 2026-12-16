@@ -371,6 +371,18 @@ export function pgPlaceholders(sql: string): string {
   return out;
 }
 
+/**
+ * Mixed-case names in a statement (`SELECT vault_id vaultId …`), by their lowercase form: SQLite returns an alias as
+ * written, PostgreSQL folds unquoted names to lowercase, so result keys are renamed back. Column names are snake_case
+ * and keywords upper case, so mixed-case words are aliases. Literals and comments are skipped.
+ */
+export function mixedCaseNames(sql: string): Map<string, string> | null {
+  const names = new Map<string, string>();
+  const code = sql.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\n]*|\/\*[\s\S]*?\*\//g, " ");
+  for (const [w] of code.matchAll(/\b[A-Za-z_][A-Za-z0-9_]*\b/g)) if (/[a-z]/.test(w) && /[A-Z]/.test(w)) names.set(w.toLowerCase(), w);
+  return names.size ? names : null;
+}
+
 /** Whether a statement writes (and so, outside a transaction, needs the write lock). */
 export const isWrite = (sql: string) => /^\s*(?:INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP)\b/i.test(sql) || /^\s*WITH\b[\s\S]*\b(?:INSERT|UPDATE|DELETE)\b/i.test(sql);
 

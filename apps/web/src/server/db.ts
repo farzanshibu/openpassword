@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync as DatabaseSyncType, StatementSync } from "node:sqlite";
 import { logger } from "./log";
-import { PgSync, isWrite, pgDDL, pgPlaceholders, type Param } from "./pg-sync";
+import { PgSync, isWrite, mixedCaseNames, pgDDL, pgPlaceholders, type Param } from "./pg-sync";
 
 // node:sqlite is stable enough for us but still prints an ExperimentalWarning on load; keep logs clean.
 const emitWarning = process.emitWarning.bind(process);
@@ -899,12 +899,14 @@ function stmt(sql: string): StatementSync {
 interface PgStatement {
   text: string;
   write: boolean;
+  /** result keys PostgreSQL lowercased, and the names the SQL gave them */
+  names: Map<string, string> | null;
 }
 const pgSql = (g.__opwPgSql ??= new Map<string, PgStatement>());
 function pgStatement(sql: string): PgStatement {
   let s = pgSql.get(sql);
   if (s) return s;
-  s = { text: pgPlaceholders(sql), write: isWrite(sql) };
+  s = { text: pgPlaceholders(sql), write: isWrite(sql), names: mixedCaseNames(sql) };
   if (pgSql.size >= MAX_STATEMENTS) pgSql.delete(pgSql.keys().next().value!);
   pgSql.set(sql, s);
   return s;
@@ -926,7 +928,12 @@ function pgQuery<T>(sql: string, params: Param[]) {
   const s = pgStatement(sql);
   const values = params.map(pgParam);
   // In a transaction the write lock is already held; outside one, a write takes it for its own transaction.
-  return !state.inTx && s.write ? pg!.write<T>(s.text, values) : pg!.query<T>(s.text, values);
+  const r = !state.inTx && s.write ? pg!.write<T>(s.text, values) : pg!.query<T>(s.text, values);
+  if (s.names) {
+    const names = s.names;
+    r.rows = r.rows.map((row) => Object.fromEntries(Object.entries(row as Row).map(([k, v]) => [names.get(k) ?? k, v])) as T);
+  }
+  return r;
 }
 
 // ───────────────────────────── API ─────────────────────────────

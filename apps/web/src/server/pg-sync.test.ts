@@ -2,7 +2,7 @@
 // scripts/ci.sh e2e with CI_DATABASE_URL runs every suite on PostgreSQL.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isWrite, pgDDL, pgPlaceholders } from "./pg-sync.ts";
+import { isWrite, mixedCaseNames, pgDDL, pgPlaceholders } from "./pg-sync.ts";
 
 test("placeholders: ? and ?NNN numbered the way SQLite numbers them", () => {
   assert.equal(pgPlaceholders("SELECT * FROM t WHERE a = ? AND b = ?"), "SELECT * FROM t WHERE a = $1 AND b = $2");
@@ -28,4 +28,12 @@ test("DDL: 64-bit integers, byte-order text, no WITHOUT ROWID", () => {
     pgDDL("CREATE TABLE t (\n  key TEXT PRIMARY KEY,\n  n INTEGER NOT NULL DEFAULT 0\n) WITHOUT ROWID;\nALTER TABLE u ADD COLUMN x INTEGER;"),
     'CREATE TABLE t (\n  key TEXT COLLATE "C" PRIMARY KEY,\n  n BIGINT NOT NULL DEFAULT 0\n);\nALTER TABLE u ADD COLUMN x BIGINT;',
   );
+});
+
+test("mixed-case aliases (folded to lowercase by PostgreSQL) are found, keywords and literals aren't", () => {
+  assert.deepEqual([...(mixedCaseNames("SELECT vault_id vaultId, permission AS itemCount FROM t WHERE x = 'fooBar' -- notMe")?.entries() ?? [])], [
+    ["vaultid", "vaultId"],
+    ["itemcount", "itemCount"],
+  ]);
+  assert.equal(mixedCaseNames("SELECT COUNT(*) n FROM users WHERE id = ?"), null);
 });
