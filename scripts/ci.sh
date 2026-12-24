@@ -219,11 +219,22 @@ with_server() {
   wait_healthy "$log"
   step "$1${DATABASE_URL:+ (PostgreSQL)}"
   eval "$2"
-  cleanup; SERVER_PID=
+  cleanup; SERVER_PID=; SERVER2_PID=
   unset DATABASE_URL
 }
 
 suite() { node --experimental-strip-types --no-warnings "$@"; }
+
+extension_accounts() {
+  local port2=$((PORT + 1)) data2="$WORK/data-extension-accounts-2" db2
+  rm -rf "$data2"; mkdir -p "$data2"
+  db2=$(fresh_database extension_accounts_2)
+  DATABASE_URL=$db2 PORT=$port2 HOSTNAME=127.0.0.1 OPENPASSWORD_DATA_DIR=$data2 NODE_ENV=production SECURITY_CONTACT=security@vault.test SMTP_URL='' \
+    node "$WORK/server/apps/web/server.js" >"$WORK/server-extension-accounts-2.log" 2>&1 &
+  SERVER2_PID=$!
+  wait_healthy "$WORK/server-extension-accounts-2.log" "$port2" "$SERVER2_PID"
+  suite apps/extension/tests/accounts.e2e.ts --server "$URL" --data "$DATA" --server2 "http://127.0.0.1:$port2" --data2 "$data2"
+}
 
 do_suites() {
   npm run build -w @openpassword/sdk -w @openpassword/cli
@@ -256,6 +267,9 @@ do_suites() {
     with_server web-items 'suite apps/web/tests/items-browser.e2e.ts "$URL" "$DATA"'
     npm run build -w @openpassword/extension
     with_server extension 'suite apps/extension/tests/extension.e2e.ts --server "$URL" --data "$DATA"'
+    with_server extension-popup 'suite apps/extension/tests/popup.e2e.ts --server "$URL" --data "$DATA"'
+    # several accounts: a second server with data of its own
+    with_server extension-accounts 'extension_accounts'
   else
     echo "skipped: browser suites (agent sign-in, password changer, offline changes, extension) need Playwright's Chromium"
   fi

@@ -176,7 +176,7 @@ Owners configure any OpenID Connect provider (Okta, Entra ID, Google Workspace, 
 ## Known limitations
 
 - **Signing and stores**: macOS builds are not signed with a Developer ID (no system AutoFill or notarized auto-update), Windows builds are at most self-signed ([docs/CODE_SIGNING.md](docs/CODE_SIGNING.md)), and nothing is in an app store or extension store.
-- **Not built**: Apple Watch / Wear OS.
+- **Watch apps**: the Apple Watch and Wear OS apps compile and their encryption is tested, but they haven't run on a watch yet.
 - **Limits**: with SQLite (the default) run one server process; for several behind a load balancer use PostgreSQL (`DATABASE_URL`, see `compose.ha.yml` and [docs/self-hosting.md](docs/self-hosting.md#several-server-instances-postgresql)). Offline, single sign-on accounts are read-only, and sharing, attachments, moves between vaults and permanent deletion need the server. On iPhone, save prompts for passwords typed in Safari and other apps need iOS 26.2 or later; on older iOS add logins in the app (passkeys are saved on every version).
 - **Lightly tested**: not tried on physical phones, a real Windows PC, WSL or real Safari; Duo, SCIM, AWS and the CI integrations were tested against mocks or locally. Translations have no native-speaker review.
 - **Before 1.0**: an independent security review.

@@ -182,7 +182,7 @@ codes worked out on the watch, items near you. How the copy is protected:
   nothing is left. The watch does it when the phone's request reaches it: on Wear OS in the background, on Apple Watch at
   the latest when the app is opened, before it shows anything. A watch out of reach keeps its encrypted copy until then.
 
-Neither is in a default build:
+Neither is in a default local build (the signed releases have both):
 
 * `OPENPASSWORD_WATCH=1 npx expo prebuild --platform ios` adds the Apple Watch app `<bundle>.watch`. Xcode needs the
   watchOS platform, the App ID needs a profile of its own, and `xcodebuild` must not get `-sdk` (it would build the watch

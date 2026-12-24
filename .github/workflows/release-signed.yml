@@ -74,12 +74,17 @@ jobs:
       - name: Build the unsigned APK and AAB
         working-directory: apps/mobile
         run: |
-          CI=1 npx expo prebuild --platform android --no-install
+          # with the Wear OS app, a second APK that needs the same key as the phone's
+          CI=1 OPENPASSWORD_WEAR=1 npx expo prebuild --platform android --no-install
           cd android
-          ./gradlew --no-daemon assembleRelease bundleRelease
+          ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease :wear:assembleRelease
           mkdir "$GITHUB_WORKSPACE/unsigned"
           cp app/build/outputs/apk/release/app-release-unsigned.apk "$GITHUB_WORKSPACE/unsigned/app.apk"
           cp app/build/outputs/bundle/release/app-release.aab "$GITHUB_WORKSPACE/unsigned/app.aab"
+          # the module lives in apps/mobile/wear; its build folder is where Gradle was told
+          wear=$(find ../wear/build -name "*release-unsigned.apk" | head -1)
+          [ -n "$wear" ] || { echo "::error::no Wear OS APK"; exit 1; }
+          cp "$wear" "$GITHUB_WORKSPACE/unsigned/wear.apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-unsigned
@@ -117,7 +122,7 @@ jobs:
           trap 'rm -f "${RUNNER_TEMP:?}/release.p12"' EXIT
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE"
           unset ANDROID_KEYSTORE_BASE64
-          scripts/signing/sign-android.sh unsigned/app.apk unsigned/app.aab signed "app-v$VERSION-signed"
+          scripts/signing/sign-android.sh unsigned/app.apk unsigned/app.aab signed "app-v$VERSION-signed" unsigned/wear.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-android
@@ -257,10 +262,11 @@ jobs:
         working-directory: apps/mobile
         run: |
           npm ci --no-audit --no-fund
-          CI=1 npx expo prebuild --platform ios
+          # with the Apple Watch app inside; then xcodebuild must not get -sdk (it would build that one for the phone too)
+          CI=1 OPENPASSWORD_WATCH=1 npx expo prebuild --platform ios
           mkdir -p .build-ios
           xcodebuild -workspace ios/OpenPassword.xcworkspace -scheme OpenPassword -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath .build-ios/derived \
+            -destination 'generic/platform=iOS' -derivedDataPath .build-ios/derived \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= build > .build-ios/xcodebuild.log 2>&1 \
             || { grep -E "error:" .build-ios/xcodebuild.log | sort -u | head -20; exit 1; }
       - name: Package as an unsigned IPA
@@ -268,6 +274,7 @@ jobs:
         run: |
           app=.build-ios/derived/Build/Products/Release-iphoneos/OpenPassword.app
           [ ! -e "$app/embedded.mobileprovision" ] || { echo "::error::expected an unsigned build"; exit 1; }
+          [ -n "$(ls "$app/Watch" 2>/dev/null)" ] || { echo "::error::the Apple Watch app is missing"; exit 1; }
           mkdir -p "$GITHUB_WORKSPACE/signed" stage/Payload
           cp -R "$app" stage/Payload/
           (cd stage && zip -qry "$GITHUB_WORKSPACE/signed/app-v$VERSION-unsigned.ipa" Payload)

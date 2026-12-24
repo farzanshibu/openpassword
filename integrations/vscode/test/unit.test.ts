@@ -23,7 +23,7 @@ test("references: quotes, braces, config lines, shell commands, prose", () => {
 });
 
 test("references are parsed as the SDK parses them", () => {
-  const cases = ["opw://v/i/f", "opw://v/i/s/f", "opw://v/i%2Fx/f%20g", "opw://v/i/f?attribute=OTP", "opw://v/i", "opw://v//f", "opw://v/i/f?x=1", "opw://v/i/f?attribute=nope", "opw://v/i/%zz", "op://v/i/f"];
+  const cases = ["opw://v/i/f", "opw://v/i/s/f", "opw://v/i%2Fx/f%20g", "opw://v/i/f?attribute=OTP", "opw://v/i", "opw://v//f", "opw://v/i/f?x=1", "opw://v/i/f?attribute=nope", "opw://v/i/k?ssh-format=PKCS8", "opw://v/i/k?ssh-format=pem", "opw://v/i/k?ssh-format=openssh&attribute=otp", "opw://v/i/%zz", "op://v/i/f"];
   for (const c of cases) {
     let theirs: unknown = null;
     try {

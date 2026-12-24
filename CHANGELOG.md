@@ -10,6 +10,48 @@ binaries, desktop installers and extension zips with that section as release not
 
 ## [Unreleased]
 
+### Added
+
+- **Browser extension: several accounts.** Add accounts on the same or other servers; switch, lock and sign out each on
+  its own. Logins from every unlocked account are offered. Existing installs stay signed in.
+- **Browser extension: create and edit items** in the popup, in all categories, with history, drafts kept in memory
+  until you save, the generator, and scanning a one-time password's QR code from the page.
+- **Unlock the extension with the desktop app** (Touch ID, or a question there; macOS and Linux, off by default). Each
+  browser is connected once by comparing a code; "Add Browser…" covers other Chromium-based ones
+  ([how it works](apps/desktop/README.md)). Not on Windows, for the reason given there.
+- Extension: offers to save a login typed while it's locked, "Ask before filling" for logins, cards and addresses,
+  saved logins for the browser's own sign-in window (HTTP authentication), password rules of websites (with Apple's
+  list), generator history, large type, opt-in breach checks, tags and recently opened items in the popup.
+- **Post-quantum passkeys** (ML-DSA) on sites that ask for them: extension, Android, iOS 26 and macOS 26 AutoFill.
+  Earlier versions show these passkeys but can't sign in with them.
+- **Places on items** (web and mobile), with a "Nearby" list in the mobile app. Off until you allow it; your position
+  isn't stored or sent.
+- **Expiry alerts** for any date field, with a choice of how many days before; optional reminders on desktop and mobile.
+- **Sharing history** on items, a **default vault for new items**, **recently opened items** in search, and sorting by
+  recent or frequent use.
+- iPhone and iPad: Spotlight search (opt-in), Siri and Shortcuts, and opening `otpauth://` links. Android: app shortcuts.
+- **Apple Watch and Wear OS apps** for the items you choose, encrypted to a key only the watch has. New, and not yet
+  tried on a real watch.
+- Mobile: a QR code to join a Wireless Router item's network, and hiding usernames in lists until touched.
+- **SSH servers** on SSH Key items: open one in your terminal, and an optional `~/.openpassword/ssh-config` that offers
+  each server only its own key. Servers from shared vaults have to be allowed one by one.
+- Desktop: a check of the private keys in `~/.ssh` (unencrypted, weak, readable by others, already in your vault), and
+  importing one. Time limits for SSH approvals.
+- Watchtower: "Keep this one, delete the others" for duplicates (to Recently Deleted).
+- SSH private keys in a chosen format (`?ssh-format=openssh` or `pkcs8` in a secret reference) in the CLI and all SDKs,
+  `opw item list --query` and `opw item share --history`.
+
+### Changed
+
+- The extension asks for the `webRequest` permissions (for the browser's sign-in window) and, only when you connect the
+  desktop app, `nativeMessaging`. Browsers may ask you to confirm the update.
+- Deleting a share link erases its secret from the item at once; the link stays listed in the sharing history.
+
+### Fixed
+
+- Permanently deleting an item on a phone removes it from autofill at once.
+- The desktop SSH agent serves keys saved in PEM format, which it skipped silently.
+
 ## [0.5.1] - 2026-12-24
 
 0.5.0 was tagged but only its signed apps were released: its checks failed on an outdated GitHub Action bundle.

@@ -1,5 +1,5 @@
 /**
- * Finding and reading `opw://<vault>/<item>/[<section>/]<field>[?attribute=…]` references in text. The same rules
+ * Finding and reading `opw://<vault>/<item>/[<section>/]<field>[?attribute=… or ?ssh-format=…]` references in text. The same rules
  * as @openpassword/sdk's refs.ts (which the CLI uses to resolve them); the test checks they agree. No values here.
  */
 export const SCHEME = "opw://";
@@ -10,6 +10,8 @@ export interface Ref {
   section: string | null;
   field: string;
   attribute: string;
+  /** SSH keys: the format opw converts them to */
+  sshFormat: string | null;
   raw: string;
 }
 
@@ -20,6 +22,7 @@ export interface Found {
 }
 
 const ATTRIBUTES = ["value", "otp", "totp", "type", "id", "label", "public-key", "fingerprint"];
+const SSH_FORMATS = ["openssh", "pkcs8"];
 
 export function parseRef(text: string): Ref | null {
   const raw = text.trim();
@@ -34,12 +37,14 @@ export function parseRef(text: string): Ref | null {
     return null;
   }
   if (segs.length < 3 || segs.length > 4 || segs.some((s) => !s.trim())) return null;
-  for (const k of query.keys()) if (k !== "attribute") return null;
+  for (const k of query.keys()) if (k !== "attribute" && k !== "ssh-format") return null;
   const attribute = (query.get("attribute") ?? "value").toLowerCase();
   if (!ATTRIBUTES.includes(attribute)) return null;
+  const sshFormat = query.get("ssh-format")?.toLowerCase() ?? null;
+  if (sshFormat !== null && (!SSH_FORMATS.includes(sshFormat) || attribute !== "value")) return null;
   const [vault, item] = segs;
   const [section, field] = segs.length === 4 ? [segs[2], segs[3]] : [null, segs[2]];
-  return { vault, item, section, field, attribute, raw };
+  return { vault, item, section, field, attribute, sshFormat, raw };
 }
 
 /** `$VAR` in a reference is filled in by opw from its environment, which the extension doesn't do. */
