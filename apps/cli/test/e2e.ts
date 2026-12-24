@@ -713,12 +713,12 @@ await step("connect: access tokens, REST endpoints (scoped reads, writes), revok
     assert.equal((await req("POST", "/v1/items", ro, { vault: "Eng", title: "x" })).body!.error!.code, "read_only");
     assert.equal((await req("POST", "/v1/items", rw, { title: "x" })).status, 400, "a new item needs a vault");
     assert.equal((await req("POST", "/v1/items", rw, { vault: "Personal", title: "x" })).status, 403);
-    const created = await req("POST", "/v1/items", rw, { vault: "Eng", category: "api-credential", title: "From connect", fields: [{ label: "credential", value: "c1" }] });
+    const created = await req("POST", "/v1/items", rw, { vault: "Eng", category: "api-credential", title: "From connect", fields: [{ label: "credential", value: "connect-value-one" }] });
     assert.equal(created.status, 201);
-    assert.equal((await ok(cli, ["read", "opw://Eng/From connect/credential"])).stdout, "c1\n");
-    const patched = await req("PATCH", "/v1/items/" + (created.body as unknown as { id: string }).id, rw, { fields: [{ label: "credential", value: "c2" }], tags: ["ci"] });
+    assert.equal((await ok(cli, ["read", "opw://Eng/From connect/credential"])).stdout, "connect-value-one\n");
+    const patched = await req("PATCH", "/v1/items/" + (created.body as unknown as { id: string }).id, rw, { fields: [{ label: "credential", value: "connect-value-two" }], tags: ["ci"] });
     assert.deepEqual([patched.status, (patched.body as { tags: string[] }).tags], [200, ["ci"]]);
-    assert.equal((await ok(cli, ["read", "opw://Eng/From connect/credential"])).stdout, "c2\n");
+    assert.equal((await ok(cli, ["read", "opw://Eng/From connect/credential"])).stdout, "connect-value-two\n");
     assert.equal((await req("DELETE", "/v1/items/" + encodeURIComponent("From connect"), rw)).status, 204);
     assert.equal((await req("GET", "/v1/items/nope", ro)).status, 404);
     assert.equal((await req("GET", "/v1/secrets?ref=bad", ro)).status, 400);
@@ -726,7 +726,7 @@ await step("connect: access tokens, REST endpoints (scoped reads, writes), revok
     await ok(cli, ["connect", "token", "revoke", "ci-read"]);
     assert.equal((await req("GET", "/v1/vaults", ro)).status, 401, "revoking is immediate");
     assert.match(log, /GET \/v1\/secrets 200/);
-    for (const secret of ["s3cret", "a@b.co", "c1", "c2", ro, rw]) assert.ok(!log.includes(secret), "the request log has no secrets");
+    for (const secret of ["s3cret", "a@b.co", "connect-value-one", "connect-value-two", ro, rw]) assert.ok(!log.includes(secret), `the request log has no secrets:\n${log}`);
   } finally {
     child.kill("SIGTERM");
   }
