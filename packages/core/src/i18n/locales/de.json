@@ -238,7 +238,6 @@
   "The server refuses new items in this vault.": "Der Server lehnt neue Einträge in diesem Tresor ab.",
   "The server refuses new share links; apps won't duplicate items or copy them to other vaults (a modified app could).": "Der Server lehnt neue Freigabelinks ab; Apps duplizieren Einträge nicht und kopieren sie nicht in andere Tresore (eine veränderte App könnte es).",
   "The server refuses saves that apps mark as imports. Someone who can create items can still add them one at a time.": "Der Server lehnt Speichervorgänge ab, die Apps als Import kennzeichnen. Wer Einträge erstellen kann, kann sie weiterhin einzeln hinzufügen.",
-  "These items have expired or will expire within the next 30 days.": "Diese Einträge sind abgelaufen oder laufen in den nächsten 30 Tagen ab.",
   "These items use http:// addresses. Information you send to these sites isn't encrypted.": "Diese Einträge verwenden http://-Adressen. Informationen, die Sie an diese Seiten senden, sind nicht verschlüsselt.",
   "These passwords are easy to guess. Use the password generator to replace them with strong ones.": "Diese Passwörter sind leicht zu erraten. Ersetzen Sie sie mit dem Passwortgenerator durch starke.",
   "These passwords are used on more than one website. If one is compromised, all of them are.": "Diese Passwörter werden auf mehr als einer Website verwendet. Wird eines kompromittiert, sind alle betroffen.",
@@ -453,5 +452,6 @@
   "Wrong password (or the file was changed or damaged).": "Falsches Passwort (oder die Datei wurde verändert oder ist beschädigt).",
   "This password-protected Bitwarden export uses a key setting OpenPassword can't read. In Bitwarden, export again and choose the File format “.json” (not “.json (Encrypted)”).": "Dieser passwortgeschützte Bitwarden-Export verwendet eine Schlüsseleinstellung, die OpenPassword nicht lesen kann. Exportieren Sie in Bitwarden erneut und wählen Sie als Dateiformat „.json“ (nicht „.json (Encrypted)“).",
   "Duplicate Items": "Doppelte Einträge",
-  "These logins have the same website, username and password as another one. Keep one and delete the rest.": "Diese Logins haben dieselbe Website, denselben Benutzernamen und dasselbe Passwort wie ein anderer. Behalte einen und lösche die übrigen."
+  "These logins have the same website, username and password as another one. Keep one and delete the rest.": "Diese Logins haben dieselbe Website, denselben Benutzernamen und dasselbe Passwort wie ein anderer. Behalte einen und lösche die übrigen.",
+  "These items have expired or will expire soon.": "Diese Einträge sind abgelaufen oder laufen bald ab."
 }

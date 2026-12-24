@@ -2,7 +2,7 @@ import { allFields, getOtpField, getPassword, getUsername, hostname, primaryUrl 
 import { msg } from "./i18n/index.ts";
 import { signInMethods } from "./social-login.ts";
 import type { Strength } from "./strength.ts";
-import type { Item, WatchtowerKind } from "./types.ts";
+import type { Field, Item, WatchtowerKind } from "./types.ts";
 
 /** Popular sites known to support TOTP two-factor authentication. */
 export const TWO_FACTOR_DOMAINS = new Set([
@@ -92,7 +92,7 @@ export const WATCHTOWER_META: Record<WatchtowerKind, { title: string; descriptio
   },
   expiring: {
     title: msg("Expiring"),
-    description: msg("These items have expired or will expire within the next 30 days."),
+    description: msg("These items have expired or will expire soon."),
     severity: "low",
   },
   duplicate: {
@@ -110,28 +110,41 @@ export function isSocialOnlyLogin(item: Item, items?: Record<string, Item>): boo
   return item.category === "LOGIN" && !getPassword(item) && signInMethods(item, items).length > 0;
 }
 
-function expiryOf(item: Item): number | null {
-  for (const f of allFields(item)) {
-    if (!f.value || !/expir|expires|valid until/i.test(f.label)) continue;
-    if (f.type === "monthYear") {
-      const [y, m] = f.value.split("-").map(Number);
-      if (y && m) return new Date(y, m, 0, 23, 59, 59).getTime(); // end of month
-    }
-    if (f.type === "date") {
-      const t = new Date(f.value + "T23:59:59").getTime();
-      if (!Number.isNaN(t)) return t;
-    }
+export interface Expiry {
+  /** ms: the end of that day or month */
+  at: number;
+  status: "expired" | "soon";
+  /** the field's label */
+  label: string;
+}
+
+function dateEnd(f: Field): number | null {
+  if (f.type === "monthYear") {
+    const [y, m] = f.value.split("-").map(Number);
+    return y && m ? new Date(y, m, 0, 23, 59, 59).getTime() : null; // end of month
+  }
+  if (f.type === "date") {
+    const t = new Date(f.value + "T23:59:59").getTime();
+    return Number.isNaN(t) ? null : t;
   }
   return null;
 }
 
-export function expiryStatus(item: Item, now = Date.now()): "expired" | "soon" | null {
-  const e = expiryOf(item);
-  if (e == null) return null;
-  if (e < now) return "expired";
-  if (e - now < 30 * 864e5) return "soon";
-  return null;
+/** The first date of an item that has passed or is close enough to warn about (each field's alertDays). */
+export function itemExpiry(item: Pick<Item, "sections">, now = Date.now()): Expiry | null {
+  let first: Expiry | null = null;
+  for (const f of allFields(item)) {
+    if (!f.value) continue;
+    const days = f.alertDays ?? (/expir|expires|valid until/i.test(f.label) ? 30 : 0);
+    if (!(days > 0)) continue;
+    const at = dateEnd(f);
+    if (at == null || at - now >= days * 864e5 || (first && first.at <= at)) continue;
+    first = { at, status: at < now ? "expired" : "soon", label: f.label };
+  }
+  return first;
 }
+
+export const expiryStatus = (item: Item, now = Date.now()): "expired" | "soon" | null => itemExpiry(item, now)?.status ?? null;
 
 export function analyzeWatchtower(items: Item[], o: WatchtowerOptions): WatchtowerReport {
   const now = o.now ?? Date.now();

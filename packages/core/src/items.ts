@@ -167,6 +167,8 @@ function searchFilter(item: ItemData & { vaultId?: string }, name: string, value
     case "file":
     case "files":
       return allFields(item).some((f) => !!f.file);
+    case "location":
+      return !!item.locations?.length;
     case "untagged":
       return !item.tags.length;
     case "tag":

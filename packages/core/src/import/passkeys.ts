@@ -1,7 +1,8 @@
 /** Passkeys in import/export files: PKCS#8 private keys (CXF, Bitwarden) ↔ OpenPassword's PasskeyData (JWK). */
 import { newId } from "../crypto.ts";
 import { fromB64, toB64Url } from "../encoding.ts";
-import { coseEc2PublicKey } from "../passkey.ts";
+import { isAkpJwk, mlDsaFromPkcs8, mlDsaPkcs8 } from "../mldsa.ts";
+import { coseEc2PublicKey, coseMlDsaPublicKey } from "../passkey.ts";
 import type { Field, PasskeyData } from "../types.ts";
 
 const EC = { name: "ECDSA", namedCurve: "P-256" } as const;
@@ -16,17 +17,26 @@ export interface PasskeyInput {
   userHandle: string;
   userName?: string;
   userDisplayName?: string;
-  /** ASN.1 DER PKCS#8 ES256 (P-256) private key */
+  /** ASN.1 DER PKCS#8 private key: ES256 (P-256), or ML-DSA as a seed */
   pkcs8: Uint8Array<ArrayBuffer>;
   createdAt?: number;
   signCount?: number;
 }
 
-/** Throws when the key isn't a P-256 private key (OpenPassword passkeys are ES256 only). */
+/** Throws when the key is neither a P-256 private key nor an ML-DSA seed. */
 export async function passkeyFromPkcs8(o: PasskeyInput): Promise<PasskeyData> {
-  const key = await subtle().importKey("pkcs8", o.pkcs8, EC, true, ["sign"]);
-  const jwk = await subtle().exportKey("jwk", key);
-  if (!jwk.x || !jwk.y || !jwk.d) throw new Error("not an EC private key");
+  const akp = mlDsaFromPkcs8(o.pkcs8);
+  let jwk: JsonWebKey;
+  let cose: Uint8Array;
+  if (akp) {
+    jwk = akp as unknown as JsonWebKey;
+    cose = coseMlDsaPublicKey(akp);
+  } else {
+    const { x, y, d } = await subtle().exportKey("jwk", await subtle().importKey("pkcs8", o.pkcs8, EC, true, ["sign"]));
+    if (!x || !y || !d) throw new Error("not an EC private key");
+    jwk = { kty: "EC", crv: "P-256", x, y, d };
+    cose = coseEc2PublicKey(fromB64(x), fromB64(y));
+  }
   return {
     credentialId: o.credentialId,
     rpId: o.rpId,
@@ -34,14 +44,16 @@ export async function passkeyFromPkcs8(o: PasskeyInput): Promise<PasskeyData> {
     userHandle: o.userHandle,
     userName: o.userName ?? "",
     userDisplayName: o.userDisplayName ?? "",
-    privateKeyJwk: { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y, d: jwk.d },
-    publicKeyCose: toB64Url(coseEc2PublicKey(fromB64(jwk.x), fromB64(jwk.y))),
+    privateKeyJwk: jwk,
+    publicKeyCose: toB64Url(cose),
     signCount: o.signCount ?? 0,
     createdAt: o.createdAt ?? Date.now(),
   };
 }
 
 export async function passkeyToPkcs8(p: PasskeyData): Promise<Uint8Array<ArrayBuffer>> {
+  const own: unknown = p.privateKeyJwk;
+  if (isAkpJwk(own)) return mlDsaPkcs8(own);
   const { kty, crv, x, y, d } = p.privateKeyJwk;
   const key = await subtle().importKey("jwk", { kty, crv, x, y, d }, EC, true, ["sign"]);
   return new Uint8Array(await subtle().exportKey("pkcs8", key));

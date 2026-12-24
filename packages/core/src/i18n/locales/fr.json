@@ -238,7 +238,6 @@
   "The server refuses new items in this vault.": "Le serveur refuse les nouveaux éléments dans ce coffre.",
   "The server refuses new share links; apps won't duplicate items or copy them to other vaults (a modified app could).": "Le serveur refuse les nouveaux liens de partage ; les applications ne dupliquent pas les éléments et ne les copient pas vers d’autres coffres (une application modifiée le pourrait).",
   "The server refuses saves that apps mark as imports. Someone who can create items can still add them one at a time.": "Le serveur refuse les enregistrements que les applications marquent comme des imports. Une personne pouvant créer des éléments peut tout de même les ajouter un par un.",
-  "These items have expired or will expire within the next 30 days.": "Ces éléments ont expiré ou expireront dans les 30 prochains jours.",
   "These items use http:// addresses. Information you send to these sites isn't encrypted.": "Ces éléments utilisent des adresses http://. Les informations envoyées à ces sites ne sont pas chiffrées.",
   "These passwords are easy to guess. Use the password generator to replace them with strong ones.": "Ces mots de passe sont faciles à deviner. Utilisez le générateur pour les remplacer par des mots de passe forts.",
   "These passwords are used on more than one website. If one is compromised, all of them are.": "Ces mots de passe sont utilisés sur plusieurs sites. Si l’un est compromis, tous le sont.",
@@ -453,5 +452,6 @@
   "Wrong password (or the file was changed or damaged).": "Mot de passe incorrect (ou le fichier a été modifié ou endommagé).",
   "This password-protected Bitwarden export uses a key setting OpenPassword can't read. In Bitwarden, export again and choose the File format “.json” (not “.json (Encrypted)”).": "Cet export Bitwarden protégé par mot de passe utilise un paramètre de clé qu’OpenPassword ne peut pas lire. Dans Bitwarden, exportez à nouveau et choisissez le format de fichier « .json » (pas « .json (Encrypted) »).",
   "Duplicate Items": "Éléments en double",
-  "These logins have the same website, username and password as another one. Keep one and delete the rest.": "Ces identifiants ont le même site, le même nom d'utilisateur et le même mot de passe qu'un autre. Gardez-en un et supprimez les autres."
+  "These logins have the same website, username and password as another one. Keep one and delete the rest.": "Ces identifiants ont le même site, le même nom d'utilisateur et le même mot de passe qu'un autre. Gardez-en un et supprimez les autres.",
+  "These items have expired or will expire soon.": "Ces éléments ont expiré ou expireront bientôt."
 }

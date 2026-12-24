@@ -1,5 +1,5 @@
 /**
- * Passkeys: a WebAuthn Level 3 authenticator for ES256 (P-256) credentials, platform-neutral (WebCrypto only).
+ * Passkeys: a WebAuthn Level 3 authenticator for ES256 (P-256) and post-quantum ML-DSA credentials, platform-neutral.
  *
  * The browser extension uses it to create credentials ("none" attestation) and to sign assertions; the
  * credential is stored in the vault as a `passkey` field (see `PasskeyData`). Synced credentials set the
@@ -10,6 +10,7 @@
  */
 import { randomBytes, sha256 } from "./crypto.ts";
 import { concatBytes, fromB64, toB64Url, utf8 } from "./encoding.ts";
+import { isAkpJwk, mlDsaByCose, mlDsaCose, mlDsaGenerate, mlDsaSign, mlDsaSpki, type AkpJwk } from "./mldsa.ts";
 import type { PasskeyData } from "./types.ts";
 
 export const PASSKEY_AAGUID = "d62b2362-3db1-4b38-808e-359440af1f5e";
@@ -108,6 +109,16 @@ export function coseEc2PublicKey(x: Uint8Array, y: Uint8Array): Uint8Array<Array
       [-3, y],
     ]),
   );
+}
+
+/** COSE_Key for an ML-DSA public key (kty AKP) */
+export const coseMlDsaPublicKey = (jwk: AkpJwk): Uint8Array<ArrayBuffer> =>
+  cborEncode(new Map<CborValue, CborValue>([[1, 7], [3, mlDsaCose(jwk.alg)], [-1, fromB64(jwk.pub)]]));
+
+/** The first algorithm a site asks for that OpenPassword can make a passkey with; null for none. No list means ES256. */
+export function pickPasskeyAlgorithm(params: { type: string; alg: number }[] | undefined): number | null {
+  if (!params?.length) return COSE_ALG_ES256;
+  return params.find((p) => p.type === "public-key" && (p.alg === COSE_ALG_ES256 || mlDsaByCose(p.alg)))?.alg ?? null;
 }
 
 function derLength(n: number): Uint8Array<ArrayBuffer> {
@@ -257,6 +268,8 @@ export interface CreatePasskeyOptions {
   /** base64url */
   challenge: string;
   origin: string;
+  /** COSE algorithm (pickPasskeyAlgorithm); default ES256 */
+  alg?: number;
   crossOrigin?: boolean;
   topOrigin?: string;
   /** vault unlock counts as user verification; default true */
@@ -281,20 +294,34 @@ export interface PasskeyAssertion {
   rawId: Uint8Array<ArrayBuffer>;
   clientDataJSON: Uint8Array<ArrayBuffer>;
   authenticatorData: Uint8Array<ArrayBuffer>;
-  /** DER-encoded ECDSA signature over authenticatorData ‖ SHA-256(clientDataJSON) */
+  /** DER-encoded ECDSA (or raw ML-DSA) signature over authenticatorData ‖ SHA-256(clientDataJSON) */
   signature: Uint8Array<ArrayBuffer>;
   userHandle: Uint8Array<ArrayBuffer>;
 }
 
 const EC = { name: "ECDSA", namedCurve: "P-256" } as const;
 
-/** Creates a new ES256 credential with "none" attestation (WebAuthn §6.3.2 authenticatorMakeCredential). */
+/** Creates a new credential with "none" attestation (WebAuthn §6.3.2 authenticatorMakeCredential). */
 export async function createPasskey(o: CreatePasskeyOptions): Promise<CreatedPasskey> {
-  const pair = (await subtle().generateKey(EC, true, ["sign", "verify"])) as CryptoKeyPair;
-  const jwk = await subtle().exportKey("jwk", pair.privateKey);
-  if (!jwk.x || !jwk.y || !jwk.d) throw new Error("Could not export the passkey key");
+  const pq = mlDsaByCose(o.alg ?? COSE_ALG_ES256);
+  if (!pq && o.alg !== undefined && o.alg !== COSE_ALG_ES256) throw new Error("Unsupported passkey algorithm");
+  let cose: Uint8Array<ArrayBuffer>;
+  let publicKeySpki: Uint8Array<ArrayBuffer>;
+  let privateKeyJwk: JsonWebKey;
+  if (pq) {
+    const akp = mlDsaGenerate(pq);
+    cose = coseMlDsaPublicKey(akp);
+    publicKeySpki = mlDsaSpki(akp);
+    privateKeyJwk = akp as unknown as JsonWebKey;
+  } else {
+    const pair = (await subtle().generateKey(EC, true, ["sign", "verify"])) as CryptoKeyPair;
+    const jwk = await subtle().exportKey("jwk", pair.privateKey);
+    if (!jwk.x || !jwk.y || !jwk.d) throw new Error("Could not export the passkey key");
+    cose = coseEc2PublicKey(fromB64(jwk.x), fromB64(jwk.y));
+    publicKeySpki = new Uint8Array(await subtle().exportKey("spki", pair.publicKey));
+    privateKeyJwk = { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y, d: jwk.d };
+  }
   const rawId = randomBytes(16);
-  const cose = coseEc2PublicKey(fromB64(jwk.x), fromB64(jwk.y));
   const uv = o.userVerified ?? true;
   const flags = AUTH_FLAGS.UP | (uv ? AUTH_FLAGS.UV : 0) | AUTH_FLAGS.BE | AUTH_FLAGS.BS | AUTH_FLAGS.AT;
   const authenticatorData = buildAuthenticatorData(await rpIdHash(o.rp.id), flags, 0, buildAttestedCredentialData(rawId, cose));
@@ -307,7 +334,7 @@ export async function createPasskey(o: CreatePasskeyOptions): Promise<CreatedPas
     userHandle: toB64Url(fromB64(o.user.id)),
     userName: o.user.name,
     userDisplayName: o.user.displayName ?? "",
-    privateKeyJwk: { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y, d: jwk.d },
+    privateKeyJwk,
     publicKeyCose: toB64Url(cose),
     signCount: 0,
     createdAt: o.now ?? Date.now(),
@@ -318,8 +345,8 @@ export async function createPasskey(o: CreatePasskeyOptions): Promise<CreatedPas
     clientDataJSON,
     attestationObject,
     authenticatorData,
-    publicKeySpki: new Uint8Array(await subtle().exportKey("spki", pair.publicKey)),
-    publicKeyAlgorithm: COSE_ALG_ES256,
+    publicKeySpki,
+    publicKeyAlgorithm: pq ? mlDsaCose(pq) : COSE_ALG_ES256,
     transports: [...PASSKEY_TRANSPORTS],
   };
 }
@@ -335,25 +362,32 @@ export interface AssertPasskeyOptions {
 
 /** Signs an assertion with a stored passkey (WebAuthn §6.3.3 authenticatorGetAssertion). */
 export async function assertPasskey(passkey: PasskeyData, o: AssertPasskeyOptions): Promise<PasskeyAssertion> {
-  const { kty, crv, x, y, d } = passkey.privateKeyJwk;
-  const key = await subtle().importKey("jwk", { kty, crv, x, y, d }, EC, false, ["sign"]);
   const uv = o.userVerified ?? true;
   const flags = AUTH_FLAGS.UP | (uv ? AUTH_FLAGS.UV : 0) | AUTH_FLAGS.BE | AUTH_FLAGS.BS;
   const authenticatorData = buildAuthenticatorData(await rpIdHash(passkey.rpId), flags, passkey.signCount);
   const clientDataJSON = buildClientDataJSON("webauthn.get", o.challenge, o.origin, o.crossOrigin, o.topOrigin);
   const signed = concatBytes(authenticatorData, await sha256(clientDataJSON));
-  const raw = new Uint8Array(await subtle().sign({ name: "ECDSA", hash: "SHA-256" }, key, signed));
+  let signature: Uint8Array<ArrayBuffer>;
+  const jwk: unknown = passkey.privateKeyJwk;
+  if (isAkpJwk(jwk)) signature = mlDsaSign(jwk, signed);
+  else {
+    const { kty, crv, x, y, d } = passkey.privateKeyJwk;
+    const key = await subtle().importKey("jwk", { kty, crv, x, y, d }, EC, false, ["sign"]);
+    signature = ecdsaRawToDer(new Uint8Array(await subtle().sign({ name: "ECDSA", hash: "SHA-256" }, key, signed)));
+  }
   return {
     rawId: fromB64(passkey.credentialId),
     clientDataJSON,
     authenticatorData,
-    signature: ecdsaRawToDer(raw),
+    signature,
     userHandle: fromB64(passkey.userHandle),
   };
 }
 
 /** SubjectPublicKeyInfo (DER) for a stored passkey, e.g. to show or export the public key. */
 export async function passkeyPublicKeySpki(passkey: PasskeyData): Promise<Uint8Array<ArrayBuffer>> {
+  const jwk: unknown = passkey.privateKeyJwk;
+  if (isAkpJwk(jwk)) return mlDsaSpki(jwk);
   const { kty, crv, x, y } = passkey.privateKeyJwk;
   const key = await subtle().importKey("jwk", { kty, crv, x, y }, EC, true, ["verify"]);
   return new Uint8Array(await subtle().exportKey("spki", key));

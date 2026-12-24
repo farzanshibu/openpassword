@@ -72,7 +72,7 @@ export interface PasskeyData {
   userHandle: string; // base64url
   userName: string;
   userDisplayName: string;
-  /** ES256 private key as JWK */
+  /** ES256 private key as JWK, or an ML-DSA key as an "AKP" JWK (mldsa.ts): check with isAkpJwk() */
   privateKeyJwk: JsonWebKey;
   /** COSE public key, base64url (for display / export) */
   publicKeyCose: string;
@@ -97,6 +97,8 @@ export interface Field {
   /** concealed fields: the generator recipe last used */
   recipe?: GeneratorOptions;
   passkey?: PasskeyData;
+  /** date and month/year fields: warn this many days before the date (0: never; absent: 30 for fields named like an expiry) */
+  alertDays?: number;
   /** a "reference" field linking a related item (see related.ts), not a "Sign in with" method */
   related?: boolean;
 }
@@ -105,6 +107,14 @@ export interface Section {
   id: string;
   title: string;
   fields: Field[];
+}
+
+/** a place the item belongs to (locations.ts) */
+export interface ItemLocation {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
 }
 
 export type AutofillBehavior = "default" | "exact" | "never";
@@ -149,6 +159,7 @@ export interface ItemData {
   trashedAt?: number | null;
   history: ItemVersion[];
   shares?: ShareMeta[];
+  locations?: ItemLocation[];
   /** watchtower alert kinds dismissed for this item */
   ignoredAlerts?: WatchtowerKind[];
   /** "LOGIN" item that 'Sign in with' points to etc. */

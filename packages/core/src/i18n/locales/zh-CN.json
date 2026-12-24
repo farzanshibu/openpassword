@@ -238,7 +238,6 @@
   "The server refuses new items in this vault.": "服务器拒绝在此保险库中新建项目。",
   "The server refuses new share links; apps won't duplicate items or copy them to other vaults (a modified app could).": "服务器拒绝新建分享链接；应用不会复制项目副本或复制到其他保险库（修改过的应用可能会）。",
   "The server refuses saves that apps mark as imports. Someone who can create items can still add them one at a time.": "服务器拒绝应用标记为导入的保存操作。能创建项目的人仍可逐个添加。",
-  "These items have expired or will expire within the next 30 days.": "这些项目已过期或将在 30 天内过期。",
   "These items use http:// addresses. Information you send to these sites isn't encrypted.": "这些项目使用 http:// 地址。你发送到这些网站的信息未加密。",
   "These passwords are easy to guess. Use the password generator to replace them with strong ones.": "这些密码很容易被猜到。请使用密码生成器换成强密码。",
   "These passwords are used on more than one website. If one is compromised, all of them are.": "这些密码用于多个网站。一个泄露，全部都会受影响。",
@@ -452,5 +451,6 @@
   "Wrong password (or the file was changed or damaged).": "密码错误（或文件已被修改或损坏）。",
   "This password-protected Bitwarden export uses a key setting OpenPassword can't read. In Bitwarden, export again and choose the File format “.json” (not “.json (Encrypted)”).": "此受密码保护的 Bitwarden 导出文件使用了 OpenPassword 无法读取的密钥设置。请在 Bitwarden 中重新导出，并选择文件格式“.json”（而非“.json (Encrypted)”）。",
   "Duplicate Items": "重复项目",
-  "These logins have the same website, username and password as another one. Keep one and delete the rest.": "这些登录信息的网站、用户名和密码与另一项相同。请保留一项并删除其余项目。"
+  "These logins have the same website, username and password as another one. Keep one and delete the rest.": "这些登录信息的网站、用户名和密码与另一项相同。请保留一项并删除其余项目。",
+  "These items have expired or will expire soon.": "这些项目已过期或即将过期。"
 }

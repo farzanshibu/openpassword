@@ -12,6 +12,7 @@ import {
   isRpIdValidForOrigin,
   newId,
   newItem,
+  pickPasskeyAlgorithm,
   sha256,
   toB64,
   toB64Url,
@@ -39,6 +40,8 @@ interface CreateRequest {
   rpName: string;
   user: { id: string; name: string; displayName: string };
   challenge: string;
+  /** COSE algorithm of the new key */
+  alg: number;
   targetItemId: string | null;
   credProps: boolean;
   createdAt: number;
@@ -171,8 +174,8 @@ export async function beginCreate(sender: chrome.runtime.MessageSender, o: Creat
   const rpId = (o.rp.id || new URL(caller.origin).hostname).toLowerCase();
   // the browser refuses it too, with its own error
   if (!(await rpIdOk(rpId, caller.origin))) return { status: "fallback" };
-  const algs = o.pubKeyCredParams ?? [];
-  if (algs.length && !algs.some((p) => p.alg === -7 && p.type === "public-key")) return { status: "fallback" };
+  const alg = pickPasskeyAlgorithm(o.pubKeyCredParams);
+  if (alg === null) return { status: "fallback" };
   if (o.authenticatorSelection?.authenticatorAttachment === "cross-platform") return { status: "fallback" };
   if (phase() !== "unlocked") return { status: "locked" };
   if (S.offline) {
@@ -198,6 +201,7 @@ export async function beginCreate(sender: chrome.runtime.MessageSender, o: Creat
     rpName: o.rp.name || rpId,
     user: { id: userId, name: o.user.name ?? "", displayName: o.user.displayName ?? "" },
     challenge: o.challenge,
+    alg,
     targetItemId: target?.id ?? null,
     credProps: !!o.extensions?.credProps,
     createdAt: Date.now(),
@@ -213,7 +217,7 @@ export async function confirmCreate(sender: chrome.runtime.MessageSender, reques
   await restore();
   const q = takeRequest(sender, requestId, "create");
   if (phase() !== "unlocked") throw new ExtError(t("OpenPassword is locked."), "NotAllowedError");
-  const c = await createPasskey({ rp: { id: q.rpId, name: q.rpName }, user: q.user, challenge: q.challenge, origin: q.origin });
+  const c = await createPasskey({ rp: { id: q.rpId, name: q.rpName }, user: q.user, challenge: q.challenge, origin: q.origin, alg: q.alg });
   const field: Field = { id: newId(), type: "passkey", label: "passkey", value: c.passkey.userName || q.rpId, passkey: c.passkey };
   const userId = S.config.userId ?? undefined;
 

@@ -238,7 +238,6 @@
   "The server refuses new items in this vault.": "O servidor recusa novos itens neste cofre.",
   "The server refuses new share links; apps won't duplicate items or copy them to other vaults (a modified app could).": "O servidor recusa novos links de compartilhamento; os apps não duplicam itens nem os copiam para outros cofres (um app modificado poderia).",
   "The server refuses saves that apps mark as imports. Someone who can create items can still add them one at a time.": "O servidor recusa gravações que os apps marcam como importações. Quem pode criar itens ainda pode adicioná-los um a um.",
-  "These items have expired or will expire within the next 30 days.": "Estes itens expiraram ou vão expirar nos próximos 30 dias.",
   "These items use http:// addresses. Information you send to these sites isn't encrypted.": "Estes itens usam endereços http://. As informações que você envia a esses sites não são criptografadas.",
   "These passwords are easy to guess. Use the password generator to replace them with strong ones.": "Estas senhas são fáceis de adivinhar. Use o gerador de senhas para substituí-las por senhas fortes.",
   "These passwords are used on more than one website. If one is compromised, all of them are.": "Estas senhas são usadas em mais de um site. Se uma for comprometida, todas estarão.",
@@ -453,5 +452,6 @@
   "Wrong password (or the file was changed or damaged).": "Senha incorreta (ou o arquivo foi alterado ou está danificado).",
   "This password-protected Bitwarden export uses a key setting OpenPassword can't read. In Bitwarden, export again and choose the File format “.json” (not “.json (Encrypted)”).": "Esta exportação do Bitwarden protegida por senha usa uma configuração de chave que o OpenPassword não consegue ler. No Bitwarden, exporte novamente e escolha o formato de arquivo “.json” (não “.json (Encrypted)”).",
   "Duplicate Items": "Itens duplicados",
-  "These logins have the same website, username and password as another one. Keep one and delete the rest.": "Estes logins têm o mesmo site, nome de usuário e senha que outro. Mantenha um e exclua os demais."
+  "These logins have the same website, username and password as another one. Keep one and delete the rest.": "Estes logins têm o mesmo site, nome de usuário e senha que outro. Mantenha um e exclua os demais.",
+  "These items have expired or will expire soon.": "Estes itens expiraram ou expirarão em breve."
 }

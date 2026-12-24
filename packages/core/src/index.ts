@@ -21,6 +21,8 @@ export * from "./watchtower.ts";
 export * from "./permissions.ts";
 export * from "./related.ts";
 export * from "./inspect.ts";
+export * from "./locations.ts";
+export * from "./mldsa.ts";
 export * from "./environments.ts";
 export * from "./collections.ts";
 export * from "./events.ts";

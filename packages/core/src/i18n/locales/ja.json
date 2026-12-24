@@ -238,7 +238,6 @@
   "The server refuses new items in this vault.": "サーバーはこの保管庫への新規アイテムを拒否します。",
   "The server refuses new share links; apps won't duplicate items or copy them to other vaults (a modified app could).": "サーバーは新しい共有リンクを拒否します。アプリは複製や他の保管庫へのコピーを行いません（改造されたアプリでは可能な場合があります）。",
   "The server refuses saves that apps mark as imports. Someone who can create items can still add them one at a time.": "サーバーは、アプリがインポートとして記録した保存を拒否します。アイテムを作成できる人は1件ずつ追加できます。",
-  "These items have expired or will expire within the next 30 days.": "これらのアイテムは期限切れか、30日以内に期限が切れます。",
   "These items use http:// addresses. Information you send to these sites isn't encrypted.": "これらのアイテムは http:// のアドレスを使用しています。これらのサイトに送る情報は暗号化されません。",
   "These passwords are easy to guess. Use the password generator to replace them with strong ones.": "これらのパスワードは推測されやすいです。パスワード生成ツールで強力なものに置き換えてください。",
   "These passwords are used on more than one website. If one is compromised, all of them are.": "これらのパスワードは複数のウェブサイトで使われています。1つが漏れると、すべてが危険にさらされます。",
@@ -452,5 +451,6 @@
   "Wrong password (or the file was changed or damaged).": "パスワードが違います（またはファイルが変更・破損されています）。",
   "This password-protected Bitwarden export uses a key setting OpenPassword can't read. In Bitwarden, export again and choose the File format “.json” (not “.json (Encrypted)”).": "このパスワード保護されたBitwardenのエクスポートは、OpenPasswordが読み取れない鍵設定を使用しています。Bitwardenでもう一度エクスポートし、ファイル形式に「.json」（「.json (Encrypted)」ではなく）を選んでください。",
   "Duplicate Items": "重複アイテム",
-  "These logins have the same website, username and password as another one. Keep one and delete the rest.": "これらのログインは、別のログインとウェブサイト、ユーザー名、パスワードが同じです。1 つを残して他を削除してください。"
+  "These logins have the same website, username and password as another one. Keep one and delete the rest.": "これらのログインは、別のログインとウェブサイト、ユーザー名、パスワードが同じです。1 つを残して他を削除してください。",
+  "These items have expired or will expire soon.": "これらのアイテムは期限切れか、まもなく期限切れになります。"
 }
