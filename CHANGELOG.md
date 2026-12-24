@@ -10,6 +10,8 @@ binaries, desktop installers and extension zips with that section as release not
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-24
+
 ### Added
 
 - **Item templates**: "Save as Template…" in an item's menu keeps its sections, field names, websites and tags (nothing
