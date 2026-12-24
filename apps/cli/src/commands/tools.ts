@@ -1,5 +1,5 @@
 /** generate, totp, watchtower, sync */
-import { WATCHTOWER_META, analyzeWatchtower, estimateBits, generatePassword, recipeEntropy, strengthFromBits, type Breach, type WatchtowerKind } from "@openpassword/core";
+import { WATCHTOWER_META, analyzeWatchtower, estimateBits, generatePassword, isTemplate, recipeEntropy, strengthFromBits, type Breach, type WatchtowerKind } from "@openpassword/core";
 import type { Invocation } from "../args.ts";
 import { usageError } from "../errors.ts";
 import { findVault } from "../lookup.ts";
@@ -57,7 +57,7 @@ export async function watchtowerCmd(inv: Invocation) {
     // the public list of breached websites; nothing about your items is sent
     breaches = await ctx.call((api) => api.breaches());
   }
-  const items = Object.values(ctx.items).filter((i) => !vault || i.vaultId === vault.id);
+  const items = Object.values(ctx.items).filter((i) => !isTemplate(i) && (!vault || i.vaultId === vault.id));
   const r = analyzeWatchtower(items, { strengthOf: (pw) => strengthFromBits(estimateBits(pw)), breaches, checkTwoFactor: true, checkUnsecured: true });
   const only = (flagStr(inv, "only") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   for (const k of only) if (!Object.values(KIND_NAMES).includes(k)) throw usageError(`Unknown alert "${k}"`, `Use: ${Object.values(KIND_NAMES).join(", ")}`);
@@ -99,7 +99,7 @@ export async function syncCmd(inv: Invocation) {
   const ctx = await openCtx(inv, { sync: false });
   const res = await ctx.sync(!!inv.flags.full);
   await ctx.decrypt();
-  const items = Object.values(ctx.items).filter((i) => !i.trashedAt).length;
+  const items = Object.values(ctx.items).filter((i) => !i.trashedAt && !isTemplate(i)).length;
   if (isJson()) return outJson({ status: res, vaults: ctx.vaults.length, items, lastSyncedAt: ctx.lastSyncedAt ? new Date(ctx.lastSyncedAt).toISOString() : null, offlineCopy: ctx.kind === "user" });
   if (res === "offline") return; // already warned
   info(`Synced ${plural(ctx.vaults.length, "vault")} and ${plural(items, "item")}${ctx.kind === "user" ? "; the offline copy is up to date" : ""}.`);

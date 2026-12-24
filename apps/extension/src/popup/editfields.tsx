@@ -24,6 +24,7 @@ import {
 } from "@openpassword/core";
 import { t } from "@openpassword/core/i18n/index";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { fitsWebsites } from "../shared/match.ts";
 import { HIDDEN_VALUE, send } from "../shared/messages.ts";
 import { Generator } from "./generator.tsx";
 import { scanTab } from "./qr.ts";
@@ -142,7 +143,7 @@ function OtpInput({ field, onChange, ctx }: FieldProps) {
     if (!ctx.tab) return;
     setBusy(true);
     try {
-      onChange({ ...field, value: await scanTab(ctx.tab.id) });
+      onChange({ ...field, value: await scanTab(ctx.tab.id, ctx.item) });
       toast(t("QR code added"));
     } catch (e) {
       failure(e);
@@ -154,7 +155,7 @@ function OtpInput({ field, onChange, ctx }: FieldProps) {
     <>
       <div className="ed-line">
         <input className="ed-in mono" placeholder={t("otpauth:// link or setup key")} autoComplete="off" spellCheck={false} aria-label={templateText(field.label)} value={field.value} onChange={(e) => onChange({ ...field, value: e.target.value.trim() })} />
-        {ctx.tab && (
+        {ctx.tab && fitsWebsites(ctx.item, ctx.tab.url) && (
           <button type="button" className="iconbtn small link" title={t("Scan the QR code on the page")} aria-label={t("Scan the QR code on the page")} disabled={busy} onClick={() => void scan()}>
             {busy ? <Spinner /> : <Icon name="qr" />}
           </button>

@@ -3,6 +3,7 @@
  * "Save card?", "Update address?"…). Cards and addresses themselves are in forms.ts.
  */
 import { getOtpField, getPassword, getUsername, newId, newItem, normalizeUrl, parseOtp, totp, withHistory, type Field, type Item } from "@openpassword/core";
+import type { ApiKeyFound } from "../shared/apikeys.ts";
 import type { CardData, IdentityData } from "../shared/formfields.ts";
 import type { FrameRef } from "../shared/frames.ts";
 import { displayHost, isLoginLike, itemMatch, matchingLogins, parseUrl, registrableDomain, summarize, websiteFor, type LoginSummary } from "../shared/match.ts";
@@ -189,6 +190,7 @@ export interface PendingPrompt extends Omit<PromptInfo, "offline" | "type"> {
   itemId: string | null;
   card?: CardData;
   identity?: IdentityData;
+  apiKey?: ApiKeyFound;
   createdAt: number;
   accountId: string;
 }
@@ -196,7 +198,7 @@ export interface PendingPrompt extends Omit<PromptInfo, "offline" | "type"> {
 /** The prompt's account, and its name when there are several to tell apart. */
 export const promptAccount = (acc: Account) => ({ accountId: acc.id, ...(accounts.length > 1 ? { accountName: acc.label } : {}) });
 
-/** A login submitted while every account was locked: kept as long as a prompt, in memory only, until one is unlocked. */
+/** A login submitted (or an API key shown) while every account was locked: kept as long as a prompt, in memory only, until one is unlocked. */
 interface LockedCapture {
   id: string;
   tabId: number;
@@ -205,6 +207,7 @@ interface LockedCapture {
   username: string;
   password: string;
   oldPassword?: string;
+  apiKey?: ApiKeyFound;
   createdAt: number;
 }
 
@@ -253,6 +256,7 @@ export async function expirePrompts() {
 }
 
 const livePrompts = (tabId: number) => (prompts.get(tabId) ?? []).filter((p) => Date.now() - p.createdAt < PROMPT_TTL);
+export const livePrompt = (tabId: number, type: SaveKind) => promptOf(tabId, type);
 const promptOf = (tabId: number, type: SaveKind) => livePrompts(tabId).find((p) => p.type === type);
 
 /** Queues a prompt for its tab (replacing one of the same type) and shows it in the top frame. */
@@ -313,7 +317,7 @@ export const publicPrompt = (p: PendingPrompt): PromptInfo => ({
   accountName: p.accountName,
 });
 
-const publicCapture = (c: LockedCapture): PromptInfo => ({ id: c.id, type: "login", kind: "save", host: displayHost(c.url), username: c.username, itemTitle: null, offline: false, locked: true });
+const publicCapture = (c: LockedCapture): PromptInfo => ({ id: c.id, type: c.apiKey ? "apiKey" : "login", kind: "save", host: displayHost(c.url), username: c.username, itemTitle: null, offline: false, locked: true });
 
 export async function captured(
   sender: chrome.runtime.MessageSender,
@@ -350,6 +354,21 @@ export async function captured(
   if (prev && prev.kind === p.kind && prev.username === p.username && prev.password === p.password && prev.origin === origin) return publicPrompt(livePrompts(tabId)[0] ?? prev);
   return queuePrompt(p, sender.frameId);
 }
+
+/** An API key shown while locked: asked about after unlocking. A login typed in the same tab goes first. */
+export async function queueLocked(c: Omit<LockedCapture, "id" | "createdAt">): Promise<PromptInfo | null> {
+  await restorePrompts();
+  const prev = lockedCaptures.get(c.tabId);
+  if (prev && Date.now() - prev.createdAt < PROMPT_TTL && (!prev.apiKey || prev.apiKey.key === c.apiKey?.key)) return null;
+  const held: LockedCapture = { ...c, id: newId(), createdAt: Date.now() };
+  lockedCaptures.set(c.tabId, held);
+  await persistPrompts();
+  return publicCapture(held);
+}
+
+/** what becomes of something other than a login after unlocking (apikeys.ts) */
+let lockedOther: (c: LockedCapture) => Promise<PendingPrompt | null> | null = () => null;
+export const onLockedCapture = (fn: typeof lockedOther) => (lockedOther = fn);
 
 /** What to offer for a submitted login: a new one, a changed password, or nothing. */
 async function loginPrompt({ tabId, origin, url, username, password, oldPassword }: Omit<LockedCapture, "id" | "createdAt">): Promise<PendingPrompt | null> {
@@ -397,7 +416,7 @@ onUnlock(async () => {
   lockedCaptures.clear();
   await persistPrompts();
   for (const c of all) {
-    const p = Date.now() - c.createdAt < PROMPT_TTL && S.settings.offerToSave ? await loginPrompt(c).catch(() => null) : null;
+    const p = Date.now() - c.createdAt >= PROMPT_TTL ? null : c.apiKey ? await lockedOther(c)?.catch(() => null) : S.settings.offerToSave ? await loginPrompt(c).catch(() => null) : null;
     const tab = await chrome.tabs.get(c.tabId).catch(() => null);
     if (!tab || !p) {
       chrome.tabs.sendMessage(c.tabId, { type: "bg:hidePrompt", id: c.id } satisfies TabMsg, { frameId: 0 }).catch(() => {});
@@ -448,10 +467,14 @@ function setField(item: Item, purpose: "USERNAME" | "PASSWORD", value: string) {
   }
 }
 
-/** saves the other kinds of prompt: cards and identities (forms.ts), sign-in methods (social.ts) */
+/** saves the other kinds of prompt: cards and identities (forms.ts), sign-in methods (social.ts), API keys (apikeys.ts) */
 type Saver = (p: PendingPrompt, acc: Account, opts: { account?: string }) => Promise<{ title?: string }>;
 const savers: Partial<Record<SaveKind, Saver>> = {};
 export const onSavePrompt = (kinds: SaveKind[], fn: Saver) => kinds.forEach((k) => (savers[k] = fn));
+
+/** an API key the person doesn't want saved isn't asked about again */
+let dismissedKey: (key: string) => Promise<void> = async () => {};
+export const onDismissPrompt = (fn: typeof dismissedKey) => (dismissedKey = fn);
 
 export async function promptAction(
   sender: chrome.runtime.MessageSender,
@@ -461,8 +484,10 @@ export async function promptAction(
 ): Promise<{ title?: string; next?: PromptInfo | null }> {
   await restorePrompts();
   const tabId = sender.tab?.id;
-  if (tabId != null && lockedCaptures.get(tabId)?.id === id) {
+  const lockedOne = tabId != null ? lockedCaptures.get(tabId) : undefined;
+  if (tabId != null && lockedOne?.id === id) {
     if (action !== "dismiss") throw new ExtError(t("Unlock OpenPassword first."), "locked");
+    if (lockedOne.apiKey) await dismissedKey(lockedOne.apiKey.key);
     lockedCaptures.delete(tabId);
     await persistPrompts();
     return { next: null };
@@ -476,7 +501,10 @@ export async function promptAction(
     const next = livePrompts(p.tabId)[0];
     return next ? publicPrompt(next) : null;
   };
-  if (action === "dismiss") return { next: await done() };
+  if (action === "dismiss") {
+    if (p.apiKey) await dismissedKey(p.apiKey.key);
+    return { next: await done() };
+  }
   const acc = accountById(p.accountId);
   if (!acc?.ring) throw new ExtError(t("Unlock OpenPassword first."), "locked");
   if (action === "never") {

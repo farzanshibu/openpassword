@@ -9,6 +9,7 @@
  * Chrome, not from these messages.
  */
 import type { CreateOptionsJSON, CredentialJSON, GetOptionsJSON } from "../shared/messages.ts";
+import { PrfError, extensionResults, prfOptions } from "../shared/prf.ts";
 
 type Reply =
   | { id: string; action: "ack" }
@@ -76,6 +77,9 @@ type Reply =
   const abortError = (signal?: AbortSignal | null) => signal?.reason ?? new DOMException("The operation was aborted.", "AbortError");
   const notAllowed = () => new DOMException("The operation either timed out or was not allowed.", "NotAllowedError");
 
+  /** the browser may not know the PRF extension (and ignore it), so its errors are made here */
+  const prfFailure = (e: PrfError) => (e.name === "TypeError" ? new TypeError(e.message) : new DOMException(e.message, e.name));
+
   /** One request/response with the extension. Resolves "fallback" if the extension doesn't answer. */
   function request(msg: Record<string, unknown>, signal?: AbortSignal | null, timeout?: number): Promise<Exclude<Reply, { action: "ack" | "pending" }>> {
     const id = newId();
@@ -113,7 +117,8 @@ type Reply =
 
   // ───────────── options → JSON ─────────────
   function createJSON(pk: PublicKeyCredentialCreationOptions): CreateOptionsJSON {
-    const ext = pk.extensions as { credProps?: boolean } | undefined;
+    const ext = pk.extensions as { credProps?: boolean; prf?: unknown } | undefined;
+    const prf = prfOptions(ext?.prf, null, fromBuf);
     return {
       rp: { id: pk.rp.id, name: pk.rp.name },
       user: { id: fromBuf(pk.user.id), name: String(pk.user.name ?? ""), displayName: String(pk.user.displayName ?? "") },
@@ -123,17 +128,20 @@ type Reply =
       excludeCredentials: Array.from(pk.excludeCredentials ?? [], (c) => ({ id: fromBuf(c.id), type: c.type, transports: c.transports ? [...c.transports] : undefined })),
       authenticatorSelection: pk.authenticatorSelection ? { ...pk.authenticatorSelection } : undefined,
       attestation: pk.attestation,
-      extensions: { credProps: !!ext?.credProps },
+      extensions: { credProps: !!ext?.credProps, ...(prf ? { prf } : {}) },
     };
   }
 
   function getJSON(pk: PublicKeyCredentialRequestOptions): GetOptionsJSON {
+    const allowCredentials = Array.from(pk.allowCredentials ?? [], (c) => ({ id: fromBuf(c.id), type: c.type, transports: c.transports ? [...c.transports] : undefined }));
+    const prf = prfOptions((pk.extensions as { prf?: unknown } | undefined)?.prf, allowCredentials.map((c) => c.id), fromBuf);
     return {
       challenge: fromBuf(pk.challenge),
       rpId: pk.rpId,
-      allowCredentials: Array.from(pk.allowCredentials ?? [], (c) => ({ id: fromBuf(c.id), type: c.type, transports: c.transports ? [...c.transports] : undefined })),
+      allowCredentials,
       userVerification: pk.userVerification,
       timeout: pk.timeout,
+      ...(prf ? { extensions: { prf } } : {}),
     };
   }
 
@@ -176,7 +184,7 @@ type Reply =
       type: val("public-key"),
       authenticatorAttachment: val("platform"),
       response: val(response),
-      getClientExtensionResults: fn(() => JSON.parse(JSON.stringify(ext))),
+      getClientExtensionResults: fn(() => extensionResults(ext, toBuf)),
       toJSON: fn(() => JSON.parse(JSON.stringify(j))),
     });
   }
@@ -190,7 +198,8 @@ type Reply =
     let json: CreateOptionsJSON;
     try {
       json = createJSON(pk);
-    } catch {
+    } catch (e) {
+      if (e instanceof PrfError) throw prfFailure(e);
       return native(); // let the browser report malformed options
     }
     const r = await request({ op: "create", options: json }, options.signal, pk.timeout);
@@ -208,7 +217,8 @@ type Reply =
     let json: GetOptionsJSON;
     try {
       json = getJSON(pk);
-    } catch {
+    } catch (e) {
+      if (e instanceof PrfError) throw prfFailure(e);
       return native();
     }
     if (options.mediation === "conditional") return conditionalGet(this, options, json);
@@ -308,7 +318,7 @@ type Reply =
       } catch {
         /* keep defaults */
       }
-      return { ...caps, conditionalGet: true, passkeyPlatformAuthenticator: true, userVerifyingPlatformAuthenticator: true };
+      return { ...caps, conditionalGet: true, passkeyPlatformAuthenticator: true, userVerifyingPlatformAuthenticator: true, "extension:prf": true, "extension:credProps": true };
     });
   }
 })();

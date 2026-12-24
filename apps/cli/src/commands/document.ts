@@ -1,5 +1,5 @@
 /** document list|get|create|edit|delete — encrypted files (Document items, and attachments on any item) */
-import { allFields, newId, newItem, vaultCan, withHistory, type Field, type Item } from "@openpassword/core";
+import { allFields, isTemplate, newId, newItem, vaultCan, withHistory, type Field, type Item } from "@openpassword/core";
 import type { Invocation } from "../args.ts";
 import { CliError, EXIT, notFoundError, usageError } from "../errors.ts";
 import { parseFileMode, writeOutputFile } from "../files.ts";
@@ -18,7 +18,7 @@ export async function documentListCmd(inv: Invocation) {
   const archived = !!inv.flags["include-archive"];
   const all = !!inv.flags.all;
   const docs = Object.values(ctx.items)
-    .filter((i) => !i.trashedAt && (archived || !i.archivedAt) && (!vault || i.vaultId === vault.id))
+    .filter((i) => !i.trashedAt && !isTemplate(i) && (archived || !i.archivedAt) && (!vault || i.vaultId === vault.id))
     .filter((i) => (all ? fileFields(i).length > 0 : i.category === "DOCUMENT"))
     .sort((a, b) => a.title.localeCompare(b.title));
   const rows = docs.flatMap((i) => (fileFields(i).length ? fileFields(i) : [null]).map((f) => ({ i, f })));

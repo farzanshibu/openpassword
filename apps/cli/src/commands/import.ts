@@ -12,6 +12,7 @@ import {
   findDuplicates,
   importFile,
   importStats,
+  isTemplate,
   isEncryptedExport,
   newVaultAttrs,
   newVaultRecord,
@@ -106,7 +107,7 @@ export async function importCmd(inv: Invocation) {
   const target = defaultVault(ctx, flagStr(inv, "vault"), "use --vault");
   if (!vaultCan(target, "import_items")) throw new CliError(`You can't import into "${target.name}" (needs "Import items").`, { exit: EXIT.CONFLICT, code: "forbidden" });
   const recreate = !!flagBool(inv, "create-vaults") && result.vaults.length > 0;
-  const dupes = flagBool(inv, "include-duplicates") ? new Map<number, string>() : findDuplicates(result, Object.values(ctx.items));
+  const dupes = flagBool(inv, "include-duplicates") ? new Map<number, string>() : findDuplicates(result, Object.values(ctx.items).filter((i) => !isTemplate(i)));
   const skip = new Set(dupes.keys());
   const stats = importStats(result, skip);
   const plan: ImportPlan = { vaults: { "": target.id }, skip };

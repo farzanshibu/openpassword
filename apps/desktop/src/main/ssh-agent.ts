@@ -1,12 +1,14 @@
+import { execFile } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, rmSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { app, dialog, systemPreferences } from "electron";
 import { AGENT, agentSign, sshString, blobFromPublicKeyLine, describeSignData, fingerprint, frame, identitiesAnswer, parsePrivateKey, parseSignRequest, takeMessages, SshKeyError } from "../shared/ssh-keys.ts";
+import { ApprovalMemory, approvalHours, originOfConnection, parseSessionBind, saysForwarding, type Origin } from "../shared/ssh-approvals.ts";
 import type { SshApprovalMode } from "../shared/settings.ts";
 import { isTestMode, testNumber } from "./env.ts";
-import { peerPids, processChain } from "./peer.ts";
+import { executableOf, peerPids, processChain } from "./peer.ts";
 import { recordSshActivity } from "./ssh-activity.ts";
 import { t, tn } from "@openpassword/core/i18n/index";
 
@@ -18,7 +20,8 @@ import { t, tn } from "@openpassword/core/i18n/index";
  *    \\.\pipe\openssh-ssh-agent on Windows (untested: built on macOS).
  *  - Listing keys needs the vault unlocked (the app window comes forward to unlock). Each signature needs the
  *    person's approval: Touch ID (macOS) or a confirmation dialog, naming the app asking and what for. An approval
- *    can be remembered for that app until OpenPassword locks, or for some hours at most.
+ *    can be remembered for that app, or for every app on this computer, until OpenPassword locks or for some hours at
+ *    most (shared/ssh-approvals.ts).
  *  - Private keys are asked from the vault page for each signature and dropped right after; nothing is cached.
  *  - Which keys are offered, and in what order, can be limited by ~/.openpassword/ssh-agent.json (ssh.ts).
  *  - Every signature request is noted in the activity log (ssh-activity.ts): who, which key, what for, the answer.
@@ -56,6 +59,8 @@ export interface ClientInfo {
   app?: string;
   /** identity used to remember an approval */
   id: string;
+  /** a connection of `ssh` or a relay can carry another computer's requests */
+  origin: Origin;
 }
 
 export type ApprovalMode = SshApprovalMode;
@@ -63,11 +68,7 @@ export type ApprovalMode = SshApprovalMode;
 let server: net.Server | null = null;
 let currentPath: string | null = null;
 let source: KeySource | null = null;
-let mode: ApprovalMode = "app";
-/** approved app and key → until when (ms) */
-const remembered = new Map<string, number>();
-const HOURS = { "1h": 1, "4h": 4, "8h": 8 } as const;
-const approvalEnds = () => (mode === "app" || mode === "always" ? Infinity : Date.now() + HOURS[mode] * testNumber("OPENPASSWORD_DESKTOP_TEST_SSH_HOUR_MS", 3600_000));
+const remembered = new ApprovalMemory();
 
 export const agentRunning = () => !!server?.listening;
 export const agentSocketPath = () => currentPath;
@@ -83,25 +84,38 @@ export function forgetApprovals() {
   remembered.clear();
 }
 
-export function setApprovalMode(m: ApprovalMode) {
-  // approvals given under other terms don't carry over
-  if (m !== mode) remembered.clear();
-  mode = m;
+export function setApprovalMode(mode: ApprovalMode, allApps: boolean) {
+  remembered.configure(mode, allApps);
 }
 
 // ── who is asking ──────────────────────────────────────
 
+type Peer = Omit<ClientInfo, "origin"> & { bindingSsh: boolean | null };
+
+/** ssh program → does its version say when it forwards a connection? */
+const sshVersions = new Map<string, Promise<boolean | null>>();
+function bindingSsh(exe: string): Promise<boolean | null> {
+  let v = sshVersions.get(exe);
+  if (!v) {
+    // `ssh -V` prints to stderr
+    v = new Promise((resolve) => execFile(exe, ["-V"], { timeout: 3000, encoding: "utf8" }, (_e, out, err) => resolve(saysForwarding(`${out}${err}`))));
+    sshVersions.set(exe, v);
+  }
+  return v;
+}
+
 /** Remembered per command and the app it runs in ("ssh-keygen" in Terminal), however it was started. */
-async function clientInfo(pid: number): Promise<ClientInfo> {
+async function clientInfo(pid: number): Promise<Peer> {
   const chain = await processChain(pid);
   const name = path.basename(chain.exe || "") || t("An app");
-  return { name, app: chain.app, id: chain.exe ? `${name}|${chain.app ?? ""}` : "unknown" };
+  const exe = name === "ssh" ? await executableOf(pid) : "";
+  return { name, app: chain.app, id: chain.exe ? `${name}|${chain.app ?? ""}` : "unknown", bindingSsh: path.basename(exe) === "ssh" ? await bindingSsh(exe) : null };
 }
 
 /** Best effort: which process is on the other end of an agent connection. */
-async function clientOf(socket: net.Socket): Promise<ClientInfo> {
+async function clientOf(socket: net.Socket): Promise<Peer> {
   const [pid] = await peerPids(socket);
-  return pid ? clientInfo(pid) : { name: t("An app"), id: "unknown" };
+  return pid ? clientInfo(pid) : { name: t("An app"), id: "unknown", bindingSsh: null };
 }
 
 // ── approval ───────────────────────────────────────────
@@ -109,22 +123,39 @@ async function clientOf(socket: net.Socket): Promise<ClientInfo> {
 /** Development/test only: OPENPASSWORD_DESKTOP_TEST_SSH_APPROVAL=approve|deny|approve-remember replaces the prompt. */
 export const approvalLog: Approval[] = [];
 
+/** The question for Touch ID, which has no checkbox: with "Once for all apps" it says that approving covers them all. */
+function touchIdText(who: string, a: Approval, scope: "once" | "app" | "all"): string {
+  const args = { client: who, key: a.key.title, purpose: a.purpose };
+  if (scope !== "all") return t("allow {client} to use the SSH key “{key}” to {purpose}", args);
+  const hours = approvalHours(remembered.mode);
+  return hours
+    ? tn("allow all apps to use the SSH key “{key}” for {count} hour. {client} wants to {purpose}", "allow all apps to use the SSH key “{key}” for {count} hours. {client} wants to {purpose}", hours, args)
+    : t("allow all apps to use the SSH key “{key}” until OpenPassword locks. {client} wants to {purpose}", args);
+}
+
+function rememberLabel(a: Approval, scope: "once" | "app" | "all"): string | undefined {
+  if (scope === "once") return undefined;
+  const hours = approvalHours(remembered.mode);
+  if (scope === "all")
+    return hours ? tn("Allow this key for all apps for {count} hour, or until OpenPassword locks", "Allow this key for all apps for {count} hours, or until OpenPassword locks", hours) : t("Allow this key for all apps until OpenPassword locks");
+  return hours ? tn("Remember for {client} for {count} hour, or until OpenPassword locks", "Remember for {client} for {count} hours, or until OpenPassword locks", hours, { client: a.client.name }) : t("Remember for {client} until OpenPassword locks", { client: a.client.name });
+}
+
 async function approve(a: Approval): Promise<{ ok: boolean; remembered: boolean }> {
-  const rememberKey = `${a.client.id}|${a.key.itemId}`;
   // Every client that can't be identified looks the same, so an approval for one must not carry to the next.
-  const rememberable = mode !== "always" && a.client.id !== "unknown";
-  if (rememberable && (remembered.get(rememberKey) ?? 0) > Date.now()) return { ok: true, remembered: true };
+  const scope = remembered.scope(a.client);
+  if (remembered.covers(a.client, a.key.itemId)) return { ok: true, remembered: true };
   const who = a.client.app ? `“${a.client.name}” (${a.client.app})` : `“${a.client.name}”`;
   const test = isTestMode() ? process.env.OPENPASSWORD_DESKTOP_TEST_SSH_APPROVAL : undefined;
   let ok: boolean;
-  let remember = rememberable;
+  let remember = scope !== "once";
   if (test) {
     approvalLog.push(a);
     ok = test.startsWith("approve");
     remember = remember && test === "approve-remember";
   } else if (process.platform === "darwin" && systemPreferences.canPromptTouchID()) {
     ok = await systemPreferences
-      .promptTouchID(t("allow {client} to use the SSH key “{key}” to {purpose}", { client: who, key: a.key.title, purpose: a.purpose }))
+      .promptTouchID(touchIdText(who, a, scope))
       .then(() => true)
       .catch(() => false);
   } else {
@@ -136,13 +167,13 @@ async function approve(a: Approval): Promise<{ ok: boolean; remembered: boolean 
       buttons: [t("Allow"), t("Deny")],
       defaultId: 0,
       cancelId: 1,
-      checkboxLabel: !rememberable ? undefined : mode === "app" ? t("Remember for {client} until OpenPassword locks", { client: a.client.name }) : tn("Remember for {client} for {count} hour, or until OpenPassword locks", "Remember for {client} for {count} hours, or until OpenPassword locks", HOURS[mode as keyof typeof HOURS], { client: a.client.name }),
+      checkboxLabel: rememberLabel(a, scope),
       checkboxChecked: false,
     });
     ok = r.response === 0;
-    remember = rememberable && r.checkboxChecked;
+    remember &&= r.checkboxChecked;
   }
-  if (ok && remember) remembered.set(rememberKey, approvalEnds());
+  if (ok && remember) remembered.remember(a.client, a.key.itemId, Date.now(), testNumber("OPENPASSWORD_DESKTOP_TEST_SSH_HOUR_MS", 3600_000));
   return { ok, remembered: false };
 }
 
@@ -183,7 +214,8 @@ async function handle(type: number, body: Buffer, client: () => Promise<ClientIn
     const key = list.find((k) => blobFromPublicKeyLine(k.publicKey)?.equals(req.blob));
     if (!key || !source) return frame(AGENT.FAILURE);
     const info = await client();
-    const purpose = describeSignData(req.data);
+    const what = describeSignData(req.data);
+    const purpose = info.origin === "forwarded" ? t("{purpose}, asked by a server you're connected to", { purpose: what }) : what;
     const answer = await serialized(() => approve({ client: info, key, purpose }));
     const log = (result: "allowed" | "denied" | "failed") =>
       recordSshActivity({ at: Date.now(), client: info.name, app: info.app, key: key.title, fingerprint: fingerprintOf(key), purpose, result, remembered: answer.remembered });
@@ -207,7 +239,8 @@ async function handle(type: number, body: Buffer, client: () => Promise<ClientIn
       return frame(AGENT.FAILURE);
     }
   }
-  // read-only agent: no adding/removing keys, no agent locking; unknown extensions are refused too
+  // read-only agent: no adding/removing keys, no agent locking; extensions are refused too (session-bind is only read,
+  // in serve(): ssh goes on without an answer)
   return frame(AGENT.FAILURE);
 }
 
@@ -217,8 +250,12 @@ const signResponse = (sig: Buffer) => frame(AGENT.SIGN_RESPONSE, sshString(sig))
 function serve(socket: net.Socket) {
   let buf: Buffer = Buffer.alloc(0);
   let queue: Promise<void> = Promise.resolve();
-  let who: Promise<ClientInfo> | null = null;
-  const client = () => (who ??= clientOf(socket));
+  let who: Promise<Peer> | null = null;
+  const binds: { forwarding: boolean }[] = [];
+  const client = async (): Promise<ClientInfo> => {
+    const { bindingSsh, ...info } = await (who ??= clientOf(socket));
+    return { ...info, origin: originOfConnection(info.name, binds, bindingSsh) };
+  };
   socket.on("data", (d) => {
     buf = Buffer.concat([buf, d]);
     let msgs;
@@ -230,6 +267,9 @@ function serve(socket: net.Socket) {
     }
     for (const m of msgs) {
       queue = queue.then(async () => {
+        const bind = m.type === AGENT.EXTENSION ? parseSessionBind(m.body) : null;
+        // one that says "forwarding" is never dropped, however many came before
+        if (bind && (bind.forwarding || !binds.length)) binds.push(bind);
         const out = await handle(m.type, m.body, client).catch(() => frame(AGENT.FAILURE));
         if (!socket.destroyed) socket.write(out);
       });

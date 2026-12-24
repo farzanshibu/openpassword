@@ -27,7 +27,7 @@ export const newLocation = (name: string, at: { lat: number; lng: number }): Ite
 export function nearbyItems(items: Iterable<Item>, here: { lat: number; lng: number }, radius = 500): { item: Item; location: ItemLocation; distance: number }[] {
   const out: { item: Item; location: ItemLocation; distance: number }[] = [];
   for (const item of items) {
-    if (item.trashedAt || item.archivedAt || !item.locations?.length) continue;
+    if (item.trashedAt || item.archivedAt || item.template || !item.locations?.length) continue;
     const best = item.locations.filter(isValidPlace).map((location) => ({ item, location, distance: distanceMeters(here, location) })).sort((a, b) => a.distance - b.distance)[0];
     if (best && best.distance <= radius) out.push(best);
   }

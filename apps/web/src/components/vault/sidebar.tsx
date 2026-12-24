@@ -26,8 +26,9 @@ import {
   RefreshCw,
   Plane,
   Layers,
+  LayoutTemplate,
 } from "lucide-react";
-import { buildTagTree, collectionIncludes, setCollectionVault, vaultCan, type TagNode, t, tn } from "@openpassword/core";
+import { activeTemplates, buildTagTree, collectionIncludes, setCollectionVault, vaultCan, type TagNode, t, tn } from "@openpassword/core";
 import { Avatar, IconButton, cx } from "@/components/ui";
 import { Menu, openContextMenu } from "@/components/ui/menu";
 import { confirmDialog, promptDialog } from "@/components/ui/modal";
@@ -308,7 +309,7 @@ export function Sidebar() {
   const vaults = useMemo(() => (inCollection ? allVaults.filter((v) => inCollection.has(v.id)) : allVaults), [allVaults, inCollection]);
   const items = useMemo(() => (inCollection ? Object.fromEntries(Object.entries(allItems).filter(([, i]) => inCollection.has(i.vaultId))) : allItems), [allItems, inCollection]);
   const prefs = usePrefs();
-  const active = useMemo(() => Object.values(items).filter((i) => !i.trashedAt && !i.archivedAt), [items]);
+  const active = useMemo(() => Object.values(items).filter((i) => !i.trashedAt && !i.archivedAt && !i.template), [items]);
   const tags = useMemo(() => buildTagTree(active), [active]);
   const counts = useMemo(() => {
     const byVault: Record<string, number> = {};
@@ -317,6 +318,7 @@ export function Sidebar() {
       all: active.length,
       fav: active.filter((i) => i.favorite).length,
       environments: active.filter((i) => i.category === "ENVIRONMENT").length,
+      templates: activeTemplates(Object.values(items)).length,
       archive: Object.values(items).filter((i) => i.archivedAt && !i.trashedAt).length,
       trash: Object.values(items).filter((i) => i.trashedAt).length,
       byVault,
@@ -337,6 +339,7 @@ export function Sidebar() {
           <Row view={{ kind: "favorites" }} icon={<Star size={17} fill="#f76b15" color="#f76b15" />} label={t("Favorites")} count={counts.fav} />
           <Row view={{ kind: "environments" }} icon={<Variable size={17} className="text-fg2" />} label={t("Environments")} count={counts.environments} />
           <Row view={{ kind: "watchtower" }} icon={<ShieldCheck size={17} className="text-fg2" />} label={t("Watchtower")} />
+          {counts.templates > 0 && <Row view={{ kind: "templates" }} icon={<LayoutTemplate size={17} className="text-fg2" />} label={t("Templates")} count={counts.templates} />}
         </div>
 
         <SectionHeader id="vaults" title={t("Vaults")} onAdd={guest ? undefined : () => {

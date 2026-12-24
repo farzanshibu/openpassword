@@ -29,6 +29,8 @@ export interface DesktopVaultState {
   travelMode?: boolean;
   /** changes when SSH keys or their servers do (no names or addresses) */
   sshHosts?: string;
+  /** changes when an item with a text snippet does (likewise) */
+  snippets?: string;
 }
 
 export const LOCKED_STATE: DesktopVaultState = { phase: "boot", userId: null, email: null, authMethod: null, autoLockMinutes: 0, clipboardClearSeconds: 90, offline: false };
@@ -114,6 +116,12 @@ export type PageRequest =
   | { type: "save-ssh-key"; title: string; privateKey: string }
   /** items that expired or are about to; titles only when the person allowed them in notifications */
   | { type: "expiring"; titles?: boolean }
+  /** text snippets: the shortcuts, without what they insert (shared/snippets.ts) */
+  | { type: "snippets"; shared?: boolean }
+  /** text snippets: what a shortcut that was just typed inserts */
+  | { type: "snippet-text"; itemId: string; fieldId: string | null; shortcut: string }
+  /** a one-time password link was opened: ask which login it's for */
+  | { type: "add-code"; otp: string }
   /** the account key (base64) for an `opw signin` the person just approved (cli-unlock.ts) */
   | { type: "cli-unlock-key"; userId: string };
 
@@ -166,6 +174,7 @@ export interface DesktopSettingsView {
 export type QuickAccessSearch =
   | { state: "unlocked"; items: QuickAccessItem[]; offline: boolean }
   | { state: "locked"; email: string | null; biometric: "touchid" | "hello" | null }
+  | { state: "loading" }
   | { state: "unavailable"; message: string };
 
 export interface QuickAccessActionResult {
@@ -252,6 +261,9 @@ export const CH = {
   prefsBrowserAllow: "prefs:browser-allow",
   prefsBrowserDisallow: "prefs:browser-disallow",
   prefsBrowserForget: "prefs:browser-forget",
+  prefsSnippetAppAdd: "prefs:snippet-app-add",
+  prefsSnippetAppRemove: "prefs:snippet-app-remove",
+  prefsSnippetOpen: "prefs:snippet-open",
   // first run → main
   setupInfo: "setup:info",
   setupUseServer: "setup:use-server",

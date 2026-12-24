@@ -1,5 +1,5 @@
 /** vault list|get|create|edit|delete, vault user list|grant|revoke, vault group list|grant|revoke */
-import { encryptJSON, newVaultRecord, vaultAad, wrapVaultKey, type VaultAttrs, type VaultIcon, type VaultPermission } from "@openpassword/core";
+import { encryptJSON, isTemplate, newVaultRecord, vaultAad, wrapVaultKey, type VaultAttrs, type VaultIcon, type VaultPermission } from "@openpassword/core";
 import type { Invocation } from "../args.ts";
 import { notFoundError, usageError } from "../errors.ts";
 import { findVault } from "../lookup.ts";
@@ -14,7 +14,7 @@ export const VAULT_ICONS: VaultIcon[] = ["vault", "personal", "briefcase", "home
 export const PERMISSIONS: VaultPermission[] = ["view", "edit", "manage"];
 const RANK: Record<VaultPermission, number> = { view: 0, edit: 1, manage: 2 };
 
-const itemCount = (ctx: Ctx, id: string) => Object.values(ctx.items).filter((i) => i.vaultId === id && !i.trashedAt).length;
+const itemCount = (ctx: Ctx, id: string) => Object.values(ctx.items).filter((i) => i.vaultId === id && !i.trashedAt && !isTemplate(i)).length;
 
 function checkColor(c: string | undefined) {
   if (c !== undefined && !/^#[0-9a-fA-F]{6}$/.test(c)) throw usageError(`Invalid color "${c}"`, "Use a hex color like #4f7cff.");

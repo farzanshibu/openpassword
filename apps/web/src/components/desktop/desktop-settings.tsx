@@ -232,6 +232,13 @@ export function DesktopSettingsSection() {
             </div>
           </Row>
         )}
+        {b.codeLinks && b.autofill && (
+          <Row title={t("Set up one-time passwords here")} description={t("Links that set up one-time passwords, and QR codes you click in Safari, can open OpenPassword. In System Settings → General → AutoFill & Passwords, choose it under “Set Up Codes In”.")}>
+            <Button size="sm" onClick={() => void b.autofill?.openSettings()}>
+              {t("Open Settings")}
+            </Button>
+          </Row>
+        )}
         <Row title={t("Open at login")} description={settings.launchAtLoginSupported ? t("Start OpenPassword when you log in to this computer.") : t("Available in the installed app.")}>
           <Toggle checked={settings.launchAtLogin} disabled={!settings.launchAtLoginSupported} onChange={(v) => void update({ launchAtLogin: v })} label={t("Open at login")} />
         </Row>
@@ -242,7 +249,7 @@ export function DesktopSettingsSection() {
           <span />
         </Row>
         {b.openDesktopSettings && (
-          <Row title={t("More desktop settings")} description={t("SSH agent and Git signing, updates, start-up and Quick Access.")}>
+          <Row title={t("More desktop settings")} description={b.textSnippets ? t("SSH agent and Git signing, text snippets, updates, start-up and Quick Access.") : t("SSH agent and Git signing, updates, start-up and Quick Access.")}>
             <Button size="sm" onClick={() => b.openDesktopSettings!()}>
               {t("Open Desktop Settings…")}
             </Button>

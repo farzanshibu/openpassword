@@ -109,6 +109,13 @@ export function Settings({ state, vaults, onState, onSignOut, onShortcuts, onUnl
           </div>
           <Switch label={t("Suggest addresses")} checked={s.suggestIdentities} onChange={(v) => save({ suggestIdentities: v })} />
         </div>
+        <div className="opt">
+          <div>
+            <div className="lab">{t("Suggest emails and usernames")}</div>
+            <div className="desc">{t("In sign-up forms, and email fields that aren't for signing in")}</div>
+          </div>
+          <Switch label={t("Suggest emails and usernames")} checked={s.suggestUsernames !== false} onChange={(v) => save({ suggestUsernames: v })} />
+        </div>
         <AskSettings s={s} save={save} />
         <div className="opt">
           <div>
@@ -155,6 +162,13 @@ export function Settings({ state, vaults, onState, onSignOut, onShortcuts, onUnl
             <div className="desc">{t("Ask to save new cards and addresses you type into checkout forms")}</div>
           </div>
           <Switch label={t("Offer to save cards and addresses")} checked={s.offerToSaveForms ?? true} onChange={(v) => save({ offerToSaveForms: v })} />
+        </div>
+        <div className="opt">
+          <div>
+            <div className="lab">{t("Offer to save API keys")}</div>
+            <div className="desc">{t("When GitHub, OpenAI, Stripe, AWS and others show you a new one")}</div>
+          </div>
+          <Switch label={t("Offer to save API keys")} checked={s.offerToSaveApiKeys !== false} onChange={(v) => save({ offerToSaveApiKeys: v })} />
         </div>
         {hidden > 0 && (
           <div className="opt">

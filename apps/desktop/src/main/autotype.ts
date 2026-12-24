@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { shell, systemPreferences } from "electron";
-import { AutoTypeError, planAutoType, type AutoTypePlan, type AutoTypeRequest, type AutoTypeTarget } from "../shared/autotype.ts";
+import { AutoTypeError, NO_INPUT, isInputlessWindow, planAutoType, type AutoTypePlan, type AutoTypeRequest, type AutoTypeTarget } from "../shared/autotype.ts";
 import type { AccessibilityStatus } from "../shared/protocol.ts";
 import { isTestMode } from "./env.ts";
 import { t } from "@openpassword/core/i18n/index";
@@ -26,20 +26,26 @@ function detectLinuxTool() {
   return linuxTool;
 }
 
-/** Remembers which app (macOS) or window (Linux/X11) is in front, just before Quick Access opens. */
-export async function captureTarget(): Promise<AutoTypeTarget> {
+/**
+ * What's in front, as the system names it: an app (macOS) or a window (Linux/X11). The one thing to find out before
+ * Quick Access opens over it, so that opening waits for nothing else; targetOf() and frontApp() look the rest up after.
+ */
+export async function captureFront(): Promise<string> {
+  if (process.platform === "darwin") return (await run("/usr/bin/lsappinfo", ["front"])).trim();
+  if (process.platform === "linux" && (await detectLinuxTool()) === "xdotool") return (await run("xdotool", ["getactivewindow"])).trim();
+  return "";
+}
+
+/** The app (macOS) or window (Linux/X11) to type into. */
+export async function targetOf(front: string): Promise<AutoTypeTarget> {
   if (process.platform === "darwin") {
-    const asn = (await run("/usr/bin/lsappinfo", ["front"])).trim();
-    if (!asn) return {};
-    const info = await run("/usr/bin/lsappinfo", ["info", "-only", "pid", asn]);
+    if (!front) return {};
+    const info = await run("/usr/bin/lsappinfo", ["info", "-only", "pid", front]);
     const pid = Number(info.match(/"pid"\s*=\s*(\d+)/)?.[1]);
-    return Number.isSafeInteger(pid) && pid > 0 && pid !== process.pid ? { pid } : {};
+    if (pid === process.pid) return { own: true };
+    return Number.isSafeInteger(pid) && pid > 0 ? { pid } : {};
   }
-  if (process.platform === "linux") {
-    const tool = await detectLinuxTool();
-    const window = tool === "xdotool" ? (await run("xdotool", ["getactivewindow"])).trim() : "";
-    return { linuxTool: tool, window: /^\d+$/.test(window) ? window : null };
-  }
+  if (process.platform === "linux") return { linuxTool: await detectLinuxTool(), window: /^\d+$/.test(front) ? front : null };
   return {};
 }
 
@@ -60,10 +66,9 @@ const pageScript = (bundle: string) =>
  * The app in front, to suggest its items in Quick Access. `website` (a setting, off by default): also the address of
  * the page a browser shows; macOS asks once whether OpenPassword may control that browser.
  */
-export async function frontApp(website: boolean): Promise<FrontApp> {
+export async function frontApp(front: string, website: boolean): Promise<FrontApp> {
   if (process.platform === "darwin") {
-    const asn = (await run("/usr/bin/lsappinfo", ["front"])).trim();
-    const info = asn ? await run("/usr/bin/lsappinfo", ["info", asn]) : "";
+    const info = front ? await run("/usr/bin/lsappinfo", ["info", front]) : "";
     const name = /^\s*"([^"\n]+)"/.exec(info)?.[1];
     const bundle = /bundleID="([\w.-]+)"/.exec(info)?.[1] ?? "";
     if (!name || Number(/\bpid = (\d+)/.exec(info)?.[1]) === process.pid) return {};
@@ -71,8 +76,8 @@ export async function frontApp(website: boolean): Promise<FrontApp> {
     const url = run("/usr/bin/osascript", ["-e", pageScript(bundle)], 60_000).then((s) => (/^https?:\/\/\S+$/.test(s.trim()) ? s.trim().slice(0, 2048) : undefined));
     return { name, url };
   }
-  if (process.platform === "linux" && (await detectLinuxTool()) === "xdotool") {
-    const name = (await run("xdotool", ["getactivewindow", "getwindowclassname"])).trim();
+  if (process.platform === "linux" && /^\d+$/.test(front)) {
+    const name = (await run("xdotool", ["getwindowclassname", front])).trim();
     return name ? { name } : {};
   }
   return {};
@@ -150,9 +155,14 @@ export async function autoType(req: AutoTypeRequest, target: AutoTypeTarget): Pr
   if (process.platform === "darwin" && !systemPreferences.isTrustedAccessibilityClient(false)) {
     return { ok: false, needsPermission: true, error: t("OpenPassword needs the Accessibility permission to type into other apps.") };
   }
+  // our own window: the letters would land in the vault's search field
+  const nowhere = target.own || (process.platform === "linux" && !!target.window && isInputlessWindow(await run("xprop", ["-id", target.window, "_NET_WM_WINDOW_TYPE"])));
+  const noInput = (): FillOutcome => ({ ok: false, error: t("There's no window to type into. Click the field in the other app first, then open Quick Access.") });
+  if (nowhere) return noInput();
   for (const step of plan.steps) {
     const r = await runStep(step);
     if (r.code !== 0) {
+      if (process.platform === "darwin" && r.stderr.includes(`(${NO_INPUT})`)) return noInput();
       if (process.platform === "darwin" && /-1743|not authori[sz]ed to send apple events/i.test(r.stderr)) {
         return { ok: false, needsPermission: true, error: t("Allow OpenPassword to control System Events in System Settings → Privacy & Security → Automation.") };
       }

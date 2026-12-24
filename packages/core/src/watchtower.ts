@@ -148,7 +148,7 @@ export const expiryStatus = (item: Item, now = Date.now()): "expired" | "soon" |
 
 export function analyzeWatchtower(items: Item[], o: WatchtowerOptions): WatchtowerReport {
   const now = o.now ?? Date.now();
-  const active = items.filter((i) => !i.trashedAt && !i.archivedAt);
+  const active = items.filter((i) => !i.trashedAt && !i.archivedAt && !i.template);
   const alerts: Record<WatchtowerKind, Item[]> = {
     compromised: [], vulnerable: [], reused: [], weak: [], unsecured: [], twoFactor: [], expiring: [], duplicate: [],
   };

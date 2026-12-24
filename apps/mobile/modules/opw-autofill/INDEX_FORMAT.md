@@ -42,7 +42,8 @@ are included.
   "identity": { "firstName", "lastName", "fullName", "email", "phone", "street", "city", "state", "zip", "country", "company", "username" },
   "passkeys": [{ "credentialId", "rpId", "userHandle", "userName", "signCount",
                  "d", "x", "y"                    // ES256: the P-256 JWK parts, b64url
-                 | "alg": "ML-DSA-65", "seed" }]  // ML-DSA-44 / -65 / -87: the 32-byte seed (FIPS 204 ξ), b64url
+                 | "alg": "ML-DSA-65", "seed"     // ML-DSA-44 / -65 / -87: the 32-byte seed (FIPS 204 ξ), b64url
+                 "hmac": { "uv", "noUv" } }]  // only passkeys made with the PRF extension: 32 bytes each, b64url
 } } }
 ```
 
@@ -62,6 +63,13 @@ and the Credential Manager entries. A new passkey uses the first algorithm in th
 (no list: ES256). The vault stores ML-DSA keys as `privateKeyJwk: {"kty": "AKP", "alg", "pub", "priv": seed}`
 (packages/core/src/mldsa.ts). Signatures are pure ML-DSA with an empty context over
 `authenticatorData ‖ SHA-256(clientDataJSON)`. `tests/mldsa-vectors.json` (made by core) checks both readers.
+
+### PRF extension
+
+A passkey created for a site that asks for `prf` gets two random secrets, stored as `hmac` in the vault and in `secrets`
+(never in `meta`). An output is `HMAC-SHA-256(hmac.uv, SHA-256("WebAuthn PRF" ‖ 0x00 ‖ input))`; `noUv` is for requests
+without user verification, which these providers never answer. A passkey without `hmac` gives no results, and it's never
+added later. `tests/prf-vectors.json` checks core and both readers.
 
 ## Android (modules/opw-autofill/android, `OpwStore.kt`)
 

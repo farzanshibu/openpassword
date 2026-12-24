@@ -658,5 +658,17 @@
     "one": "Se bloquea tras {count} minuto de inactividad como máximo.",
     "other": "Se bloquea tras {count} minutos de inactividad como máximo."
   },
-  "Waiting for the desktop app…": "Esperando a la app de escritorio…"
+  "Waiting for the desktop app…": "Esperando a la app de escritorio…",
+  "Templates": "Plantillas",
+  "Categories": "Categorías",
+  "Suggest emails and usernames": "Sugerir correos y nombres de usuario",
+  "In sign-up forms, and email fields that aren't for signing in": "En formularios de registro y campos de correo que no son para iniciar sesión",
+  "Offer to save API keys": "Ofrecer guardar claves de API",
+  "When GitHub, OpenAI, Stripe, AWS and others show you a new one": "Cuando GitHub, OpenAI, Stripe, AWS y otros te muestran una nueva",
+  "Save API key in OpenPassword?": "¿Guardar la clave de API en OpenPassword?",
+  "OpenPassword save API key prompt": "Aviso de OpenPassword para guardar una clave de API",
+  "OpenPassword is locked. Unlock it to save this API key.": "OpenPassword está bloqueado. Desbloquéalo para guardar esta clave de API.",
+  "{name} API key": "Clave de API de {name}",
+  "credential": "credencial",
+  "This page is {host}, which isn't a website of this item. Open its own website to scan the QR code.": "Esta página es {host}, que no es un sitio web de este elemento. Abre su propio sitio web para escanear el código QR."
 }

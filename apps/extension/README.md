@@ -9,7 +9,9 @@ What it does, in every browser:
   "Update password?" after you sign in somewhere, password generator.
 - **One-time codes** — fills the current TOTP code into one-time-code fields.
 - **Passkeys** — creates passkeys (saved in the vault in the same `PasskeyData` format as the web, desktop and
-  mobile apps), signs in with them, and offers them in the username field's menu (conditional mediation).
+  mobile apps), signs in with them, and offers them in the username field's menu (conditional mediation); favorites
+  come first, then the ones used last. The **PRF extension** (a secret of the passkey's own, which some sites encrypt
+  with) works for passkeys made while the site asked for it; a passkey without it never gets one afterwards.
 - **Credit cards and addresses** — detects card fields (number, including split boxes; expiry as one field or
   month / year inputs or selects; CVC; cardholder; card type) and address / identity fields (name parts, email,
   phone, company, street lines, city, state / region, postcode, country, birthday — `autocomplete` tokens first,
@@ -25,6 +27,14 @@ What it does, in every browser:
   password), linked to your Google login when you have one (`@openpassword/core` social-login format). Next time the inline
   menu and the popup show "Sign in with Google · you@gmail.com" and choosing it clicks the site's Google button.
   "Never for this site" has its own list.
+- **API keys** — when GitHub, GitLab, OpenAI, Anthropic, Stripe, AWS, npm, Slack, Google, DigitalOcean, SendGrid,
+  Hugging Face, PyPI, Docker Hub, Linear, Groq or OpenRouter shows a new key on its own key page, OpenPassword offers to
+  save it as an API Credentials item, with the website and (when the page says so) the expiry date. Keys you already have
+  or dismissed aren't offered again. Settings: "Offer to save API keys".
+- **Suggest emails and usernames** (Settings): off, saved usernames are only suggested where you sign in, not in other
+  email fields or on sign-up pages. The down arrow and the icon in the field still open the menu.
+- **Templates** come first when you create an item, and are left out of everything else (filling, saving, lists,
+  Watchtower).
 - **Website logos** in the popup and the inline menu, from your server's icon service (`/api/icons`, so the browser
   never contacts the sites); letter tiles when there's no logo or the account policy turns icons off.
 - **Right-click menu** in fields: Fill login / credit card / identity, Generate password (fills it and offers to
@@ -99,7 +109,8 @@ What it does, in every browser:
 - **The popup closes when it loses the focus.** What you typed is kept as a draft (memory only, `storage.session`;
   gone when OpenPassword locks) and offered again; the window button moves the editor into a window that stays open.
   Choosing a file needs that window. Items' locations are shown, not edited.
-- **Scan the QR code on the page**: the popup takes a picture of the visible tab, reads it itself and drops it.
+- **Scan the QR code on the page**: the popup takes a picture of the visible tab, reads it itself and drops it. Only
+  offered on the item's own websites (or when it has none), so another site's code doesn't end up in it.
 - Offline, nothing can be created or changed; an edit under way when the server goes away stays as a draft.
 - **Large type** for any value; a value that's shown (not one behind dots) can be **dragged** onto the page.
 - **Generator**: the last 20 generated passwords that were copied or filled, also by the menu in pages (memory only,
@@ -174,7 +185,7 @@ npm run watch -w @openpassword/extension            # Chrome, rebuild on change 
 ```
 
 Checks: `npm run typecheck -w @openpassword/extension`, `npm test -w @openpassword/extension` (field detection, frame policy, URL
-matching), `tests/extension.e2e.ts`, `tests/popup.e2e.ts` and `tests/accounts.e2e.ts` (the Chrome build in a real browser; their headers say how), `npm run lint:firefox -w @openpassword/extension` (`web-ext lint`; currently 0 errors, 0 warnings).
+matching), `tests/fields.e2e.ts`, `tests/extension.e2e.ts`, `tests/popup.e2e.ts` and `tests/accounts.e2e.ts` (the Chrome build in a real browser; their headers say how), `npm run lint:firefox -w @openpassword/extension` (`web-ext lint`; currently 0 errors, 0 warnings).
 
 ## Single sign-on and Duo
 
@@ -265,10 +276,10 @@ src/background/   index.ts (messages, alarms, commands) · session.ts (accounts:
                   social.ts ("Sign in with …" flows) · icons.ts (server logos) · menus.ts (right-click menu)
                   items.ts (saving items, drafts, attachments, generator history, site rules) · breaches.ts
                   uiframes.ts (frame sessions, confirmation window) · basicauth.ts (browser sign-in)
-                  desktop.ts (unlocking with the desktop app) · menuhide.ts · passkeys.ts · clipboard.ts
+                  desktop.ts (unlocking with the desktop app) · menuhide.ts · passkeys.ts · apikeys.ts · clipboard.ts
 src/content/      index.ts (focus, inline menu, capture on submit) · fields.ts (login fields)
                   forms.ts (card / address fields in the DOM) · social.ts ("Sign in with …" buttons, provider pages)
-                  ui.ts (badge / toast in a closed shadow root; places our frames) · passkeys.ts
+                  ui.ts (badge / toast in a closed shadow root; places our frames) · passkeys.ts · apikeys.ts (new keys on a vendor's page)
 src/frame/        frame.ts — OpenPassword's UI inside pages (menu, prompts, passkey dialogs) as an extension-origin
                   iframe, and the fill confirmation window
 src/inpage/       webauthn.ts — wraps navigator.credentials in the page (MAIN world)
@@ -276,7 +287,9 @@ src/shared/       formfields.ts (card / address classifier, values, capture — 
                   formitems.ts (Credit Card / Identity items ↔ form data) · geo.ts (countries, regions)
                   accounts.ts (storage names, migration, which account) · desktopbridge.ts (protocol with the app)
                   basicauth.ts (which sign-in requests count) · match.ts (which logins belong to a page) · psl.ts + psl-data.ts (full Public Suffix List)
-                  itemdraft.ts (from a draft to the saved item) · passwordquirks.ts + password-quirks-data.ts (sites'
+                  itemdraft.ts (from a draft to the saved item) · signin.ts (submit buttons, sign-in steps, what
+                  isn't a username) · apikeys.ts (vendors, key formats) · prf.ts (passkey PRF inputs and results) ·
+                  throttle.ts (busy pages) · passwordquirks.ts + password-quirks-data.ts (sites'
                   password rules, from Apple) · social.ts (sign-in flow decisions) · messages.ts (protocol) · platform.ts
 src/popup/        React popup: App.tsx · vault.tsx (list, detail) · editor.tsx + editfields.tsx (creating, editing) ·
                   generator.tsx · overlays.tsx (large type, shortcuts) · qr.ts · settings.tsx · auth.tsx
@@ -337,6 +350,11 @@ clears the clipboard itself). `__TARGET__` (set by `build.mjs`) drops code a bro
   the domains say which sites are in the vault), and dropped when OpenPassword locks or vaults go away (Travel Mode).
 - "Sign in with …": the account is read only on the provider's own https sign-in pages, only when you pick or type
   it, and only email-shaped values; flows are kept in `storage.session` and dropped on lock.
+- **Passkey PRF results** go only to the page that asked for them, in that request's answer, and are never logged. The
+  popup doesn't get a passkey's PRF secrets any more than its private key.
+- **API keys** are looked for only on `https` pages of the vendor's own hosts where keys are made (the background checks
+  the tab's address and the format again), and only whole keys in the vendor's exact format that the page shows to be
+  copied. Dismissed ones are remembered as hashes. While locked, a key is kept like a login typed while locked.
 - Card numbers are offered for saving only when they pass the Luhn check, and only from secure pages. Prompts
   show the last four digits only.
 
@@ -345,6 +363,8 @@ clears the clipboard itself). `__TARGET__` (set by `build.mjs`) drops code a bro
 - Unit: `npm test -w @openpassword/extension` — the classifier on realistic checkout, billing, legacy, split-field,
   payment-iframe, login / OTP / search forms (`src/shared/formfields.test.ts`, using a tiny HTML reader in
   `src/shared/testhtml.ts`), the frame policy, and URL matching.
+- `tests/fields.e2e.ts` (needs no server): the login fields' detection and filling on small pages in a real browser —
+  hidden and folded fields, hidden frames, digit-by-digit codes, PINs, fields that are read-only until focused, several languages.
 - `tests/accounts.e2e.ts`: moving over an old install, two accounts on two servers (one of them going away), filling and
   saving in the right one, saving while locked, asking before filling, HTTP authentication, signing out of one account.
   Unlocking with the desktop app: `apps/desktop/tests/browser-bridge.e2e.ts`.

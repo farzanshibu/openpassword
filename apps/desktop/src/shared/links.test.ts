@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { encodeSetupCode, generateSecretKey } from "@openpassword/core";
-import { decideNavigation, findDeepLink, isOpenableWebsite, isSsoStart, originOf, setupCodeFromText, signInUrl } from "./links.ts";
+import { decideNavigation, findDeepLink, isCodeLink, normalizeCodeLink, isOpenableWebsite, isSsoStart, originOf, setupCodeFromText, signInUrl } from "./links.ts";
 
 const ORIGIN = "https://vault.example.com";
 
@@ -38,6 +38,14 @@ test("setup codes: deep links, pasted text, and the sign-in URL keeps secrets in
   assert.ok(!url.search.includes("K2"), "no Secret Key in the query string");
   assert.ok(!url.search.includes("example.com"), "no email in the query string");
   assert.ok(decodeURIComponent(url.hash).includes(parsed.secretKey));
+});
+
+test("one-time password links: Apple's names for them too, and only codes that work", () => {
+  const rest = "totp/Acme:alice?secret=JBSWY3DPEHPK3PXP&issuer=Acme";
+  for (const scheme of ["otpauth", "apple-otpauth", "otpauth-apple", "OTPAUTH"]) assert.equal(normalizeCodeLink(` ${scheme}://${rest}\n`), `otpauth://${rest}`, scheme);
+  assert.equal(findDeepLink(["/usr/bin/openpassword", `otpauth://${rest}`]), `otpauth://${rest}`);
+  assert.ok(isCodeLink("otpauth://hotp/x?secret=JBSWY3DPEHPK3PXP&counter=1"));
+  for (const bad of ["otpauth://hotp/x?secret=JBSWY3DPEHPK3PXP&counter=1", "otpauth://totp/x", "otpauth://totp/x?secret=1!", `otpauth://${rest}&x=${"a".repeat(5000)}`, "https://x", ""]) assert.equal(normalizeCodeLink(bad), null, bad.slice(0, 60));
 });
 
 test("Quick Access only opens web pages", () => {

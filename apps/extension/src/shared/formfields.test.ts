@@ -324,6 +324,55 @@ test("birthday as one date input and as day / month / year selects", () => {
   assert.deepEqual(identityValue("bday-year", sel[2], ID), { option: 21 }, "1990 among 2010…1931");
 });
 
+test("birthdays follow the order the field shows, whatever the page's language", () => {
+  const fill = (attrs: string, lang = "en-US") => {
+    const f = form(`<form><input name="birthdate" ${attrs}></form>`);
+    assert.deepEqual(classifyFields(f), ["bday"], attrs);
+    return (identityValue("bday", f[0], ID, lang) as { text: string }).text;
+  };
+  for (const [shown, want] of [
+    ["DD/MM/YYYY", "23/04/1990"],
+    ["MM/DD/YYYY", "04/23/1990"],
+    ["YYYY-MM-DD", "1990-04-23"],
+    ["YYYY/MM/DD", "1990/04/23"],
+    ["dd.mm.yy", "23.04.90"],
+    ["TT.MM.JJJJ", "23.04.1990"],
+    ["TT.MM.JJ", "23.04.90"],
+    ["jj/mm/aaaa", "23/04/1990"],
+    ["gg/mm/aaaa", "23/04/1990"],
+    ["dd-mm-jjjj", "23-04-1990"],
+    ["dd.mm.åååå", "23.04.1990"],
+    ["ДД.ММ.ГГГГ", "23.04.1990"],
+    ["DD / MM / YYYY", "23 / 04 / 1990"],
+    ["DDMMYYYY", "23041990"],
+    ["YYYYMMDD", "19900423"],
+    ["e.g. 31/12/1980", "23/04/1990"],
+    ["12/31/1980", "04/23/1990"],
+    ["1980-12-31", "1990-04-23"],
+  ])
+    assert.equal(fill(`placeholder="${shown}"`, "de"), want, shown);
+  assert.equal(fill(`aria-label="Date of birth (day/month/year)" placeholder="01/02/1980"`, "fr"), "23/04/1990", "an example that doesn't tell: the language's order");
+  assert.equal(fill(""), "04/23/1990");
+  assert.equal(fill("", "ja"), "1990/04/23");
+  assert.equal(fill("", "sv-SE"), "1990-04-23");
+});
+
+test("loyalty, bonus and ID card numbers are not credit cards", () => {
+  for (const label of ["Loyalty card number", "Rewards card number", "Bonus card number", "Clubcard number", "Frequent flyer card number", "Kundenkarte Kartennummer", "Numéro de carte de fidélité", "ID card number", "Insurance card number", "Student card number"])
+    assert.deepEqual(classifyFields(form(`<form><label for="n">${label}</label><input id="n"></form>`)), [null], label);
+});
+
+test("card expiry years that start later than this year, or are few", () => {
+  const y = new Date().getFullYear();
+  for (const years of [Array.from({ length: 10 }, (_, i) => y + 1 + i), Array.from({ length: 8 }, (_, i) => y + 3 + i), [y, y + 1, y + 2]]) {
+    const months = Array.from({ length: 12 }, (_, i) => `<option>${String(i + 1).padStart(2, "0")}</option>`).join("");
+    const f = form(`<form><label for="n">Card number</label><input id="n"><select name="m"><option value="">Month</option>${months}</select><select name="y"><option value="">Year</option>${years.map((x) => `<option>${x}</option>`).join("")}</select></form>`);
+    assert.deepEqual(classifyFields(f), ["cc-number", "cc-exp-month", "cc-exp-year"], String(years[0]));
+    const at = years.length - 1;
+    assert.deepEqual(cardValue("cc-exp-year", f[2], { ...CARD, expYear: String(years[at]) }), { option: at + 1 });
+  }
+});
+
 // ───────────────────────────── payment iframes ─────────────────────────────
 
 test("payment-provider iframes: each field alone in its own document is recognised", () => {

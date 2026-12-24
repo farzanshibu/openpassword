@@ -77,13 +77,66 @@ It keeps keys in memory only; a restart signs in again. Run one bridge per accou
 
 ### Google Workspace
 
-Google can provision to a custom SAML app only through its **custom SCIM profiles** feature, which was in limited
-beta when this was written ([Google's help page](https://knowledge.workspace.google.com/admin/users/advanced/automated-user-provisioning-with-custom-scim-profiles));
-this guide hasn't been tested against it. If your app's page has an *Autoprovisioning* option: add a custom SAML app
-(it's used only for provisioning; OpenPassword's single sign-on is OpenID Connect), turn it on for the people to
-provision, and give Autoprovisioning the base URL and SCIM token, mapping `userName` to the primary email. Check
-whether your profile sends groups; without them, manage groups in OpenPassword. If the option isn't there, Google
-Workspace can't provision into OpenPassword directly.
+Google has no generic SCIM client, so `opw provisioning google sync` does its part: it reads people and groups from
+Google's Directory API, read-only, and sends the differences to the SCIM endpoint.
+
+**In Google:**
+
+1. In a Google Cloud project, enable the **Admin SDK API** and create a service account (no roles). Add a JSON key and
+   note the account's numeric client ID.
+2. Google Admin console → Security → Access and data control → API controls → **Domain-wide delegation** → Add new:
+   the client ID, and these scopes:
+
+   ```
+   https://www.googleapis.com/auth/admin.directory.user.readonly,https://www.googleapis.com/auth/admin.directory.group.readonly,https://www.googleapis.com/auth/admin.directory.group.member.readonly
+   ```
+
+3. Choose the administrator it reads as (`--admin`). One who may only read users and groups is enough.
+
+**Then**, on a machine you trust (the bridge's, say):
+
+```bash
+export OPENPASSWORD_SERVER=https://vault.example.com
+export OPENPASSWORD_GOOGLE_ADMIN=directory-reader@example.com
+export OPENPASSWORD_GOOGLE_KEY=/etc/openpassword/google-key.json     # a file, an opw:// reference, or the JSON itself
+export OPENPASSWORD_SCIM_TOKEN=/etc/openpassword/scim-token          # the same: file, reference or token
+
+opw provisioning google sync --group eng@example.com --group ops@example.com --dry-run    # shows the changes
+opw provisioning google sync --group eng@example.com --group ops@example.com              # one run, e.g. from cron
+opw provisioning google sync --group eng@example.com --group ops@example.com --watch 15m  # keeps running
+```
+
+Keep both files readable only by you (`chmod 600`). Secrets are never taken from the command line or printed. With
+`--watch`, `opw://` references are read once, at the start: restart it after changing a key. It logs JSON lines to
+stderr with ids only. Run one sync per account.
+
+**Who is synced.** `--group` (repeatable: email, alias, name or id) syncs those groups and the people in them, those in
+nested groups included. `--all-groups` takes every group. `--all-users` adds everyone in the directory, in a group or
+not. Group members from outside your Google Workspace are left out.
+
+**What happens**
+
+| In Google | In OpenPassword |
+| --- | --- |
+| Someone new in scope | Invited. Someone already in the account, with the same address, becomes managed by the sync. |
+| Suspended, deleted, or no longer in scope | Suspended. Nobody is ever deleted. |
+| Back again | Reactivated, if the sync suspended them. People an administrator suspended in OpenPassword stay suspended. |
+| New name | Updated. A changed email address can't be: it's reported. |
+| Group, its name and members | The group is created, renamed and its members kept in step. |
+| Group deleted | Emptied, not deleted, so its vault access is yours to clean up. |
+| Group no longer named with `--group` | Left as it is, with a notice. |
+
+Owners are never suspended; the sync stops managing them and says so. Guests aren't put in groups. An OpenPassword
+group with the same name that SCIM didn't make is reported as a conflict. An address Google gave to another person
+isn't connected to the old account by itself, nor is someone another identity provider manages: `--take-over <email>`
+does that.
+
+**Safety.** All of Google is read first, and any error there stops the run before a change. If more than 20 % of the
+people the sync manages would be suspended, nothing is changed and the exit code is 6; check with `--dry-run`, then
+allow it with `--max-suspend <percent>`. The exit code is 1 when the server refused some of the changes.
+
+The Google key can read your whole directory, whoever holds it. The sync has been tested against a stand-in for
+Google's API, not against Google itself.
 
 ## Behaviour
 

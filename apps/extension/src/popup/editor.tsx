@@ -57,7 +57,7 @@ export const draftTitle = (d: ItemDraft) => d.item.title.trim() || categoryName(
 
 // ───────────── choosing a category ─────────────
 
-export function CategoryPicker({ items, onPick, onBack, onSaveLogin }: { items: Item[]; onPick: (c: CategoryId) => void; onBack: () => void; onSaveLogin?: () => void }) {
+export function CategoryPicker({ items, templates, onPick, onTemplate, onBack, onSaveLogin }: { items: Item[]; templates: Item[]; onPick: (c: CategoryId) => void; onTemplate: (template: Item) => void; onBack: () => void; onSaveLogin?: () => void }) {
   const order = useMemo(() => categoriesByUse(items), [items]);
   return (
     <>
@@ -68,6 +68,20 @@ export function CategoryPicker({ items, onPick, onBack, onSaveLogin }: { items: 
         <h1 className="ed-heading">{t("New item")}</h1>
       </div>
       <div className="scroll">
+        {templates.length > 0 && (
+          <>
+            <div className="section-label">{t("Templates")}</div>
+            <div className="cats" id="templates">
+              {templates.map((tpl) => (
+                <button key={tpl.id} data-template={tpl.id} onClick={() => onTemplate(tpl)}>
+                  <CategoryGlyph category={tpl.category} size={26} />
+                  <span>{tpl.title || t("Untitled")}</span>
+                </button>
+              ))}
+            </div>
+            <div className="section-label">{t("Categories")}</div>
+          </>
+        )}
         <div className="cats" id="categories">
           {order.map((c, i) => (
             <button key={c} data-category={c} autoFocus={i === 0} onClick={() => onPick(c)}>

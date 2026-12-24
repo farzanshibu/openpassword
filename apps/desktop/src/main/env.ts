@@ -19,6 +19,9 @@ export function biometricBypass(): "approve" | "deny" | null {
 /** Development/test only: a script that stands in for the Windows Hello helper (tests/fake-hello.mjs), on any platform. */
 export const fakeHelloHelper = (): string | null => (isTestMode() && process.env.OPENPASSWORD_DESKTOP_TEST_HELLO) || null;
 
+/** Development/test only: a script that stands in for the macOS helper of text snippets (tests/fake-snippets.mjs). */
+export const fakeSnippetHelper = (): string | null => (isTestMode() && process.env.OPENPASSWORD_DESKTOP_TEST_SNIPPETS) || null;
+
 /** Development/test only: a number from the environment, e.g. a shorter idle-check interval. */
 export function testNumber(name: string, fallback: number): number {
   if (!isTestMode()) return fallback;

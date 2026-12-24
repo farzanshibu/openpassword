@@ -367,6 +367,66 @@ try {
       await shot("dark-recents");
     });
 
+  await step("Save as Template keeps an item's layout; new items start from it; templates stay out of lists, search and Watchtower", async () => {
+    await page.goto(`${BASE}/app#/AllItems`);
+    await row("Shop two").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Save as Template…" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox").fill("Shop template");
+    await dialog.getByRole("button", { name: "Save Template" }).click();
+    await page.getByRole("button", { name: "Show", exact: true }).click();
+    await page.getByText("This is a template").waitFor();
+    await page.locator("[data-template-fields]", { hasText: "one-time password" }).waitFor();
+    await shot("template");
+    const tpl = await stored("Shop template");
+    assert.equal(tpl.template, true);
+    assert.ok(tpl.sections.flatMap((x) => x.fields).every((f) => !f.value));
+    assert.equal(tpl.websites[0].url, "https://www.shop.example");
+    assert.equal(await page.locator("[data-item-row]").count(), 1);
+    // a note filled in in the template is in every new item
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByPlaceholder(/notes/i).fill("Ask Kim for access");
+    await save();
+
+    await page.evaluate(() => void (location.hash = "#/AllItems"));
+    await row("Shop two").waitFor();
+    assert.equal(await row("Shop template").count(), 0);
+    const search = page.locator('input[type=search], input[placeholder*="Search"]').first();
+    await search.fill("shop");
+    await row("Shop two").waitFor();
+    assert.equal(await row("Shop template").count(), 0);
+    await search.fill("");
+
+    await page.getByRole("button", { name: /^New Item/ }).click();
+    await dialog.getByRole("button", { name: "Shop template" }).waitFor();
+    await shot("template-picker");
+    await dialog.getByPlaceholder("Search categories").fill("shop");
+    await page.keyboard.press("Enter");
+    await dialog.getByPlaceholder("Enter a title").fill("Third shop");
+    await shot("template-new-item");
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await page.locator("h1", { hasText: "Third shop" }).waitFor();
+    const made = await stored("Third shop");
+    assert.deepEqual([made.template, made.notes, made.websites[0].url, made.sections[0].fields.some((f) => f.type === "otp")], [undefined, "Ask Kim for access", "https://www.shop.example", true]);
+
+    // from scratch, and thrown away again
+    await page.locator("nav").getByRole("button", { name: /^Templates/ }).click();
+    await page.getByRole("button", { name: /^New Item/ }).click();
+    await dialog.getByText("New Template").waitFor();
+    await dialog.getByText("Secure Note").click();
+    await dialog.getByPlaceholder("Enter a title").fill("Meeting note");
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await row("Meeting note").waitFor();
+    assert.equal((await stored("Meeting note")).template, true);
+    for (const title of ["Meeting note", "Shop template"]) {
+      await row(title).click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Delete", exact: false }).click();
+      await row(title).waitFor({ state: "detached" });
+    }
+    await page.getByText("No templates yet").waitFor();
+    await shot("templates-empty");
+  });
+
   await step("signing out forgets which items were used", async () => {
     await page.evaluate(() => void (location.hash = "#/AllItems"));
     await page.keyboard.press("Escape");

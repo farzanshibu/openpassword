@@ -6,6 +6,7 @@
 import { normalizeServerUrl } from "@openpassword/core/setup-code";
 import { t } from "@openpassword/core/i18n/index";
 import { parseTerminalCommand } from "./ssh-hosts.ts";
+import { readSnippetApps, type SnippetApp } from "./snippets.ts";
 
 /** how long an approval for an app lasts; never past the next lock */
 export const SSH_APPROVALS = ["app", "1h", "4h", "8h", "always"] as const;
@@ -25,6 +26,8 @@ export interface DesktopSettings {
   sshAgent: boolean;
   /** "app": an approval is remembered for that app until OpenPassword locks; "1h"…: that long at most; "always": ask for every signature */
   sshApproval: SshApprovalMode;
+  /** an approval covers every app on this computer, not just the one asking (for the same key and time) */
+  sshApprovalAllApps: boolean;
   /** write ~/.openpassword/ssh-config with the servers of SSH keys (main/ssh-hosts.ts) */
   sshHostConfig: boolean;
   /** servers in shared vaults the person let into that file (ids of shared/ssh-hosts.ts) */
@@ -44,6 +47,12 @@ export interface DesktopSettings {
   browserExtensionIds: string[];
   /** profile folders of Chromium-based browsers we don't know */
   browserFolders: string[];
+  /** macOS: replace the shortcuts of text snippets while typing in any app (main/snippets.ts) */
+  snippets: boolean;
+  /** also snippets in vaults other people can edit */
+  snippetsShared: boolean;
+  /** apps where shortcuts are left alone */
+  snippetApps: SnippetApp[];
   /** check the update feed automatically */
   autoUpdate: boolean;
   /** generic (self-hosted) electron-updater feed, e.g. https://downloads.example.com/openpassword/ */
@@ -60,6 +69,7 @@ export const DEFAULT_SETTINGS: DesktopSettings = {
   fillPressEnter: false,
   sshAgent: false,
   sshApproval: "app",
+  sshApprovalAllApps: false,
   sshHostConfig: false,
   sshSharedHosts: [],
   sshTerminal: "default",
@@ -70,6 +80,9 @@ export const DEFAULT_SETTINGS: DesktopSettings = {
   browserUnlock: false,
   browserExtensionIds: [],
   browserFolders: [],
+  snippets: false,
+  snippetsShared: false,
+  snippetApps: [],
   autoUpdate: false,
   updateFeedUrl: null,
 };
@@ -133,6 +146,7 @@ export function sanitizeSettings(raw: unknown): DesktopSettings {
     fillPressEnter: r.fillPressEnter === true,
     sshAgent: r.sshAgent === true,
     sshApproval: oneOf(SSH_APPROVALS, r.sshApproval) ?? "app",
+    sshApprovalAllApps: r.sshApprovalAllApps === true,
     sshHostConfig: r.sshHostConfig === true,
     sshSharedHosts: strings(r.sshSharedHosts, isHostId, 500),
     sshTerminal: oneOf(TERMINALS, r.sshTerminal) ?? "default",
@@ -143,18 +157,21 @@ export function sanitizeSettings(raw: unknown): DesktopSettings {
     browserUnlock: r.browserUnlock === true,
     browserExtensionIds: strings(r.browserExtensionIds, isExtensionId),
     browserFolders: strings(r.browserFolders, isFolder),
+    snippets: r.snippets === true,
+    snippetsShared: r.snippetsShared === true,
+    snippetApps: readSnippetApps(r.snippetApps),
     autoUpdate: r.autoUpdate === true,
     updateFeedUrl: normalizeFeedUrl(r.updateFeedUrl),
   };
 }
 
 /** What a page may change through the bridge (the server address only changes through first run / the app menu). */
-export type SettingsPatch = Partial<Pick<DesktopSettings, "quickAccessShortcut" | "launchAtLogin" | "startInTray" | "fillPressEnter" | "sshAgent" | "sshApproval" | "sshHostConfig" | "sshSharedHosts" | "sshTerminal" | "sshTerminalCommand" | "expiryNotifications" | "quickAccessWebsite" | "cliUnlock" | "browserUnlock" | "browserExtensionIds" | "browserFolders" | "autoUpdate" | "updateFeedUrl">>;
+export type SettingsPatch = Partial<Pick<DesktopSettings, "quickAccessShortcut" | "launchAtLogin" | "startInTray" | "fillPressEnter" | "sshAgent" | "sshApproval" | "sshApprovalAllApps" | "sshHostConfig" | "sshSharedHosts" | "sshTerminal" | "sshTerminalCommand" | "expiryNotifications" | "quickAccessWebsite" | "cliUnlock" | "browserUnlock" | "browserExtensionIds" | "browserFolders" | "snippets" | "snippetsShared" | "snippetApps" | "autoUpdate" | "updateFeedUrl">>;
 
 /**
- * What the vault page (the server's web app) may change. The update feed, the SSH agent and unlocking opw or browsers are only
- * changed in the app's own Desktop Settings window: a page served by the server must not be able to redirect updates
- * or turn on key access.
+ * What the vault page (the server's web app) may change. The update feed, the SSH agent, unlocking opw or browsers and
+ * text snippets are only changed in the app's own Desktop Settings window: a page served by the server must not be able
+ * to redirect updates, turn on key access or have typing watched.
  */
 export const PAGE_SETTINGS = ["quickAccessShortcut", "launchAtLogin", "startInTray", "fillPressEnter"] as const;
 
@@ -197,7 +214,8 @@ export function applySettingsPatch(current: DesktopSettings, patch: unknown, all
   }
   if ("browserExtensionIds" in p) next.browserExtensionIds = strings(p.browserExtensionIds, isExtensionId);
   if ("browserFolders" in p) next.browserFolders = strings(p.browserFolders, isFolder);
-  for (const k of ["launchAtLogin", "startInTray", "fillPressEnter", "sshAgent", "sshHostConfig", "quickAccessWebsite", "cliUnlock", "browserUnlock", "autoUpdate"] as const) {
+  if ("snippetApps" in p) next.snippetApps = readSnippetApps(p.snippetApps);
+  for (const k of ["launchAtLogin", "startInTray", "fillPressEnter", "sshAgent", "sshApprovalAllApps", "sshHostConfig", "quickAccessWebsite", "cliUnlock", "browserUnlock", "snippets", "snippetsShared", "autoUpdate"] as const) {
     if (k in p) {
       if (typeof p[k] !== "boolean") throw new Error(`Invalid value for ${k}`);
       next[k] = p[k] as boolean;

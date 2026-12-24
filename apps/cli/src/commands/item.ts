@@ -13,6 +13,8 @@ import {
   generateEd25519,
   generatePassword,
   hostname,
+  isTemplate,
+  itemFromTemplate,
   itemHasTag,
   itemSubtitle,
   matchesQuery,
@@ -64,6 +66,7 @@ export async function itemListCmd(inv: Invocation) {
   const nameOf = (id: string) => ctx.vaults.find((v) => v.id === id)?.name;
   let items = Object.values(ctx.items).filter((i) => {
     if (vault && i.vaultId !== vault.id) return false;
+    if (isTemplate(i) !== !!inv.flags.templates) return false;
     if (i.trashedAt && !trashed) return false;
     if (!i.trashedAt && i.archivedAt && !archived) return false;
     if (cats.length && !cats.includes(i.category)) return false;
@@ -75,7 +78,7 @@ export async function itemListCmd(inv: Invocation) {
   });
   items = items.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true }) || a.id.localeCompare(b.id));
   if (isJson()) return outJson(items.map((i) => itemSummaryJson(ctx, i)));
-  if (!items.length) return info("No items.");
+  if (!items.length) return info(inv.flags.templates ? "No templates. Save an item as a template in one of the apps." : "No items.");
   const vaultName = (id: string) => nameOf(id) ?? id;
   out(
     table(
@@ -256,7 +259,7 @@ function signInSpecs(ctx: Ctx, inv: Invocation, tpl: ItemTemplate | null): SignI
 /** Adds sign-in methods, linking provider account items, and suggests links it couldn't make on its own. */
 function addSignIns(ctx: Ctx, item: Item, specs: SignInSpec[]) {
   if (!specs.length) return;
-  for (const r of applySignInWith(item, specs, Object.values(ctx.items))) {
+  for (const r of applySignInWith(item, specs, Object.values(ctx.items).filter((i) => !isTemplate(i)))) {
     if (r.candidates.length) {
       const name = socialProvider(r.spec.provider).name;
       info(dim(`Tip: link the ${name} account this item signs in with: --sign-in-with-item "${r.candidates[0].title}"${r.candidates.length > 1 ? ` (or ${r.candidates.slice(1, 4).map((c) => `"${c.title}"`).join(", ")})` : ""}`));
@@ -264,12 +267,21 @@ function addSignIns(ctx: Ctx, item: Item, specs: SignInSpec[]) {
   }
 }
 
+/** The item template for --template-item, without the secrets this account may not see. */
+function templateItem(ctx: Ctx, q: string): Item {
+  const tpl = findItem(ctx, q, { templates: true, includeArchived: true });
+  if (vaultCan(ctx.vaults.find((v) => v.id === tpl.vaultId), "view_and_copy_passwords")) return tpl;
+  return { ...tpl, sections: tpl.sections.map((s) => ({ ...s, fields: s.fields.map((f) => (isConcealed(f) ? { ...f, value: "" } : f)) })) };
+}
+
 export async function itemCreateCmd(inv: Invocation) {
+  if (flagStr(inv, "template-item") && (flagStr(inv, "template") || flagStr(inv, "category"))) throw usageError("--template-item sets the category and fields: leave out --template and --category.");
   const ctx = await openCtx(inv);
+  const from = flagStr(inv, "template-item") ? templateItem(ctx, flagStr(inv, "template-item")!) : null;
   const tplSrc = flagStr(inv, "template");
   const tpl = tplSrc ? await readTemplate(tplSrc) : null;
-  const catArg = flagStr(inv, "category") ?? tpl?.category;
-  if (!catArg) throw usageError("Choose a category with --category (or use --template).", `Categories: ${CATEGORIES.map((c) => categorySlug(c.id)).join(", ")}`);
+  const catArg = from?.category ?? flagStr(inv, "category") ?? tpl?.category;
+  if (!catArg) throw usageError("Choose a category with --category (or use --template or --template-item).", `Categories: ${CATEGORIES.map((c) => categorySlug(c.id)).join(", ")}`);
   const category = parseCategory(catArg);
   const tplVault = typeof tpl?.vault === "string" ? tpl.vault : (tpl?.vault?.id ?? tpl?.vault?.name);
   const vault = defaultVault(ctx, flagStr(inv, "vault") ?? tplVault, "use --vault");
@@ -278,13 +290,13 @@ export async function itemCreateCmd(inv: Invocation) {
   const dryRun = !!inv.flags["dry-run"];
   if (!dryRun) ctx.requireOnline();
 
-  const item = newItem(category, vault.id, ctx.user.id);
+  const item = from ? itemFromTemplate(from, vault.id, ctx.user.id) : newItem(category, vault.id, ctx.user.id);
   item.title = flagStr(inv, "title") ?? tpl?.title ?? "";
   const urls = [...(tpl?.urls ?? []).map((u) => (typeof u === "string" ? { url: u, label: "website" } : { url: u.url, label: u.label ?? "website" })), ...flagList(inv, "url").map((u) => ({ url: u, label: "website" }))];
   if (urls.length) item.websites = urls.map((u) => ({ ...newWebsite(u.url), label: u.label }));
-  item.tags = [...(tpl?.tags ?? []), ...flagList(inv, "tags")];
+  item.tags = [...(tpl?.tags ?? from?.tags ?? []), ...flagList(inv, "tags")];
   item.favorite = flagBool(inv, "favorite") ?? tpl?.favorite ?? false;
-  item.notes = flagStr(inv, "notes") ?? tpl?.notes ?? "";
+  item.notes = flagStr(inv, "notes") ?? tpl?.notes ?? from?.notes ?? "";
   await applyAssignments(item, assignments, dryRun ? { resolveReference: hooksFor(ctx, () => vault.id).resolveReference } : hooksFor(ctx, () => vault.id));
   addSignIns(ctx, item, signInSpecs(ctx, inv, tpl));
   const gen = generatedPassword(inv);

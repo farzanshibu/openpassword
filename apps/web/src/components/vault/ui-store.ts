@@ -14,7 +14,7 @@ interface UIState {
   /** id of the item being edited in the detail pane */
   editingId: string | null;
   /** new item flow: picker → editor */
-  newItem: { open: boolean; category: CategoryId | null; vaultId?: string; draft?: Item };
+  newItem: { open: boolean; category: CategoryId | null; vaultId?: string; draft?: Item; /** start from this template */ templateId?: string };
   settings: SettingsTab | null;
   generatorOpen: boolean;
   shareItemId: string | null;
@@ -58,6 +58,11 @@ export const ui = {
   openNewItem: (category: CategoryId | null = null, vaultId?: string) => {
     if (useVault.getState().offline && !useVault.getState().offlineEdits) return toast(t("You're offline. New items can be saved once OpenPassword reconnects."), { icon: "info" });
     useUI.setState({ newItem: { open: true, category, vaultId }, editingId: null });
+  },
+  /** the editor for a new item that starts as a copy of a template */
+  openFromTemplate: (template: Item) => {
+    ui.openNewItem(template.category);
+    if (useUI.getState().newItem.open) useUI.setState((s) => ({ newItem: { ...s.newItem, templateId: template.id } }));
   },
   closeNewItem: () => useUI.setState({ newItem: { open: false, category: null }, dirty: false }),
 };

@@ -227,7 +227,7 @@
   "The file \"{name}\" isn't included in this CXF file, so it wasn't imported.": "此 CXF 文件中不包含文件“{name}”，因此未导入。",
   "The one-time password \"{label}\" isn't a TOTP secret and was left out.": "一次性密码“{label}”不是 TOTP 密钥，已忽略。",
   "The passkey for {rpId} couldn't be exported.": "无法导出 {rpId} 的通行密钥。",
-  "The passkey for {rpId} has WebAuthn extension data (hmac-secret, large blob…) that OpenPassword doesn't support; it was left out.": "{rpId} 的通行密钥包含 OpenPassword 不支持的 WebAuthn 扩展数据（hmac-secret、large blob…），已忽略。",
+  "The passkey for {rpId} has WebAuthn extension data (large blob, payments…) that OpenPassword doesn't support; it was left out.": "{rpId} 的通行密钥包含 OpenPassword 不支持的 WebAuthn 扩展数据（large blob、支付…），已忽略。",
   "The passkey for {rpId} uses a key type OpenPassword doesn't support (only ES256 and ML-DSA).": "{rpId} 的通行密钥使用了 OpenPassword 不支持的密钥类型（仅支持 ES256, ML-DSA）。",
   "The public key of {name} changed, so nothing was shared with it.": "{name} 的公钥已更改，因此未与其分享任何内容。",
   "The server couldn't prove it knows your account. Don't continue signing in.": "服务器无法证明它知道你的账户。请不要继续登录。",
@@ -452,5 +452,12 @@
   "This password-protected Bitwarden export uses a key setting OpenPassword can't read. In Bitwarden, export again and choose the File format “.json” (not “.json (Encrypted)”).": "此受密码保护的 Bitwarden 导出文件使用了 OpenPassword 无法读取的密钥设置。请在 Bitwarden 中重新导出，并选择文件格式“.json”（而非“.json (Encrypted)”）。",
   "Duplicate Items": "重复项目",
   "These logins have the same website, username and password as another one. Keep one and delete the rest.": "这些登录信息的网站、用户名和密码与另一项相同。请保留一项并删除其余项目。",
-  "These items have expired or will expire soon.": "这些项目已过期或即将过期。"
+  "These items have expired or will expire soon.": "这些项目已过期或即将过期。",
+  "Text snippet": "文本片段",
+  "shortcut": "缩写",
+  "Use at least 3 characters, like ;sig": "至少使用 3 个字符，例如 ;sig",
+  "Use at most 32 characters.": "最多使用 32 个字符。",
+  "Use letters without accents, digits and signs, and no spaces.": "请使用不带重音的字母、数字和符号，不要使用空格。",
+  "Start with a sign like ; or / so that ordinary words don't set it off.": "请以 ; 或 / 等符号开头，避免普通单词触发。",
+  "Add a letter or digit after the sign.": "请在符号后添加字母或数字。"
 }

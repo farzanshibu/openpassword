@@ -274,6 +274,8 @@ export interface CreatePasskeyOptions {
   topOrigin?: string;
   /** vault unlock counts as user verification; default true */
   userVerified?: boolean;
+  /** the site asked for the PRF extension: give the passkey its secrets (`hmac`), and answer `eval` when it's there */
+  prf?: { eval?: PrfValues };
   now?: number;
 }
 
@@ -288,6 +290,8 @@ export interface CreatedPasskey {
   publicKeySpki: Uint8Array<ArrayBuffer>;
   publicKeyAlgorithm: number;
   transports: string[];
+  /** what to put in the client extension results as `prf`; only when the site asked for it. Secret: for the site only */
+  prf?: { enabled: true; results?: PrfValues };
 }
 
 export interface PasskeyAssertion {
@@ -300,6 +304,36 @@ export interface PasskeyAssertion {
 }
 
 const EC = { name: "ECDSA", namedCurve: "P-256" } as const;
+
+// ───────────────────────────── PRF extension (WebAuthn L3 §10.1.4) ─────────────────────────────
+// Like other platform authenticators, OpenPassword evaluates it itself and reports it in the client extension results
+// only: the authenticator data carries no hmac-secret output (that is the CTAP wire format of a separate security key).
+
+/** the site's inputs (any bytes), or the 32-byte outputs; base64url */
+export interface PrfValues {
+  first: string;
+  second?: string;
+}
+
+/** HMAC-SHA-256(secret, SHA-256("WebAuthn PRF" ‖ 0x00 ‖ input)) for each input; null for a passkey without PRF. */
+export async function passkeyPrf(passkey: Pick<PasskeyData, "hmac">, inputs: PrfValues, userVerified = true): Promise<PrfValues | null> {
+  const secret = passkey.hmac?.[userVerified ? "uv" : "noUv"];
+  if (!secret) return null;
+  const key = await subtle().importKey("raw", fromB64(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const one = async (input: string) => {
+    const salt = await sha256(concatBytes(utf8("WebAuthn PRF"), new Uint8Array(1), fromB64(input)));
+    return toB64Url(new Uint8Array(await subtle().sign("HMAC", key, salt)));
+  };
+  return { first: await one(inputs.first), ...(inputs.second !== undefined ? { second: await one(inputs.second) } : {}) };
+}
+
+/** Which inputs apply to the chosen passkey: its own entry in `evalByCredential`, else `eval`. */
+export function prfInputsFor(prf: { eval?: PrfValues; evalByCredential?: Record<string, PrfValues> }, credentialId: string): PrfValues | null {
+  const own = Object.entries(prf.evalByCredential ?? {}).find(([id]) => sameB64(id, credentialId));
+  return own?.[1] ?? prf.eval ?? null;
+}
+
+const sameB64 = (a: string, b: string) => a === b || toB64Url(fromB64(a)) === toB64Url(fromB64(b));
 
 /** Creates a new credential with "none" attestation (WebAuthn §6.3.2 authenticatorMakeCredential). */
 export async function createPasskey(o: CreatePasskeyOptions): Promise<CreatedPasskey> {
@@ -338,7 +372,9 @@ export async function createPasskey(o: CreatePasskeyOptions): Promise<CreatedPas
     publicKeyCose: toB64Url(cose),
     signCount: 0,
     createdAt: o.now ?? Date.now(),
+    ...(o.prf ? { hmac: { uv: toB64Url(randomBytes(32)), noUv: toB64Url(randomBytes(32)) } } : {}),
   };
+  const results = o.prf?.eval ? await passkeyPrf(passkey, o.prf.eval, uv) : null;
   return {
     passkey,
     rawId,
@@ -348,6 +384,7 @@ export async function createPasskey(o: CreatePasskeyOptions): Promise<CreatedPas
     publicKeySpki,
     publicKeyAlgorithm: pq ? mlDsaCose(pq) : COSE_ALG_ES256,
     transports: [...PASSKEY_TRANSPORTS],
+    ...(o.prf ? { prf: { enabled: true as const, ...(results ? { results } : {}) } } : {}),
   };
 }
 

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PERM, PICKER_ORDER, getPassword, newItem, presetMask, withHistory, type Item } from "@openpassword/core";
-import { applyDraft, categoriesByUse, cleanItem, isDirty, restoreHidden, sameContents, variableProblems, vaultChoices, type ItemDraft } from "./itemdraft.ts";
+import { applyDraft, categoriesByUse, cleanItem, isDirty, restoreHidden, sameContents, templateDraft, variableProblems, vaultChoices, type ItemDraft } from "./itemdraft.ts";
 import { HIDDEN_VALUE } from "./messages.ts";
+import { isCard, isIdentity } from "./formitems.ts";
+import { publicKeyOf } from "./sshpublic.ts";
 import { popupItem, saveVaultOf } from "./vaultrules.ts";
 
 function stored(): Item {
@@ -120,4 +122,25 @@ test("the default vault for new items is used while it can take them", () => {
   const vaults = [{ id: "p", type: "personal" as const, permissions: presetMask("manage") }, { id: "s", type: "shared" as const, permissions: presetMask("edit") }, { id: "r", type: "shared" as const, permissions: presetMask("view") }];
   assert.equal(saveVaultOf(vaults, "s")?.id, "s");
   for (const other of ["r", "gone", "", null, undefined]) assert.equal(saveVaultOf(vaults, other)?.id, "p", String(other));
+});
+
+test("templates: not filled, a new item starts from one, and editing one keeps it a template", async () => {
+  const tpl: Item = { ...stored(), template: true };
+  for (const category of ["CREDIT_CARD", "IDENTITY"] as const) {
+    const i = newItem(category, "v");
+    assert.equal(isCard(i) || isIdentity(i), true);
+    assert.equal(isCard({ ...i, template: true }) || isIdentity({ ...i, template: true }), false);
+  }
+  assert.equal(await publicKeyOf({ ...newItem("SSH_KEY", "v"), template: true }), null);
+
+  const d = templateDraft(tpl, { id: "w", accountId: "a" });
+  assert.equal(d.mode === "new" && d.vaultId === "w" && d.accountId === "a" && !isDirty(d), true);
+  assert.equal(d.item.template, undefined);
+  assert.notEqual(d.item.id, tpl.id);
+  assert.equal(getPassword(d.item), "hunter2-very-secret");
+  assert.equal(all(d.item).some((f) => f.type === "passkey"), false, "a passkey belongs to one item");
+  assert.equal(getPassword(templateDraft(popupItem(tpl, false), { id: "w" }).item), "", "a placeholder is never copied");
+
+  assert.equal(popupItem(tpl, true).template, true);
+  assert.equal(applyDraft(tpl, { ...popupItem(tpl, true), title: "Renamed" }).template, true);
 });

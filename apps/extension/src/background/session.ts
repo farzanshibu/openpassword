@@ -59,6 +59,7 @@ import {
   isValidSecretKey,
   itemFileIds,
   itemState,
+  isTemplate,
   login,
   mergeSyncRecords,
   missingPermission,
@@ -166,12 +167,15 @@ interface PrivatePrefs {
   neverSaveIdentities?: string[];
   /** sites where "Sign in with …" isn't offered for saving */
   neverSaveSocial?: string[];
+  neverSaveApiKeys?: string[];
+  /** hashes of API keys the person chose not to save */
+  dismissedKeys?: string[];
   /** ids of the items opened last in the popup, newest first */
   recent?: string[];
 }
 
-export type SaveKind = "login" | "card" | "identity" | "social";
-const NEVER_KEY = { login: "neverSave", card: "neverSaveCards", identity: "neverSaveIdentities", social: "neverSaveSocial" } as const;
+export type SaveKind = "login" | "card" | "identity" | "social" | "apiKey";
+const NEVER_KEY = { login: "neverSave", card: "neverSaveCards", identity: "neverSaveIdentities", social: "neverSaveSocial", apiKey: "neverSaveApiKeys" } as const;
 const PREFS_AAD = "opw-extension-prefs";
 const SEAL_AAD = "opw-extension-session";
 
@@ -1168,8 +1172,11 @@ export function findItem(itemId: string, accountId?: string | null): Held | null
   );
 }
 
+/** Every item of the unlocked accounts but templates, which are never matched, filled or saved into. */
+export const heldItems = (): Held[] => heldWithTemplates().filter((h) => !isTemplate(h.item));
+
 /** Every item of the unlocked accounts; one that two accounts share is listed once. */
-export function heldItems(): Held[] {
+export function heldWithTemplates(): Held[] {
   const open = unlockedAccounts();
   if (open.length === 1) return Object.values(open[0].items).map((item) => ({ acc: open[0], item }));
   const byId = new Map<string, Held[]>();

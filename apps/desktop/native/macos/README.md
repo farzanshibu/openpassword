@@ -9,8 +9,9 @@ browsers and apps, and save new passkeys. It's embedded in the desktop app as
 | `AutoFill/CredentialProviderViewController.swift` | `ASCredentialProviderViewController`: unlock (password / Touch ID), credential list with search, passkey assertion and registration, one-time codes (macOS 15+), configuration UI, QuickType identities |
 | `AutoFill/Store.swift` | the shared file (`autofill-v1.json`), unlocking it, the pending queue, the Touch ID Keychain item, domain matching |
 | `AutoFill/Crypto.swift` | `@openpassword/core` crypto in Swift: 2SKD (PBKDF2-SHA256 + HKDF), AES-256-GCM EncBlobs |
-| `AutoFill/Passkeys.swift` | `@openpassword/core` passkeys in Swift: ES256, "none" attestation, BE+BS flags, the OpenPassword AAGUID |
+| `AutoFill/Passkeys.swift` | `@openpassword/core` passkeys in Swift: ES256, "none" attestation, BE+BS flags, the OpenPassword AAGUID, the PRF extension |
 | `AutoFill/TOTP.swift` | RFC 6238 one-time codes |
+| `Snippets/` | not part of the extension: the helper for text snippets, `Matcher.swift` (pure, tested) and `main.swift` (key events). See "Text snippets" in `../../README.md`; built by `npm run build:snippets` |
 | `OpenPasswordAutoFill.xcodeproj` | one `com.apple.product-type.app-extension` target, macOS 14+, universal |
 | `tests/` | `@openpassword/core` ↔ Swift compatibility test (`npm run test:native`) and the e2e helper used by `tests/autofill.e2e.ts` |
 
@@ -27,6 +28,15 @@ By default xcodebuild compiles without signing and `scripts/build-macos-autofill
 `AutoFill/AutoFill.entitlements` (App Group `group.org.openpassword.autofill`). That build is enough to register the
 extension with `pluginkit`, but **macOS won't run it**: the AutoFill entitlement is restricted, and AMFI rejects it
 without a provisioning profile.
+
+## WebAuthn PRF (macOS 15+)
+
+A passkey item keeps `hmac: { uv, noUv }`, 32 random bytes each (base64url), made only when the site asked for `prf` at
+creation and never added later. The output for an input is `HMAC-SHA-256(uv, SHA-256("WebAuthn PRF" || 0x00 || input))`, as in
+the browser extension, so a passkey gives the same result everywhere. macOS hands the extension the site's inputs **without** that inner hash:
+WebKit passes them on unchanged (`WebAuthenticatorCoordinatorProxy.mm`), and Chromium's own credential provider for iOS hashes them
+itself (`ios/chrome/credential_provider_extension/passkey_util.mm`). The calculation is tested against `@openpassword/core`; the way through
+Safari isn't, because it needs a signed extension.
 
 ## Shipping it (needs an Apple Developer Program team)
 

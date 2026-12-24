@@ -61,13 +61,13 @@ export function ExportPanel() {
         setPass("");
         setPass2("");
       } else if (format === "cxf") {
-        const items = itemsInScope(scope);
+        const items = itemsInScope(scope).filter((i) => !i.template); // other apps would read a template as an item
         const { header, warnings } = await exportCxf(items, { account: { id: me?.id ?? "account", name: me?.name ?? "", email: me?.email ?? "" }, vaults: vaultsInScope(scope) });
         saveBytes(JSON.stringify(header, null, 2), `${name}.cxf.json`, "application/json");
         setNotes(warnings);
         toast(t("Exported {count} items", { count: items.length }));
       } else if (format === "csv") {
-        const items = itemsInScope(scope);
+        const items = itemsInScope(scope).filter((i) => !i.template); // other apps would read a template as an item
         saveBytes(exportCsv(items), `${name}.csv`, "text/csv");
         toast(t("Exported {count} items", { count: items.length }));
       } else {

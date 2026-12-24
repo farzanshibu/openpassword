@@ -5,6 +5,7 @@ import {
   formatOtp,
   inspectSshKey,
   isAkpJwk,
+  isTemplate,
   itemExpiry,
   itemSubtitle,
   parseOtp,
@@ -123,6 +124,7 @@ export async function itemJson(d: Data, item: Item, o: RenderOptions) {
     id: item.id,
     title: item.title,
     category: item.category,
+    ...(isTemplate(item) ? { template: true } : {}),
     vault: { id: item.vaultId, name: vault?.name ?? null },
     state: stateOf(item),
     favorite: item.favorite,
@@ -152,6 +154,7 @@ export function itemSummaryJson(d: Data, item: Item) {
     id: item.id,
     title: item.title,
     category: item.category,
+    ...(isTemplate(item) ? { template: true } : {}),
     vault: { id: item.vaultId, name: vault?.name ?? null },
     state: stateOf(item),
     favorite: item.favorite,
@@ -217,6 +220,7 @@ export async function itemText(d: Data, item: Item, o: RenderOptions): Promise<s
     ["Vault", `${vault?.name ?? "?"} ${dim(`(${item.vaultId})`)}`],
     ["Category", categoryName(item.category)],
   ];
+  if (isTemplate(item)) head.push(["Template", "yes (a starting point for new items)"]);
   if (item.trashedAt) head.push(["State", paint("yellow", `deleted ${fmtTime(item.trashedAt)}`)]);
   else if (item.archivedAt) head.push(["State", paint("yellow", "archived")]);
   if (item.favorite) head.push(["Favorite", "yes"]);

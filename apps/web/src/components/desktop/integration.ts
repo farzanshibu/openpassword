@@ -26,15 +26,20 @@ import {
   type Field,
   type Item,
   type ItemUsageField,
+  snippetHasText,
+  snippetsOf,
   templateText,
+  workingSnippets,
 } from "@openpassword/core";
-import { desktopBridge, type DesktopRequest, type DesktopVaultState, type NewLogin, type QuickAccessField, type QuickAccessItem } from "@/lib/desktop";
+import { desktopBridge, type DesktopRequest, type DesktopSnippet, type DesktopVaultState, type NewLogin, type QuickAccessField, type QuickAccessItem } from "@/lib/desktop";
 import { usePrefs } from "@/lib/prefs";
 import { navigate } from "@/lib/router";
 import { accountPrefs, defaultVault, recentItems } from "@/lib/account-prefs";
 import { FriendlyError, NeedsMfa, NeedsSso, activeKnown, lock, saveItem, unlock, useVault } from "@/lib/vault";
 import { can, reportUsage } from "@/lib/vault-model";
+import { isSharedVault, visibleItem } from "@/lib/visible-items";
 import { ui } from "@/components/vault/ui-store";
+import { openAddCode } from "./add-code";
 import { biometricUnlock } from "./biometric";
 import { endAutofillSession, processPending, resumeAutofill, scheduleIndexWrite, autofillActive } from "./autofill";
 import { t } from "@openpassword/core";
@@ -91,40 +96,36 @@ function currentState(): DesktopVaultState {
     offline: s.offline,
     travelMode: s.travelMode,
     sshHosts: s.phase === "unlocked" ? sshHostsSignature() : undefined,
+    snippets: s.phase === "unlocked" ? snippetsSignature() : undefined,
   };
 }
 
-/** Changes when an SSH key or the servers of one do, so the desktop app can refresh its ssh configuration file. */
-let signed: { items: unknown; vaults: unknown; text: string } | null = null;
-function sshHostsSignature(): string {
-  const { items, vaults } = useVault.getState();
-  if (signed?.items !== items || signed.vaults !== vaults) {
-    let n = 0;
-    let latest = 0;
-    let sum = 0;
-    for (const i of Object.values(items)) {
-      if (i.category !== "SSH_KEY" || !visibleItem(i)) continue;
-      n++;
-      latest = Math.max(latest, i.updatedAt);
-      sum = (sum + i.version) % 1e9;
+/** A text that changes when one of these items does: it says that something changed, not what. */
+function signatureOf(which: (i: Item) => boolean): () => string {
+  let signed: { items: unknown; vaults: unknown; text: string } | null = null;
+  return () => {
+    const { items, vaults } = useVault.getState();
+    if (signed?.items !== items || signed.vaults !== vaults) {
+      let n = 0;
+      let latest = 0;
+      let sum = 0;
+      for (const i of Object.values(items)) {
+        if (!which(i) || !visibleItem(i)) continue;
+        n++;
+        latest = Math.max(latest, i.updatedAt);
+        sum = (sum + i.version) % 1e9;
+      }
+      signed = { items, vaults, text: `${n}.${latest}.${sum}` };
     }
-    signed = { items, vaults, text: `${n}.${latest}.${sum}` };
-  }
-  return signed.text;
+    return signed.text;
+  };
 }
+/** Changes when an SSH key or the servers of one do, so the desktop app can refresh its ssh configuration file. */
+const sshHostsSignature = signatureOf((i) => i.category === "SSH_KEY");
+const snippetsSignature = signatureOf((i) => snippetsOf(i).length > 0);
 
 const unlocked = () => useVault.getState().phase === "unlocked";
 
-/**
- * Items the desktop app may offer: in a vault I can open and, with Travel Mode on, only vaults marked safe for
- * travel — checked here too so they disappear the moment Travel Mode turns on, before the next sync removes them.
- */
-export function visibleItem(it: Item | undefined): it is Item {
-  if (!it || it.trashedAt) return false;
-  const { vaults, travelMode } = useVault.getState();
-  const v = vaults.find((x) => x.id === it.vaultId);
-  return !!v && (!travelMode || !!v.travelSafe);
-}
 
 /** "View and copy passwords": without it concealed values can be filled, not copied, typed or shown (docs/vault-permissions.md rule 1). */
 const canCopySecrets = (it: Pick<Item, "vaultId">) => can(it.vaultId, "view_and_copy_passwords");
@@ -195,6 +196,14 @@ async function handle(req: DesktopRequest): Promise<unknown> {
       return saveSshKey(req.title, req.privateKey);
     case "expiring":
       return unlocked() ? expiring(req.titles === true) : [];
+    case "snippets":
+      return unlocked() ? snippets(req.shared === true) : [];
+    case "snippet-text":
+      return snippetText(liveItem(req.itemId), req.fieldId, req.shortcut);
+    case "add-code":
+      if (!unlocked()) throw new Error(t("OpenPassword is locked."));
+      if (typeof req.otp === "string" && parseOtp(req.otp)) openAddCode(req.otp);
+      return null;
     case "cli-unlock-key":
       return accountKey(req.userId);
     case "unlock-biometric": {
@@ -347,6 +356,45 @@ function expiring(titles: boolean) {
     const e = visibleItem(it) && !it.archivedAt && !it.ignoredAlerts?.includes("expiring") ? itemExpiry(it) : null;
     return e ? [{ itemId: it.id, at: e.at, status: e.status, ...(titles ? { title: it.title } : {}) }] : [];
   });
+}
+
+// ── text snippets ──────────────────────────────────────
+
+/** Every shortcut in my vaults and whether it works; what they insert is asked for one by one (snippetText). */
+function snippets(shared: boolean): DesktopSnippet[] {
+  const { items, vaults } = useVault.getState();
+  const all = Object.values(items).flatMap((it) => {
+    const own = visibleItem(it) && !it.archivedAt ? snippetsOf(it) : [];
+    return own.map((s) => ({ ...s, it, shared: isSharedVault(it.vaultId), field: s.fieldId === null ? null : allFields(it).find((f) => f.id === s.fieldId) }));
+  });
+  // what can't be typed anyway isn't in the way of another one
+  const why = all.map((s): DesktopSnippet["problem"] => (s.shared && !shared ? "shared" : !snippetHasText(s.it, s) ? "empty" : s.field && isConcealedField(s.field) && !canCopySecrets(s.it) ? "fill-only" : undefined));
+  const rest = all.filter((_, n) => !why[n]);
+  const working = workingSnippets(rest);
+  const works = new Set(rest.filter((_, n) => working[n]));
+  return all
+    .map((s, n) => ({
+      itemId: s.it.id,
+      fieldId: s.fieldId,
+      shortcut: s.shortcut,
+      title: s.it.title,
+      label: s.field ? templateText(s.field.label) : t("notes"),
+      vault: vaults.find((v) => v.id === s.it.vaultId)?.name ?? "",
+      ...((why[n] ?? (works.has(s) ? undefined : "clash")) ? { problem: why[n] ?? ("clash" as const) } : {}),
+    }))
+    .sort((a, b) => a.shortcut.localeCompare(b.shortcut))
+    .slice(0, 1000);
+}
+
+/** The text of one snippet, just typed: only while the item still has that shortcut. */
+async function snippetText(item: Item, fieldId: string | null, shortcut: string): Promise<{ text: string; concealed: boolean } | null> {
+  if (!snippetsOf(item).some((s) => s.shortcut === shortcut && s.fieldId === fieldId)) return null;
+  if (fieldId === null) {
+    reportUsage(item, "fill", "other");
+    return item.notes.trim() ? { text: item.notes, concealed: false } : null;
+  }
+  const r = await fieldValue(item, fieldId, "type");
+  return r?.value ? { text: r.value, concealed: r.sensitive } : null;
 }
 
 // ── opw ────────────────────────────────────────────────

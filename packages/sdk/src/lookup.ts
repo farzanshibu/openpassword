@@ -1,5 +1,5 @@
 /** Finding vaults and items by name or id. Ambiguous names are errors that list the candidates' ids. */
-import { hostname, primaryUrl, type Item, type Vault, vaultCan } from "@openpassword/core";
+import { hostname, isTemplate, primaryUrl, type Item, type Vault, vaultCan } from "@openpassword/core";
 import { ambiguous, invalid, notFound, OpenPasswordError } from "./errors.ts";
 
 export interface Data {
@@ -24,6 +24,8 @@ export interface ItemQuery {
   includeArchived?: boolean;
   /** consider items in Recently Deleted too */
   includeTrashed?: boolean;
+  /** look among item templates only; without it a template is found by id, never by name */
+  templates?: boolean;
 }
 
 export const isTrashed = (i: Item) => !!i.trashedAt;
@@ -33,8 +35,8 @@ export const isArchived = (i: Item) => !i.trashedAt && !!i.archivedAt;
 export function findItem(d: Data, q: string, o: ItemQuery = {}): Item {
   const inScope = (i: Item) => !o.vault || i.vaultId === o.vault.id;
   const byId = d.items[q];
-  if (byId && inScope(byId)) return byId;
-  const visible = Object.values(d.items).filter((i) => inScope(i) && (o.includeTrashed || !i.trashedAt));
+  if (byId && inScope(byId) && (!o.templates || isTemplate(byId))) return byId;
+  const visible = Object.values(d.items).filter((i) => inScope(i) && isTemplate(i) === !!o.templates && (o.includeTrashed || !i.trashedAt));
   const tiers = [visible.filter((i) => !i.trashedAt && !i.archivedAt), visible.filter((i) => isArchived(i) || (o.includeTrashed && isTrashed(i)))];
   if (o.includeArchived === false) tiers.pop();
   for (const list of tiers) {
@@ -47,6 +49,7 @@ export function findItem(d: Data, q: string, o: ItemQuery = {}): Item {
     if (hits.length === 1) return hits[0];
     if (hits.length > 1) throw ambiguousError("item", q, hits.map((i) => describe(d, i)));
   }
+  if (o.templates) throw notFound(`No template "${q}"${o.vault ? ` in vault "${o.vault.name}"` : ""}`, "Use the template's name or id.");
   throw notFound(`No item "${q}"${o.vault ? ` in vault "${o.vault.name}"` : ""}`, "Use the item's name or id.");
 }
 

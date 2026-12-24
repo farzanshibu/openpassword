@@ -70,11 +70,18 @@ let pq = try u.index.passkeys.filter { $0.privateKeyJwk.kty == "AKP" }.map { p -
 var pqSupported = false
 if #available(macOS 26.0, *) { pqSupported = true }
 
-let reg = Passkeys.register(rpId: expect.rpId, rpName: nil, userHandle: Data("user-42".utf8), userName: "carol@example.com", userDisplayName: "Carol")
+// WebAuthn PRF: the first passkey was made with it, the second one is from before (and has nothing to answer with)
+let prfInput = Data("a salt of any length".utf8)
+guard let hmac = pk.hmac, let prfOut = Passkeys.prf(hmac, prfInput) else { fail("no PRF secrets") }
+guard u.index.passkeys.contains(where: { $0.userName == "before-prf" && $0.hmac == nil }) else { fail("a passkey without PRF") }
+guard Passkeys.register(rpId: expect.rpId, rpName: nil, userHandle: Data([1]), userName: "x", userDisplayName: "x").passkey.hmac == nil else { fail("PRF secrets nobody asked for") }
+
+let reg = Passkeys.register(rpId: expect.rpId, rpName: nil, userHandle: Data("user-42".utf8), userName: "carol@example.com", userDisplayName: "Carol", prf: true)
 try store.queue(passkey: reg.passkey, origin: "https://\(expect.rpId)", key: u.key)
 // a queued passkey is usable by the extension right away
 let withPending = try store.unlock(file, autofillKey: u.keyData)
-guard withPending.index.passkeys.contains(where: { $0.credentialId == reg.passkey.credentialId }) else { fail("queued passkey not merged") }
+guard withPending.index.passkeys.contains(where: { $0.credentialId == reg.passkey.credentialId && $0.hmac?.uv == reg.passkey.hmac?.uv }) else { fail("queued passkey not merged") }
+let newPrf = Passkeys.prf(reg.passkey.hmac!, prfInput)!
 
 // which logins a site gets
 Psl.rules = Psl.parse(try String(contentsOfFile: CommandLine.arguments[2], encoding: .utf8))
@@ -94,6 +101,7 @@ let out: [String: Any] = [
     "matching": Matching.logins(u.index, for: ["login.acme.test"]).map(\.id),
     "totp": code,
     "assertion": ["authenticatorData": B64.encode(assertion.authenticatorData), "signature": B64.encode(assertion.signature), "credentialId": pk.credentialId],
+    "prf": B64.url(prfOut.withUnsafeBytes { Data($0) }), "newPrf": B64.url(newPrf.withUnsafeBytes { Data($0) }),
     "pq": pq, "pqSupported": pqSupported,
     "registration": ["credentialId": B64.url(reg.credentialId), "attestationObject": B64.encode(reg.attestationObject)],
 ]

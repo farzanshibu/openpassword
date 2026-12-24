@@ -5,7 +5,7 @@
  * Not carried: file attachments and Document files (CXF keeps file contents outside the JSON), item history,
  * share links, sign-in-with references to other items (kept as text), Watchtower settings.
  */
-import { toB64Url, utf8 } from "../encoding.ts";
+import { fromB64, toB64Url, utf8 } from "../encoding.ts";
 import { parseOtp } from "../totp.ts";
 import type { Field, FieldType, Item } from "../types.ts";
 import { CXF_OPW_EXTENSION, type CxfAccount, type CxfCollection, type CxfCredential, type CxfEditableField, type CxfHeader, type CxfItem } from "../import/cxf.ts";
@@ -114,7 +114,16 @@ async function convert(item: Item, warnings: ImportNote[]): Promise<CxfItem> {
     used.add(f.id);
     const p = f.passkey;
     try {
-      creds.push({ type: "passkey", credentialId: p.credentialId, rpId: p.rpId, username: p.userName, userDisplayName: p.userDisplayName, userHandle: p.userHandle, key: toB64Url(await passkeyToPkcs8(p)) });
+      creds.push({
+        type: "passkey",
+        credentialId: p.credentialId,
+        rpId: p.rpId,
+        username: p.userName,
+        userDisplayName: p.userDisplayName,
+        userHandle: p.userHandle,
+        key: toB64Url(await passkeyToPkcs8(p)),
+        ...(p.hmac ? { fido2Extensions: { hmacCredentials: { algorithm: "hmac-sha256", credWithUV: toB64Url(fromB64(p.hmac.uv)), credWithoutUV: toB64Url(fromB64(p.hmac.noUv)) } } } : {}),
+      });
     } catch {
       warnings.push({ title: item.title, message: t("The passkey for {rpId} couldn't be exported.", { rpId: p.rpId }) });
     }

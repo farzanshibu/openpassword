@@ -31,6 +31,9 @@ import {
   addShare,
   applySync,
   createShareSecret,
+  decryptCollections,
+  collectionIncludes,
+  encryptCollection,
   decryptFile,
   deriveKeys,
   encryptFile,
@@ -58,6 +61,9 @@ import {
   type FileRef,
   type Item,
   type ItemRecord,
+  type Collection,
+  type CollectionData,
+  type CollectionRecord,
   type Keyset,
   type LoginResult,
   type OfflineCopy,
@@ -156,6 +162,8 @@ export const DEFAULT_SETTINGS: Settings = {
 export interface AccountLocal {
   /** where new items go; absent: the Personal vault */
   defaultVault?: string;
+  /** the collection this device shows; absent: every vault */
+  collection?: string;
   /** items opened here, latest first */
   recent: string[];
   /** items marked "Show on Apple Watch" */
@@ -173,6 +181,8 @@ export interface VaultState {
   settings: Settings;
   items: Record<string, Item>;
   vaults: Vault[];
+  /** my groupings of vaults (settable in every app); `local.collection` is the one shown */
+  collections: Collection[];
   user: UserInfo | null;
   account: AccountInfo | null;
   policies: Policies;
@@ -207,6 +217,7 @@ let state: VaultState = {
   settings: DEFAULT_SETTINGS,
   items: {},
   vaults: [],
+  collections: [],
   user: null,
   account: null,
   policies: DEFAULT_POLICIES,
@@ -257,6 +268,7 @@ export const myKeyFingerprint = async () => (ring ? publicKeyFingerprint(ring.ke
 let api: ApiClient | null = null;
 let records: Record<string, ItemRecord> = {};
 let vaultRecords: VaultRecord[] = [];
+let collectionRecords: CollectionRecord[] | undefined;
 let syncAt = 0;
 let copySaved = false;
 let pendingMfa: { err: MfaRequiredError; api: ApiClient; creds: Creds; password: string; duoTx?: string } | null = null;
@@ -365,7 +377,7 @@ async function loadCopy(acc: AccountConfig): Promise<OfflineCopy | null> {
   return c;
 }
 
-const heldRecords = (): OfflineRecords => ({ serverTime: syncAt, vaults: vaultRecords, items: Object.values(records), travelMode: state.travelMode });
+const heldRecords = (): OfflineRecords => ({ serverTime: syncAt, vaults: vaultRecords, items: Object.values(records), travelMode: state.travelMode, ...(collectionRecords ? { collections: collectionRecords } : {}) });
 
 async function saveCopy() {
   const s = sess;
@@ -533,12 +545,14 @@ async function finishLogin(a: ApiClient, r: LoginResult, creds: Creds, _password
   api = a;
   records = {};
   vaultRecords = [];
+  collectionRecords = undefined;
   syncAt = 0;
   copySaved = false;
   set({
     phase: "unlocked",
     items: {},
     vaults: [],
+    collections: [],
     user,
     account: r.session.account,
     policies: policies ?? DEFAULT_POLICIES,
@@ -590,12 +604,14 @@ async function applyCopy(copy: OfflineCopy) {
   const r = ring;
   if (!r) return;
   const st = await applySync(r, copyAsSync(copy), {}, true);
+  const collections = await decryptCollections(r.keys.symKey, copy.collections ?? []);
   if (ring !== r) return;
   records = Object.fromEntries(copy.items.map((i) => [i.id, i]));
   vaultRecords = copy.vaults;
+  collectionRecords = copy.collections;
   syncAt = copy.serverTime;
   copySaved = true;
-  set({ items: st.items, vaults: st.vaults, travelMode: copy.travelMode, lastSyncedAt: copy.savedAt });
+  set({ items: st.items, vaults: st.vaults, collections, travelMode: copy.travelMode, lastSyncedAt: copy.savedAt });
 }
 
 export async function unlockWithPassword(password: string): Promise<{ mfa: boolean; offline?: boolean }> {
@@ -728,6 +744,7 @@ function clearUnlocked() {
   sess = null;
   records = {};
   vaultRecords = [];
+  collectionRecords = undefined;
   syncAt = 0;
   copySaved = false;
   clearAttachmentCache();
@@ -744,6 +761,7 @@ export function lock(reason: string | null = null) {
     phase: state.accounts.length ? "locked" : "welcome",
     items: {},
     vaults: [],
+    collections: [],
     user: null,
     account: null,
     local: NO_LOCAL,
@@ -831,14 +849,16 @@ export function sync(full = false): Promise<SyncResult> {
       const resp = await a.sync(full ? undefined : syncAt || undefined);
       if (ring !== r) return "skipped";
       const res = await applySync(r, resp, state.items, full);
+      const newCollections = resp.collections && JSON.stringify(resp.collections) !== JSON.stringify(collectionRecords ?? []) ? await decryptCollections(r.keys.symKey, resp.collections) : null;
       if (ring !== r) return "skipped";
       const prev = heldRecords();
       const next = mergeSyncRecords(prev, resp, full);
       const changed = syncChangesRecords(prev, resp, full);
       records = Object.fromEntries(next.items.map((i) => [i.id, i]));
       vaultRecords = next.vaults;
+      collectionRecords = next.collections;
       syncAt = next.serverTime;
-      set({ items: res.items, vaults: res.vaults, travelMode: next.travelMode, lastSyncedAt: Date.now(), syncError: null, offline: false });
+      set({ items: res.items, vaults: res.vaults, ...(newCollections ? { collections: newCollections } : {}), travelMode: next.travelMode, lastSyncedAt: Date.now(), syncError: null, offline: false });
       if (changed || !copySaved) await saveCopy();
       if (next.travelMode && !wasTraveling) {
         // even an id says that something isn't here
@@ -891,6 +911,71 @@ async function ensureOnline() {
   await sync(false);
   if (state.offline) throw new UserError(t("You're offline: OpenPassword can't reach your server, so it can't save changes. Nothing was saved."), "offline");
 }
+
+// ───────────────────────────── collections ─────────────────────────────
+
+/** The collection this device shows (null: every vault). */
+export const shownCollection = (s: Pick<VaultState, "collections" | "local"> = state): Collection | null => s.collections.find((c) => c.id === s.local.collection) ?? null;
+
+/** What the lists show: everything, or only what's in the chosen collection's vaults. */
+export function shownVaults(s: Pick<VaultState, "vaults" | "collections" | "local">): Vault[] {
+  const c = shownCollection(s);
+  return c ? s.vaults.filter((v) => collectionIncludes(c, v.id)) : s.vaults;
+}
+export function shownItems(items: Record<string, Item>, collection: Collection | null): Item[] {
+  const all = Object.values(items);
+  return collection ? all.filter((i) => collectionIncludes(collection, i.vaultId)) : all;
+}
+
+export const showCollection = (id: string | null) => saveLocal({ collection: id ?? undefined });
+
+function setCollectionRecords(next: CollectionRecord[], collections: Collection[]) {
+  collectionRecords = next;
+  set({ collections: collections.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name)) });
+  copySaved = false;
+  void saveCopy();
+}
+
+/** Runs a change to my collections, which only the server can keep. */
+async function onServer<T>(fn: (a: ApiClient, r: KeyRing) => Promise<T>): Promise<T> {
+  await ensureOnline();
+  const a = api;
+  const r = ring;
+  if (!a || !r) throw new UserError(t("OpenPassword is locked."), "locked");
+  try {
+    return await fn(a, r);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401 && api === a) {
+      await sessionEnded(e);
+      throw new UserError(t("Your session ended. Sign in again. Nothing was saved."), "locked");
+    }
+    if (e instanceof ApiError && e.status === 409) {
+      await sync(false);
+      throw new UserError(t("This collection was changed on another device. Close and try again."), "conflict");
+    }
+    if (unreachable(e)) set({ offline: true });
+    throw friendly(e);
+  }
+}
+
+/** Creates (no id) or updates a collection, encrypted with my account key. */
+export const saveCollection = (c: CollectionData & { id?: string; version?: number }): Promise<Collection> =>
+  onServer(async (a, r) => {
+    const id = c.id ?? newId();
+    const order = c.id ? c.order : Math.max(0, ...state.collections.map((x) => x.order + 1));
+    const rec = await a.putCollection(id, { enc: await encryptCollection(r.keys.symKey, { ...c, id, order }), baseVersion: c.version ?? 0 });
+    const saved: Collection = { ...c, id, order, version: rec.version };
+    if (ring === r) setCollectionRecords([...(collectionRecords ?? []).filter((x) => x.id !== id), rec], [...state.collections.filter((x) => x.id !== id), saved]);
+    return saved;
+  });
+
+export const deleteCollection = (id: string): Promise<void> =>
+  onServer(async (a, r) => {
+    await a.deleteCollection(id);
+    if (ring !== r) return;
+    setCollectionRecords((collectionRecords ?? []).filter((x) => x.id !== id), state.collections.filter((x) => x.id !== id));
+    if (state.local.collection === id) await showCollection(null);
+  });
 
 // ───────────────────────────── items ─────────────────────────────
 

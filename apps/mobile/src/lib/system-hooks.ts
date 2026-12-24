@@ -10,7 +10,7 @@ import { getState, isUnlocked, onForgetAccount, onTravelModeStarted, onVaultChan
 import { spotlightEntries } from "./spotlight";
 import { buildWatchPayload } from "./watch-payload";
 
-const activeItems = (): Item[] => Object.values(getState().items).filter((i) => itemState(i) === "active");
+const activeItems = (): Item[] => Object.values(getState().items).filter((i) => itemState(i) === "active" && !i.template);
 const warn = (what: string) => (e: unknown) => console.warn(`OpenPassword: ${what}:`, e instanceof Error ? e.message : String(e));
 
 // ───────────────────────────── Spotlight ─────────────────────────────

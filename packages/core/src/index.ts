@@ -12,6 +12,8 @@ export * from "./csv.ts";
 export * from "./encoding.ts";
 export * from "./generator.ts";
 export * from "./items.ts";
+export * from "./templates.ts";
+export * from "./snippets.ts";
 export * from "./passkey.ts";
 export * from "./password-rules.ts";
 export * from "./ssh.ts";

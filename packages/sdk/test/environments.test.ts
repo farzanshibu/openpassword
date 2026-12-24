@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { newItem, permissionsFromNames, setEnvironmentVariables, type Item, type Vault, type VaultPermissionName } from "../../core/src/index.ts";
+import { environmentVariables, newItem, permissionsFromNames, setEnvironmentVariables, type Item, type Vault, type VaultPermissionName } from "../../core/src/index.ts";
 import { parseDuration } from "../src/duration.ts";
-import { findEnvironment, listEnvironments, readableVariables } from "../src/environments.ts";
+import { findEnvironment, listEnvironments, readableVariable, readableVariables, renameEnvironmentVariable, requireFreeEnvironmentName } from "../src/environments.ts";
 import { OpenPasswordError } from "../src/errors.ts";
+import { findItem } from "../src/lookup.ts";
 
 const vault = (id: string, name: string, permissions: VaultPermissionName[]) => ({ id, name, type: "shared", permission: "view", permissions: permissionsFromNames(permissions) }) as unknown as Vault;
 const env = (id: string, vaultId: string, title: string, extra: Partial<Item> = {}, vars: Parameters<typeof setEnvironmentVariables>[1] = [{ name: "A", value: "1" }]): Item => ({
@@ -52,4 +53,44 @@ test("parseDuration", () => {
   assert.equal(parseDuration("1h30m"), 5_400_000);
   assert.equal(parseDuration("2w"), 14 * 86_400_000);
   for (const bad of ["", "soon", "1x", "-1h", "0m"]) assert.throws(() => parseDuration(bad), code("invalid"), bad);
+});
+
+test("readableVariable: only a secret one needs the permission; what isn't a name isn't echoed", () => {
+  const d = data();
+  assert.equal(readableVariable(d, d.items.e5, "LOG_LEVEL").value, "info");
+  assert.throws(() => readableVariable(d, d.items.e2, "A"), code("forbidden"));
+  assert.throws(() => readableVariable(d, d.items.e1, "NOPE"), (e: unknown) => code("not_found")(e) && /NOPE/.test((e as Error).message));
+  assert.throws(() => readableVariable(d, d.items.e1, "p@ste d"), (e: unknown) => code("not_found")(e) && !/p@ste/.test((e as Error).message));
+});
+
+test("renameEnvironmentVariable: in place, keeping value and type; hidden duplicates don't come back", () => {
+  const item = env("x", "v1", "X", {}, [{ name: "A", value: "1" }, { name: "B", value: "2", secret: false }, { name: "C", value: "3" }]);
+  item.sections.push({ id: "s2", title: "", fields: [{ id: "dup", type: "concealed", label: "B", value: "old" }, { id: "f", type: "file", label: "B", value: "" }] });
+  const next = renameEnvironmentVariable(item, "B", "Z");
+  assert.deepEqual(environmentVariables(next), [{ name: "A", value: "1", secret: true }, { name: "Z", value: "2", secret: false }, { name: "C", value: "3", secret: true }]);
+  assert.equal(next.sections[0].fields[1].id, item.sections[0].fields[1].id);
+  assert.deepEqual(next.sections[1].fields.map((f) => f.id), ["f"], "a file with that name stays");
+  assert.throws(() => renameEnvironmentVariable(item, "A", "C"), code("invalid"));
+  assert.throws(() => renameEnvironmentVariable(item, "A", "1x"), code("invalid"));
+  assert.throws(() => renameEnvironmentVariable(item, "N", "M"), code("not_found"));
+});
+
+test("requireFreeEnvironmentName: per vault, without case; itself and templates don't count", () => {
+  const d = data();
+  assert.throws(() => requireFreeEnvironmentName(d, d.vaults[0], "PRODUCTION"), code("invalid"));
+  requireFreeEnvironmentName(d, d.vaults[0], "PRODUCTION", "e1");
+  requireFreeEnvironmentName(d, d.vaults[0], "Public");
+  d.items.e1.template = true;
+  requireFreeEnvironmentName(d, d.vaults[0], "Production");
+});
+
+test("templates: not listed or found by name, but found by id, or by name among templates", () => {
+  const d = data();
+  d.items.l1.template = true;
+  d.items.e5.template = true;
+  assert.ok(!listEnvironments(d).some((i) => i.id === "e5"));
+  assert.throws(() => findItem(d, "Staging"), code("not_found"));
+  assert.equal(findItem(d, "l1").id, "l1");
+  assert.equal(findItem(d, "staging", { templates: true }).id, "l1");
+  assert.throws(() => findItem(d, "e1", { templates: true }), code("not_found"));
 });

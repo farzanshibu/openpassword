@@ -37,6 +37,24 @@ prompt. `--plain` marks what you set as not secret, `--secret` turns that back; 
 
 Names are letters, digits, `_`, `.` and `-`, not starting with a digit, `.` or `-`.
 
+### One variable at a time
+
+```sh
+opw environment secret list Production                         # --reveal shows secret values
+opw environment secret get Production API_KEY                  # prints the value; -n without a final newline
+opw environment secret create Production API_KEY               # asks, hidden; fails if it exists
+opw environment secret edit Production API_KEY                 # a new value, from stdin or a hidden prompt
+opw environment secret edit Production API_KEY --name STRIPE_KEY
+opw environment secret edit Production LOG_LEVEL --plain       # no longer secret (--secret: the other way)
+opw environment secret delete Production STRIPE_KEY
+```
+
+With `--name`, `--plain` or `--secret` the value stays as it is; add `--value` to be asked for a new one as well.
+
+`environment get`, `secret list` and `secret get` take `--format human|json|dotenv`. With `dotenv`, secret values that
+aren't revealed become comments. Printing a whole environment with `--format dotenv --reveal` is an export: it needs
+the same permission and policy as `opw environment export`.
+
 ### .env files
 
 ```sh
@@ -125,7 +143,9 @@ This has been tested against a stand-in for the `aws` command, not against AWS i
 ## From code and over HTTP
 
 - [`@openpassword/sdk`](../packages/sdk/README.md#tpenvironments): `tp.environments.values("Production")` returns an
-  object ready to merge into `process.env`.
+  object ready to merge into `process.env`; `create`, `rename`, `set`, `unset` and `delete` change environments.
+- The native [Go](../integrations/go/README.md) and [Python](automation-python.md#native-sdk-openpassword) SDKs read,
+  create, rename, change and delete them too.
 - [`opw connect`](connect.md): `GET /v1/environments` and `GET /v1/environments/{name}`, read-only.
 - CI: give a [service account](../apps/cli/README.md#service-accounts-ci-and-automation) access to the vault and use
   `opw run --environment …`.

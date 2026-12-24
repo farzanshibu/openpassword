@@ -292,6 +292,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
             }
         case .passkey(let pk):
             guard case .list(_, let params?, _) = mode else { return }
+            if #available(macOS 15.0, *) { return assertPasskey(pk, clientDataHash: params.clientDataHash, prf: PrfInput(params.extensionInput?.prf, credentialId: pk.credentialId)) }
             assertPasskey(pk, clientDataHash: params.clientDataHash)
         }
     }
@@ -303,6 +304,9 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         if let r = request as? ASPasskeyCredentialRequest, let id = r.credentialIdentity as? ASPasskeyCredentialIdentity {
             let cred = B64.url(id.credentialID)
             guard let pk = u.index.passkeys.first(where: { $0.credentialId == cred }) else { return staleIdentity() }
+            if #available(macOS 15.0, *), case .assertion(let input) = r.extensionInput {
+                return assertPasskey(pk, clientDataHash: r.clientDataHash, prf: PrfInput(input.prf, credentialId: pk.credentialId))
+            }
             return assertPasskey(pk, clientDataHash: r.clientDataHash)
         }
         if #available(macOS 15.0, *), let r = request as? ASOneTimeCodeCredentialRequest {
@@ -315,11 +319,15 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         extensionContext.completeRequest(withSelectedCredential: ASPasswordCredential(user: l.username, password: l.password), completionHandler: nil)
     }
 
-    private func assertPasskey(_ pk: AutofillIndex.Passkey, clientDataHash: Data) {
+    private func assertPasskey(_ pk: AutofillIndex.Passkey, clientDataHash: Data, prf: PrfInput? = nil) {
         do {
             let a = try Passkeys.assert(rpId: pk.rpId, jwk: pk.privateKeyJwk, signCount: pk.signCount, clientDataHash: clientDataHash)
             guard let userHandle = B64.decode(pk.userHandle), let credentialId = B64.decode(pk.credentialId) else { return fail(.failed) }
             let credential = ASPasskeyAssertionCredential(userHandle: userHandle, relyingParty: pk.rpId, signature: a.signature, clientDataHash: clientDataHash, authenticatorData: a.authenticatorData, credentialID: credentialId)
+            // a passkey without PRF secrets answers without PRF: the site sees that it isn't there
+            if #available(macOS 15.0, *), let prf, let hmac = pk.hmac, let first = Passkeys.prf(hmac, prf.first) {
+                credential.extensionOutput = ASPasskeyAssertionCredentialExtensionOutput(prf: .init(first: first, second: prf.second.flatMap { Passkeys.prf(hmac, $0) }))
+            }
             reportFill(pk.itemId, pk.vaultId, field: "other")
             extensionContext.completeAssertionRequest(using: credential, completionHandler: nil)
         } catch {
@@ -335,7 +343,13 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
             messageLabel.stringValue = "This site needs a kind of passkey OpenPassword can't create."
             return
         }
-        let reg = Passkeys.register(rpId: id.relyingPartyIdentifier, rpName: nil, userHandle: id.userHandle, userName: id.userName, userDisplayName: id.userName)
+        var asksPrf = false
+        var prf: PrfInput?
+        if #available(macOS 15.0, *), case .registration(let input) = r.extensionInput, let asked = input.prf {
+            asksPrf = true
+            prf = asked.inputValues.map(PrfInput.init)
+        }
+        let reg = Passkeys.register(rpId: id.relyingPartyIdentifier, rpName: nil, userHandle: id.userHandle, userName: id.userName, userDisplayName: id.userName, prf: asksPrf)
         do {
             // queued first: a passkey OpenPassword can't keep must never reach the site
             try store.queue(passkey: reg.passkey, origin: "https://\(id.relyingPartyIdentifier)", key: u.key)
@@ -346,7 +360,14 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         Task {
             await IdentityStore.add(passkey: reg.passkey)
         }
-        extensionContext.completeRegistrationRequest(using: ASPasskeyRegistrationCredential(relyingParty: id.relyingPartyIdentifier, clientDataHash: r.clientDataHash, credentialID: reg.credentialId, attestationObject: reg.attestationObject), completionHandler: nil)
+        let credential = ASPasskeyRegistrationCredential(relyingParty: id.relyingPartyIdentifier, clientDataHash: r.clientDataHash, credentialID: reg.credentialId, attestationObject: reg.attestationObject)
+        if #available(macOS 15.0, *), let hmac = reg.passkey.hmac {
+            // the site may ask for the first values right away; most only want to know that it works
+            let first = prf.flatMap { Passkeys.prf(hmac, $0.first) }
+            let second = prf?.second.flatMap { Passkeys.prf(hmac, $0) }
+            credential.extensionOutput = ASPasskeyRegistrationCredentialExtensionOutput(prf: first.map { .init(first: $0, second: second) } ?? .supported)
+        }
+        extensionContext.completeRegistrationRequest(using: credential, completionHandler: nil)
     }
 
     // MARK: - helpers
@@ -383,6 +404,25 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         primary.title = primaryTitle ?? ""
         secondary.isHidden = secondaryTitle == nil
         secondary.title = secondaryTitle ?? ""
+    }
+}
+
+/** What a site asks the PRF extension for: one or two inputs of any length. (The system's own types need macOS 15.) */
+struct PrfInput {
+    var first: Data
+    var second: Data?
+
+    @available(macOS 15.0, *)
+    init(_ v: ASAuthorizationPublicKeyCredentialPRFAssertionInput.InputValues) {
+        first = v.saltInput1
+        second = v.saltInput2
+    }
+
+    /** The inputs for this passkey: its own, else the ones for all of them. */
+    @available(macOS 15.0, *)
+    init?(_ input: ASAuthorizationPublicKeyCredentialPRFAssertionInput?, credentialId: String) {
+        guard let v = B64.decode(credentialId).flatMap({ input?.perCredentialInputValues?[$0] }) ?? input?.inputValues else { return nil }
+        self.init(v)
     }
 }
 

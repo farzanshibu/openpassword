@@ -328,6 +328,8 @@ type Item struct {
 	TrashedAt  *Millis   `json:"trashedAt"`
 	// History holds earlier versions, newest first.
 	History []ItemVersion `json:"history"`
+	// Template marks an item template: a starting point for new items, left out of lists and found by id only.
+	Template bool `json:"template,omitempty"`
 
 	extra extras
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { newItem, newWebsite, type AutofillBehavior, type Item } from "@openpassword/core";
-import { itemMatch, matchingLogins, registrableDomain, websiteFor, websiteMatch } from "./match.ts";
+import { itemMatch, matchingLogins, registrableDomain, websiteFor, websiteMatch, fitsWebsites, passkeyOrder } from "./match.ts";
 
 const site = (url: string, autofill: AutofillBehavior = "default") => ({ ...newWebsite(url), autofill });
 const page = (u: string) => new URL(u);
@@ -19,6 +19,12 @@ test("default autofill matches the host and its subdomains, ignoring www.", () =
   assert.equal(websiteMatch(site("https://example.com"), page("https://notexample.com")), 0);
   assert.equal(websiteMatch(site("https://login.example.com"), page("https://example.com")), 0, "parent domain isn't a subdomain");
   assert.equal(websiteMatch(site("https://example.com"), page("https://example.com.evil.net")), 0);
+});
+
+test("templates never match a page", () => {
+  const tpl: Item = { ...login("Work login", "https://example.com"), template: true };
+  assert.equal(itemMatch(tpl, "https://example.com"), 0);
+  assert.deepEqual(matchingLogins([tpl], "https://example.com"), []);
 });
 
 test("exact requires the same host and port; never never matches", () => {
@@ -62,4 +68,20 @@ test("a new login on a port of its own fills on that host and port only", () => 
   assert.equal(nas.autofill, "exact");
   assert.equal(websiteMatch(nas, page("https://nas.example.com:5001/x")), 2);
   assert.equal(websiteMatch(nas, page("https://nas.example.com:8443/")), 0);
+});
+
+test("passkeys to choose from: favourites first, then the ones used last", () => {
+  const mk = (title: string, favorite: boolean, updatedAt: number) => ({ item: { ...login(title, "https://example.com"), favorite, updatedAt } });
+  const [a, b, c, d] = [mk("old", false, 1), mk("used", false, 2), mk("favourite", true, 1), mk("new", false, 3)];
+  assert.deepEqual(passkeyOrder([a, b, c, d], { [b.item.id]: 5 }).map((x) => x.item.title), ["favourite", "used", "new", "old"]);
+});
+
+test("a QR code is only scanned from the item's own website", () => {
+  const i = login("Shop", "https://www.shop.example/login");
+  assert.ok(fitsWebsites(i, "https://account.shop.example/2fa"));
+  assert.ok(!fitsWebsites(i, "https://other.example/2fa"));
+  assert.ok(!fitsWebsites(i, "chrome://settings"));
+  assert.ok(!fitsWebsites(login("Me", "https://me.github.io"), "https://you.github.io/"), "a shared host's other sites");
+  assert.ok(fitsWebsites({ websites: [] }, "https://anything.example/"));
+  assert.ok(fitsWebsites({ websites: [{ ...i.websites[0], url: "" }] }, "https://anything.example/"));
 });

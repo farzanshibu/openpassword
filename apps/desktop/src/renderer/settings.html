@@ -43,8 +43,17 @@
         <div class="row"><div class="texts"><div class="t">Use the OpenPassword SSH agent</div><div class="d">Serve the SSH keys in your vaults to ssh, Git and other tools. The private keys never leave OpenPassword, and each app has to be approved.</div></div><button class="switch" role="switch" id="sshAgent" aria-label="Use the OpenPassword SSH agent"></button></div>
         <div id="ssh-on" hidden>
           <div class="row"><div class="texts"><div class="t">Status</div><div class="d" id="ssh-status"></div></div></div>
-          <div class="row"><div class="texts"><div class="t">Ask for approval</div><div class="d">Touch ID (on a Mac) or a confirmation for each app that uses a key. Approvals always end when OpenPassword locks.</div></div>
-            <select id="sshApproval" class="compact" aria-label="Ask for approval"><option value="app">Once per app until locked</option><option value="1h">Once per app for 1 hour</option><option value="4h">Once per app for 4 hours</option><option value="8h">Once per app for 8 hours</option><option value="always">Every time</option></select>
+          <div class="block">
+            <div class="t" id="approval-title">Ask for approval</div>
+            <p class="d">With Touch ID (on a Mac) or a question. An approval is always for one key, and ends when OpenPassword locks.</p>
+            <div class="choices" role="radiogroup" aria-labelledby="approval-title">
+              <label class="choice"><input type="radio" name="approval" value="app" /><span><span class="t">Once per app</span><span class="d">Each app asks the first time it uses a key.</span></span></label>
+              <label class="choice"><input type="radio" name="approval" value="all" /><span><span class="t">Once for all apps</span><span class="d">After you approve a key once, every app on this computer can use it without asking. Requests from servers you connect to with agent forwarding are still asked separately.</span></span></label>
+              <label class="choice"><input type="radio" name="approval" value="always" /><span><span class="t">Every time</span><span class="d">Nothing is remembered: each signature asks. A git pull or a deployment can ask several times.</span></span></label>
+            </div>
+          </div>
+          <div class="row" id="approval-time"><div class="texts"><div class="t">Remember approvals</div><div class="d">Never longer than until OpenPassword locks.</div></div>
+            <select id="sshApproval" class="compact" aria-label="Remember approvals"><option value="app">Until OpenPassword locks</option><option value="1h">For 1 hour</option><option value="4h">For 4 hours</option><option value="8h">For 8 hours</option></select>
           </div>
           <div class="block">
             <div class="t">Use it from the terminal</div>
@@ -148,6 +157,26 @@
             <div class="t">Connected</div>
             <p class="d">Connect a browser in the OpenPassword extension: Settings → Unlock with the desktop app.</p>
             <div id="browser-connected" class="keys"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Text Snippets</h2>
+      <div class="card group">
+        <div class="row"><div class="texts"><div class="t">Replace shortcuts while I type</div><div class="d">Type a shortcut like ;sig in any app and it's replaced by the text you saved for it. Add a shortcut to an item with Edit → add text snippet.</div><div class="d" id="snippets-status"></div></div><button class="sm" id="snippets-allow" type="button" hidden>Open System Settings</button><button class="switch" role="switch" id="snippets" aria-label="Replace shortcuts while I type"></button></div>
+        <div id="snippets-on" hidden>
+          <div class="block"><p class="d">To notice a shortcut, OpenPassword compares the last few characters you typed with your shortcuts. They stay in memory and are never saved, logged or sent. It stops while OpenPassword is locked, in password fields and in the apps below.</p></div>
+          <div class="row"><div class="texts"><div class="t">Include shared vaults</div><div class="d">Everyone who can edit a shared item can change what its shortcut types.</div></div><button class="switch" role="switch" id="snippetsShared" aria-label="Include shared vaults"></button></div>
+          <div class="block">
+            <div class="t">Your shortcuts</div>
+            <div id="snippets-list" class="keys"></div>
+          </div>
+          <div class="block">
+            <div class="head"><div class="t">Not in these apps</div><button id="snippets-add-app" class="sm" type="button">Add App…</button></div>
+            <p class="d">OpenPassword and other password managers are always left alone.</p>
+            <div id="snippets-apps" class="keys"></div>
           </div>
         </div>
       </div>

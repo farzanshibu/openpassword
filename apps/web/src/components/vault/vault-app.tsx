@@ -31,6 +31,7 @@ import { HistoryDialog, LargeType, MoveDialog, ShareDialog, ShortcutsDialog, Vau
 import { SettingsDialog } from "./settings";
 import { ShareHistoryDialog } from "./share-history";
 import { StartHereDialog } from "./start-here";
+import { AddCodeDialog } from "@/components/desktop/add-code";
 import { ui, useUI } from "./ui-store";
 import { CommandPalette } from "./command-palette";
 import { t } from "@openpassword/core";
@@ -140,7 +141,7 @@ function useTitle() {
   useEffect(() => {
     const v = route.view;
     const name =
-      v.kind === "all" ? t("All Items") : v.kind === "environments" ? t("Environments") : v.kind === "favorites" ? t("Favorites") : v.kind === "watchtower" ? "Watchtower" : v.kind === "vault" ? (vault?.name ?? t("Vault")) : v.kind === "tag" ? v.path : v.kind === "archive" ? t("Archive") : t("Recently Deleted");
+      v.kind === "all" ? t("All Items") : v.kind === "environments" ? t("Environments") : v.kind === "templates" ? t("Templates") : v.kind === "favorites" ? t("Favorites") : v.kind === "watchtower" ? "Watchtower" : v.kind === "vault" ? (vault?.name ?? t("Vault")) : v.kind === "tag" ? v.path : v.kind === "archive" ? t("Archive") : t("Recently Deleted");
     document.title = `${item ? item.title + " — " : ""}${name} — OpenPassword`;
   }, [route, item, vault]);
 }
@@ -194,7 +195,7 @@ function startView(): View {
     const id = name.slice(6);
     return useVault.getState().vaults.some((v) => v.id === id) ? { kind: "vault", id } : { kind: "all" };
   }
-  return name === "favorites" || name === "watchtower" || name === "environments" || name === "archive" || name === "trash" ? { kind: name } : { kind: "all" };
+  return name === "favorites" || name === "watchtower" || name === "environments" || name === "templates" || name === "archive" || name === "trash" ? { kind: name } : { kind: "all" };
 }
 
 function Layout() {
@@ -263,6 +264,7 @@ function Layout() {
       <SettingsDialog />
       <ShortcutsDialog />
       <StartHereDialog />
+      <AddCodeDialog />
       <LargeType />
       <CommandPalette />
     </div>

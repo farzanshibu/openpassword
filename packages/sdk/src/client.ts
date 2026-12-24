@@ -38,6 +38,7 @@ import {
   vaultCan,
   hostname,
   itemHasTag,
+  isTemplate,
   itemSubtitle,
   mergeSyncRecords,
   newId,
@@ -68,7 +69,7 @@ import {
 import { openCliSession, signInWithCredentials, signInWithToken, type Credentials, type UnlockedSession } from "./auth.ts";
 import { parseCategory } from "./categories.ts";
 import { parseDuration } from "./duration.ts";
-import { findEnvironment, listEnvironments, readableVariables } from "./environments.ts";
+import { findEnvironment, listEnvironments, readableVariables, requireFreeEnvironmentName } from "./environments.ts";
 import { OpenPasswordError, invalid, notFound } from "./errors.ts";
 import { configPath, readJson, writeJson } from "./fs-util.ts";
 import { injectTemplate } from "./inject.ts";
@@ -200,6 +201,8 @@ export interface ItemFilter {
   favorite?: boolean;
   includeArchived?: boolean;
   includeDeleted?: boolean;
+  /** item templates (starting points for new items) instead of items */
+  templates?: boolean;
   /** matches title, websites, tags and subtitle */
   search?: string;
 }
@@ -628,8 +631,13 @@ export class Client {
   }
 
   private environment(i: Item): Environment {
-    const variables = readableVariables(this.data, i);
-    return { ...this.environmentSummary(i), notes: i.notes, variables, values: environmentValues(i) };
+    readableVariables(this.data, i);
+    return this.ownEnvironment(i);
+  }
+
+  /** Without the permission check: for values the caller could read, or gave. */
+  private ownEnvironment(i: Item): Environment {
+    return { ...this.environmentSummary(i), notes: i.notes, variables: environmentVariables(i), values: environmentValues(i) };
   }
 
   private static variables(input: EnvironmentInput): VariableInput[] {
@@ -643,7 +651,12 @@ export class Client {
 
   private async changeEnvironment(q: EnvironmentQuery, edit: (current: Item) => Item): Promise<Environment> {
     const target = this.environmentFor(await this.fresh(), q);
-    return this.environment(await this.change(target.id, (cur) => withHistory(cur, { ...edit(cur), updatedBy: this.user.id }, this.user.id)));
+    const saved = await this.change(target.id, (cur) => {
+      // the result has every value: refuse before saving, not after
+      readableVariables(this.data, cur);
+      return withHistory(cur, { ...edit(cur), updatedBy: this.user.id }, this.user.id);
+    });
+    return this.ownEnvironment(saved);
   }
 
   readonly environments = {
@@ -668,14 +681,24 @@ export class Client {
       if (!vaultCan(vault, "create_items")) throw new OpenPasswordError("forbidden", `You can't add items to "${vault.name}" (needs "Create items").`);
       const name = input.name?.trim();
       if (!name) throw invalid("The environment needs a name.");
-      if (listEnvironments(d, vault).some((i) => i.title.toLowerCase() === name.toLowerCase())) throw invalid(`There's already an environment "${name}" in "${vault.name}".`);
+      requireFreeEnvironmentName(d, vault, name);
       const item = setEnvironmentVariables(newItem("ENVIRONMENT", vault.id, this.user.id), Client.variables(input.variables ?? {}));
       item.title = name;
       item.notes = input.notes ?? "";
       item.tags = input.tags ?? [];
       const saved = await this.put(item, 0);
       // no permission check on the way back: these are the caller's own values ("Create items" alone is enough to get here)
-      return { ...this.environmentSummary(saved), notes: saved.notes, variables: environmentVariables(saved), values: environmentValues(saved) };
+      return this.ownEnvironment(saved);
+    },
+
+    /** Renames an environment. The name must be free in its vault. */
+    rename: async (q: EnvironmentQuery, newName: string): Promise<Environment> => {
+      const name = newName?.trim();
+      if (!name) throw invalid("The environment needs a name.");
+      return this.changeEnvironment(q, (cur) => {
+        requireFreeEnvironmentName(this.data, findVault(this.data, cur.vaultId), name, cur.id);
+        return { ...cur, title: name };
+      });
     },
 
     /** Sets variables (others stay, unless `replace`). The previous version goes into the item's history. */
@@ -713,6 +736,7 @@ export class Client {
       return Object.values(d.items)
         .filter((i) => {
           if (vault && i.vaultId !== vault.id) return false;
+          if (isTemplate(i) !== !!f.templates) return false;
           if (i.trashedAt && !f.includeDeleted) return false;
           if (!i.trashedAt && i.archivedAt && !f.includeArchived) return false;
           if (cats.length && !cats.includes(i.category)) return false;
@@ -743,7 +767,7 @@ export class Client {
       item.notes = input.notes ?? "";
       item.favorite = !!input.favorite;
       await this.applyFields(item, input.fields ?? []);
-      applySignInWith(item, this.signIns(input.signInWith), Object.values(d.items));
+      applySignInWith(item, this.signIns(input.signInWith), Object.values(d.items).filter((i) => !isTemplate(i)));
       if (input.generatePassword) Client.setPassword(item, input.generatePassword);
       Client.tidy(item);
       item.createdAt = item.updatedAt = Date.now();
@@ -770,7 +794,7 @@ export class Client {
           if (c.favorite !== undefined) next.favorite = c.favorite;
           await this.applyFields(next, c.fields ?? [], c.removeFields ?? []);
           for (const r of c.removeSignInWith ?? []) removeSignIn(next, parseSignInWith(r));
-          applySignInWith(next, this.signIns(c.signInWith), Object.values(this.data.items));
+          applySignInWith(next, this.signIns(c.signInWith), Object.values(this.data.items).filter((i) => !isTemplate(i)));
           if (c.generatePassword) Client.setPassword(next, c.generatePassword);
         }
         if (next.id !== cur.id || next.vaultId !== cur.vaultId) throw invalid("An update can't change an item's id or vault.");
@@ -917,7 +941,7 @@ export class Client {
       const d = await this.fresh();
       const vault = f.vault ? findVault(d, f.vault) : null;
       return Object.values(d.items)
-        .filter((i) => !i.trashedAt && (f.includeArchived || !i.archivedAt) && (!vault || i.vaultId === vault.id))
+        .filter((i) => !i.trashedAt && !isTemplate(i) && (f.includeArchived || !i.archivedAt) && (!vault || i.vaultId === vault.id))
         .filter((i) => (f.all ? allFields(i).some((x) => x.file) : i.category === "DOCUMENT"))
         .sort((a, b) => a.title.localeCompare(b.title))
         .map((i) => ({ ...this.summary(i), files: allFields(i).filter((x) => x.file).map((x) => ({ name: x.file!.name, size: x.file!.size, mime: x.file!.mime })) }));

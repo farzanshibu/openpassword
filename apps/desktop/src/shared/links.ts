@@ -3,6 +3,7 @@
  * setup-code deep links, and the sign-in URL that carries a setup code in its fragment.
  */
 import { encodeSetupCode, parseSetupCode, type SetupCode } from "@openpassword/core/setup-code";
+import { parseOtp } from "@openpassword/core/totp";
 
 export function originOf(url: string): string | null {
   try {
@@ -43,9 +44,19 @@ export function isSsoStart(url: string, origin: string | null): boolean {
 
 export const DEEP_LINK_SCHEME = "openpassword";
 
-/** Finds an openpassword:// setup link among command-line arguments (Windows/Linux deliver deep links that way). */
+/** Links that set up a one-time password; Apple has its own names for the scheme (electron-builder.yml registers them). */
+const CODE_LINK = /^(otpauth|apple-otpauth|otpauth-apple):\/\//i;
+export const isCodeLink = (url: string) => CODE_LINK.test(url.trim());
+
+/** As a one-time password field stores it; null for what isn't a usable code (counter-based, damaged). */
+export function normalizeCodeLink(url: string): string | null {
+  const link = url.trim().replace(CODE_LINK, "otpauth://");
+  return link.length <= 4096 && isCodeLink(link) && parseOtp(link) ? link : null;
+}
+
+/** Finds a link for us among command-line arguments (Windows/Linux deliver them that way). */
 export function findDeepLink(argv: readonly string[]): string | null {
-  for (const a of argv) if (typeof a === "string" && a.toLowerCase().startsWith(`${DEEP_LINK_SCHEME}://`)) return a;
+  for (const a of argv) if (typeof a === "string" && (a.toLowerCase().startsWith(`${DEEP_LINK_SCHEME}://`) || isCodeLink(a))) return a;
   return null;
 }
 

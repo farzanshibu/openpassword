@@ -64,6 +64,8 @@ _MIME = {
 }
 
 FieldLike = FieldInput | Mapping[str, Any]
+#: a variable's value, or {"value": …, "secret": bool}
+VariableLike = str | Mapping[str, Any]
 
 
 # ───────────────────────────── signing in ─────────────────────────────
@@ -602,9 +604,11 @@ class Client:
         search: str | None = None,
         include_archived: bool = False,
         include_deleted: bool = False,
+        templates: bool = False,
     ) -> list[ItemSummary]:
         """Item summaries (no values), by title. ``categories`` like "login" or ["login", "api-credential"]; ``tags``
-        matches nested tags too; ``search`` looks in titles, websites, tags and subtitles."""
+        matches nested tags too; ``search`` looks in titles, websites, tags and subtitles; ``templates`` lists item
+        templates (starting points for new items) instead of items."""
         d = self._fresh()
         v = _refs.find_vault(d, vault) if vault else None
         cats = [_items.parse_category(c) for c in ([categories] if isinstance(categories, str) else categories or [])]
@@ -613,6 +617,8 @@ class Client:
         out = []
         for i in d.items.values():
             if v and i["vaultId"] != v["id"]:
+                continue
+            if (i.get("template") is True) != templates:
                 continue
             if i.get("trashedAt") and not include_deleted:
                 continue
@@ -847,7 +853,12 @@ class Client:
         followed)."""
         d = self._fresh()
         item = _refs.find_environment(d, environment, _refs.find_vault(d, vault) if vault else None)
-        variables = _items.readable_variables(d.vaults, item)
+        _items.readable_variables(d.vaults, item)
+        return self._environment(item)
+
+    def _environment(self, item: Mapping[str, Any]) -> Environment:
+        """Without the permission check: for values the caller could read, or gave."""
+        variables = _items.environment_variables(item)
         return Environment(
             id=item["id"],
             name=str(item.get("title", "")),
@@ -858,6 +869,94 @@ class Client:
             created_at=_when(item.get("createdAt")),
             updated_at=_when(item.get("updatedAt")),
         )
+
+    @staticmethod
+    def _variables(variables: Mapping[str, VariableLike]) -> list[tuple[str, str, bool | None]]:
+        out: list[tuple[str, str, bool | None]] = []
+        for name, v in variables.items():
+            value, secret = (v, None) if isinstance(v, str) else (v["value"], v.get("secret"))
+            if not isinstance(value, str) or not (secret is None or isinstance(secret, bool)):
+                raise TypeError('A variable is a string, or {"value": str, "secret": bool}.')
+            out.append((name, value, secret))
+        return out
+
+    def create_environment(
+        self,
+        name: str,
+        *,
+        vault: str | None = None,
+        variables: Mapping[str, VariableLike] | None = None,
+        notes: str = "",
+        tags: Sequence[str] = (),
+    ) -> Environment:
+        """Creates an environment; its name must be free in the vault. ``variables``: {"NAME": "value"}, or
+        {"NAME": {"value": "info", "secret": False}} for one that isn't secret. ``vault`` None: the Personal vault, or
+        the only vault you can edit."""
+        if isinstance(tags, str):
+            raise TypeError("tags must be a list of strings.")
+        given = self._variables(variables or {})
+        d = self._fresh()
+        v = _refs.default_vault(d, vault)
+        if not _items.vault_can(v, "create_items"):
+            raise ForbiddenError(f'You can\'t add items to "{v["name"]}" (needs "Create items").')
+        name = js_trim(name)
+        if not name:
+            raise InvalidError("The environment needs a name.")
+        _refs.require_free_environment_name(d, v, name)
+        item = _items.new_item("ENVIRONMENT", v["id"], self.user.id)
+        _items.set_environment_variables(item, given)
+        item.update(title=name, notes=notes, tags=list(tags))
+        return self._environment(self._put(item, 0))
+
+    def _change_environment(self, environment: str, vault: str | None, edit: Callable[[dict[str, Any]], None]) -> Environment:
+        d = self._fresh()
+        target = _refs.find_environment(d, environment, _refs.find_vault(d, vault) if vault else None)
+
+        def mutate(cur: dict[str, Any]) -> dict[str, Any]:
+            # the result has every value: refuse before saving, not after
+            _items.readable_variables(self._data.vaults, cur)
+            nxt = copy.deepcopy(cur)
+            edit(nxt)
+            return _items.with_history(cur, nxt, self.user.id)
+
+        return self._environment(self._change(target["id"], mutate))
+
+    def rename_environment(self, environment: str, new_name: str, *, vault: str | None = None) -> Environment:
+        """Renames an environment; the name must be free in its vault."""
+        name = js_trim(new_name)
+        if not name:
+            raise InvalidError("The environment needs a name.")
+
+        def edit(item: dict[str, Any]) -> None:
+            _refs.require_free_environment_name(self._data, _refs.find_vault(self._data, item["vaultId"]), name, item["id"])
+            item["title"] = name
+
+        return self._change_environment(environment, vault, edit)
+
+    def set_variables(self, environment: str, variables: Mapping[str, VariableLike], *, vault: str | None = None, replace: bool = False) -> Environment:
+        """Sets variables (see create_environment); the others stay, unless ``replace``. A plain string keeps whether
+        an existing variable is secret. The previous version goes into the item's history."""
+        given = self._variables(variables)
+        return self._change_environment(environment, vault, lambda item: _items.set_environment_variables(item, given, replace))
+
+    def unset_variables(self, environment: str, names: str | Sequence[str], *, vault: str | None = None) -> Environment:
+        """Removes variables. All of them must exist, or nothing is changed."""
+        wanted = [names] if isinstance(names, str) else list(names)
+
+        def edit(item: dict[str, Any]) -> None:
+            have = {v["name"] for v in _items.environment_variables(item)}
+            missing = [n for n in wanted if n not in have]
+            if missing:
+                raise NotFoundError(f'"{item["title"]}" has no variable {", ".join(missing)}.')
+            _items.remove_environment_variables(item, wanted)
+
+        return self._change_environment(environment, vault, edit)
+
+    def delete_environment(self, environment: str, *, vault: str | None = None, permanent: bool = False) -> None:
+        """Moves an environment to Recently Deleted; ``permanent=True`` deletes it for good."""
+        d = self._fresh()
+        target = _refs.find_environment(d, environment, _refs.find_vault(d, vault) if vault else None)
+        self.delete_item(target["id"], permanent=permanent)
 
     # ───────────────────────────── the end ─────────────────────────────
 

@@ -41,6 +41,7 @@ import {
   type Section,
   type SshKeyInfo,
   type Website,
+  SNIPPET_SECTION,
   categoryName,
   templateText,
 } from "@openpassword/core";
@@ -58,6 +59,7 @@ import { RelatedFieldInput } from "./related-items";
 import { EnvironmentEditor, cleanVariables, isVariableField, variableProblems } from "./environment";
 import { formatBytes, useTotp } from "./field-view";
 import { PlacesEditor } from "./places";
+import { SnippetEditor, checkSnippets } from "@/components/desktop/snippet-editor";
 import { GeneratorPopover } from "./generator";
 import { ui } from "./ui-store";
 import { AddSignInMethodDialog, SignInMethodInput, SignInWithChooser } from "./social-login";
@@ -696,6 +698,12 @@ export function ItemEditor({ item: initial, mode, onBack }: { item: Item; mode: 
       toast(t("Fix the variable names marked in red first."), { icon: "error" });
       return;
     }
+    const snippets = checkSnippets(item, targetVault);
+    if (snippets.problem) {
+      setSaving(false);
+      toast(snippets.problem, { icon: "error" });
+      return;
+    }
     const title =
       item.title.trim() ||
       (item.websites[0]?.url ? hostname(item.websites[0].url) : "") ||
@@ -704,7 +712,7 @@ export function ItemEditor({ item: initial, mode, onBack }: { item: Item; mode: 
       ...(item.category === "ENVIRONMENT" ? cleanVariables(item) : item),
       title,
       websites: item.websites.filter((w) => w.url.trim()).map((w) => ({ ...w, url: isKey ? normalizeSshAddress(w.url) : normalizeUrl(w.url) })),
-      sections: (item.category === "ENVIRONMENT" ? cleanVariables(item) : item).sections.filter((s, i) => i === 0 || s.fields.length || s.title.trim()),
+      sections: (item.category === "ENVIRONMENT" ? cleanVariables(item) : snippets.item).sections.filter((s, i) => i === 0 || s.fields.length || s.title.trim()),
       updatedAt: Date.now(),
       updatedBy: me.id,
     };
@@ -898,7 +906,7 @@ export function ItemEditor({ item: initial, mode, onBack }: { item: Item; mode: 
               }}
             />
 
-            {item.sections.slice(1).map((s) => (
+            {item.sections.slice(1).filter((s) => s.id !== SNIPPET_SECTION).map((s) => (
               <div key={s.id} className="mt-4">
                 <div className="mb-1.5 flex items-center gap-2 px-1">
                   <TemplateInput
@@ -947,6 +955,8 @@ export function ItemEditor({ item: initial, mode, onBack }: { item: Item; mode: 
               onChange={(e) => update({ notes: e.target.value })}
             />
           </div>
+
+          {item.category !== "ENVIRONMENT" && <SnippetEditor item={item} vaultId={targetVault} onChange={setItem} />}
 
           <TagInput tags={item.tags} onChange={(tags) => update({ tags })} />
         </div>

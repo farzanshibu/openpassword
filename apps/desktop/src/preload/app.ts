@@ -11,7 +11,9 @@
  *  - turn Touch ID unlock on/off, and get the account key back after a successful Touch ID prompt,
  *  - read/change the desktop settings, check the Accessibility permission, open Quick Access,
  *  - macOS AutoFill: write the encrypted autofill index for the extension and read what it queued (ciphertext).
- * It can't type into other apps, read the clipboard, open files or run anything.
+ *  - open Desktop Settings, and answer which text snippets there are and what a shortcut that was just typed inserts
+ *    (only while the person turned them on there).
+ * It can't type into other apps on its own, read the clipboard, open files or run anything.
  */
 import { contextBridge, ipcRenderer } from "electron";
 import { BRIDGE_VERSION, CH, type PageRequest } from "../shared/protocol.ts";
@@ -39,6 +41,9 @@ if (allowedOrigin && window.location.origin === allowedOrigin) {
   contextBridge.exposeInMainWorld("openPasswordDesktop", {
     version: BRIDGE_VERSION,
     platform: process.platform,
+    /** text snippets are typed, and one-time password links opened, by the macOS app */
+    textSnippets: process.platform === "darwin",
+    codeLinks: process.platform === "darwin",
     reportState: (state: unknown) => ipcRenderer.send(CH.state, state),
     onRequest: (fn: (req: PageRequest) => unknown) => {
       handler = fn;

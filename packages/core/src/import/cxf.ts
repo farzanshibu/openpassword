@@ -147,6 +147,30 @@ const credentialCategory: Record<string, CategoryId> = {
   passkey: "LOGIN",
 };
 
+/**
+ * A passkey's `fido2Extensions`: the PRF secrets (`hmacCredentials`: used as they are, both 32 bytes, else ignored),
+ * and whether there is anything OpenPassword leaves out.
+ */
+function fido2Extensions(v: unknown): { hmac?: { uv: string; noUv: string }; unsupported: boolean } {
+  if (!v || typeof v !== "object") return { unsupported: false };
+  const { hmacCredentials, ...others } = v as Record<string, unknown>;
+  const unsupported = Object.values(others).some((x) => x !== null && x !== undefined);
+  if (!hmacCredentials || typeof hmacCredentials !== "object") return { unsupported };
+  const h = hmacCredentials as { algorithm?: unknown; credWithUV?: unknown; credWithoutUV?: unknown };
+  const secret = (x: unknown) => {
+    try {
+      const b = typeof x === "string" ? fromB64(x) : null;
+      return b?.length === 32 ? toB64Url(b) : null;
+    } catch {
+      return null;
+    }
+  };
+  const uv = secret(h.credWithUV);
+  const noUv = secret(h.credWithoutUV);
+  if (h.algorithm === "hmac-sha256" && uv && noUv) return { hmac: { uv, noUv }, unsupported };
+  return { unsupported: true };
+}
+
 function pickCategory(ci: CxfItem): CategoryId {
   const ext = ci.extensions?.find((e) => e.name === CXF_OPW_EXTENSION);
   const declared = ext?.category as CategoryId | undefined;
@@ -231,6 +255,7 @@ async function convertItem(b: ResultBuilder, ci: CxfItem): Promise<Item> {
           b.warn(title, t("A passkey without its key couldn't be imported."));
           break;
         }
+        const { hmac, unsupported } = fido2Extensions(c.fido2Extensions);
         try {
           const pk = await passkeyFromPkcs8({
             credentialId: toB64Url(fromB64(c.credentialId)),
@@ -240,9 +265,10 @@ async function convertItem(b: ResultBuilder, ci: CxfItem): Promise<Item> {
             userDisplayName: String(c.userDisplayName ?? ""),
             pkcs8: key,
             createdAt: toMillis(ci.creationAt) ?? undefined,
+            hmac,
           });
           item.sections[0].fields.push(passkeyField(pk));
-          if (c.fido2Extensions && Object.keys(c.fido2Extensions as object).length) b.warn(title, t("The passkey for {rpId} has WebAuthn extension data (hmac-secret, large blob…) that OpenPassword doesn't support; it was left out.", { rpId: c.rpId }));
+          if (unsupported) b.warn(title, t("The passkey for {rpId} has WebAuthn extension data (large blob, payments…) that OpenPassword doesn't support; it was left out.", { rpId: c.rpId }));
         } catch {
           b.warn(title, t("The passkey for {rpId} uses a key type OpenPassword doesn't support (only ES256 and ML-DSA).", { rpId: c.rpId }));
         }

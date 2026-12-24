@@ -1,0 +1,917 @@
+{
+ "items": {
+  "empty": {
+   "id": "e1",
+   "vaultId": "v1",
+   "version": 0,
+   "title": "Env",
+   "category": "ENVIRONMENT",
+   "sections": [],
+   "websites": [],
+   "notes": "",
+   "tags": [],
+   "favorite": false,
+   "createdAt": 1,
+   "updatedAt": 1,
+   "createdBy": "u1",
+   "updatedBy": "u1",
+   "archivedAt": null,
+   "trashedAt": null,
+   "history": []
+  },
+  "mixed": {
+   "id": "e1",
+   "vaultId": "v1",
+   "version": 0,
+   "title": "Env",
+   "category": "ENVIRONMENT",
+   "sections": [
+    {
+     "id": "main",
+     "title": "",
+     "fields": [
+      {
+       "id": "f1",
+       "type": "concealed",
+       "label": "API_KEY",
+       "value": "k1"
+      },
+      {
+       "id": "f2",
+       "type": "text",
+       "label": "LOG_LEVEL",
+       "value": "info"
+      },
+      {
+       "id": "f3",
+       "type": "otp",
+       "label": "CODE",
+       "value": "JBSWY3DP"
+      },
+      {
+       "id": "f4",
+       "type": "text",
+       "label": "not a name",
+       "value": "kept"
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "title": "More",
+     "fields": [
+      {
+       "id": "f5",
+       "type": "text",
+       "label": "API_KEY",
+       "value": "hidden duplicate"
+      },
+      {
+       "id": "f6",
+       "type": "url",
+       "label": "SITE",
+       "value": "https://example.com"
+      },
+      {
+       "id": "f7",
+       "type": "file",
+       "label": "LOG_LEVEL",
+       "value": ""
+      },
+      {
+       "id": "f8",
+       "type": "multiline",
+       "label": "PEM",
+       "value": "a\nb"
+      }
+     ]
+    }
+   ],
+   "websites": [],
+   "notes": "",
+   "tags": [],
+   "favorite": false,
+   "createdAt": 1,
+   "updatedAt": 1,
+   "createdBy": "u1",
+   "updatedBy": "u1",
+   "archivedAt": null,
+   "trashedAt": null,
+   "history": []
+  }
+ },
+ "cases": [
+  {
+   "item": "empty",
+   "op": "set",
+   "vars": [
+    {
+     "name": "A",
+     "value": "1"
+    },
+    {
+     "name": "B",
+     "value": "2",
+     "secret": false
+    }
+   ],
+   "replace": false,
+   "sections": [
+    {
+     "id": "main",
+     "title": "",
+     "fields": [
+      {
+       "id": "new",
+       "type": "concealed",
+       "label": "A",
+       "value": "1"
+      },
+      {
+       "id": "new",
+       "type": "text",
+       "label": "B",
+       "value": "2"
+      }
+     ]
+    }
+   ],
+   "variables": [
+    {
+     "name": "A",
+     "value": "1",
+     "secret": true
+    },
+    {
+     "name": "B",
+     "value": "2",
+     "secret": false
+    }
+   ]
+  },
+  {
+   "item": "empty",
+   "op": "set",
+   "vars": [
+    {
+     "name": "A",
+     "value": "1"
+    },
+    {
+     "name": "A",
+     "value": "2",
+     "secret": false
+    }
+   ],
+   "replace": false,
+   "sections": [
+    {
+     "id": "main",
+     "title": "",
+     "fields": [
+      {
+       "id": "new",
+       "type": "text",
+       "label": "A",
+       "value": "2"
+      }
+     ]
+    }
+   ],
+   "variables": [
+    {
+     "name": "A",
+     "value": "2",
+     "secret": false
+    }
+   ]
+  },
+  {
+   "item": "empty",
+   "op": "set",
+   "vars": [],
+   "replace": false,
+   "sections": [
+    {
+     "id": "main",
+     "title": "",
+     "fields": []
+    }
+   ],
+   "variables": []
+  },
+  {
+   "item": "mixed",
+   "op": "set",
+   "vars": [
+    {
+     "name": "API_KEY",
+     "value": "k2"
+    }
+   ],
+   "replace": false,
+   "sections": [
+    {
+     "id": "main",
+     "title": "",
+     "fields": [
+      {
+       "id": "f1",
+       "type": "concealed",
+       "label": "API_KEY",
+       "value": "k2"
+      },
+      {
+       "id": "f2",
+       "type": "text",
+       "label": "LOG_LEVEL",
+       "value": "info"
+      },
+      {
+       "id": "f3",
+       "type": "otp",
+       "label": "CODE",
+       "value": "JBSWY3DP"
+      },
+      {
+       "id": "f4",
+       "type": "text",
+       "label": "not a name",
+       "value": "kept"
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "title": "More",
+     "fields": [
+      {
+       "id": "f6",
+       "type": "url",
+       "label": "SITE",
+       "value": "https://example.com"
+      },
+      {
+       "id": "f7",
+       "type": "file",
+       "label": "LOG_LEVEL",
+       "value": ""
+      },
+      {
+       "id": "f8",
+       "type": "multiline",
+       "label": "PEM",
+       "value": "a\nb"
+      }
+     ]
+    }
+   ],
+   "variables": [
+    {
+     "name": "API_KEY",
+     "value": "k2",
+     "secret": true
+    },
+    {
+     "name": "LOG_LEVEL",
+     "value": "info",
+     "secret": false
+    },
+    {
+     "name": "CODE",
+     "value": "JBSWY3DP",
+     "secret": true
+    },
+    {
+     "name": "SITE",
+     "value": "https://example.com",
+     "secret": false
+    },
+    {
+     "name": "PEM",
+     "value": "a\nb",
+     "secret": true
+    }
+   ]
+  },
+  {
+   "item": "mixed",
+   "op": "set",
+   "vars": [
+    {
+     "name": "LOG_LEVEL",
+     "value": "debug"
+    },
+    {
+     "name": "CODE",
+     "value": "x"
+    },
+    {
+     "name": "PEM",
+     "value": "y"
+    }
+   ],
+   "replace": false,
+   "sections": [
+    {
+     "id": "main",
+     "title": "",
+     "fields": [
+      {
+       "id": "f1",
+       "type": "concealed",
+       "label": "API_KEY",
+       "value": "k1"
+      },
+      {
+       "id": "f2",
+       "type": "text",
+       "label": "LOG_LEVEL",
+       "value": "debug"
+      },
+      {
+       "id": "f3",
+       "type": "otp",
+       "label": "CODE",
+       "value": "x"
+      },
+      {
+       "id": "f4",
+       "type": "text",
+       "label": "not a name",
+       "value": "kept"
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "title": "More",
+     "fields": [
+      {
+       "id": "f5",
+       "type": "text",
+       "label": "API_KEY",
+       "value": "hidden duplicate"
+      },
+      {
+       "id": "f6",
+       "type": "url",
+       "label": "SITE",
+       "value": "https://example.com"
+      },
+      {
+       "id": "f7",
+       "type": "file",
+       "label": "LOG_LEVEL",
+       "value": ""
+      },
+      {
+       "id": "f8",
+       "type": "multiline",
+       "label": "PEM",
+       "value": "y"
+      }
+     ]
+    }
+   ],
+   "variables": [
+    {
+     "name": "API_KEY",
+     "value": "k1",
+     "secret": true
+    },
+    {
+     "name": "LOG_LEVEL",
+     "value": "debug",
+     "secret": false
+    },
+    {
+     "name": "CODE",
+     "value": "x",
+     "secret": true
+    },
+    {
+     "name": "SITE",
+     "value": "https://example.com",
+     "secret": false
+    },
+    {
+     "name": "PEM",
+     "value": "y",
+     "secret": true
+    }
+   ]
+  },
+  {
+   "item": "mixed",
+   "op": "set",
+   "vars": [
+    {
+     "name": "LOG_LEVEL",
+     "value": "debug",
+     "secret": true
+    },
+    {
+     "name": "API_KEY",
+     "value": "",
+     "secret": false
+    },
+    {
+     "name": "SITE",
+     "value": "z",
+     "secret": false
+    }
+   ],
+   "replace": false,
+   "sections": [
+    {
+     "id": "main",
+     "title": "",
+     "fields": [
+      {
+       "id": "f1",
+       "type": "text",
+       "label": "API_KEY",
+       "value": ""
+      },
+      {
+       "id": "f2",
+       "type": "concealed",
+       "label": "LOG_LEVEL",
+       "value": "debug"
+      },
+      {
+       "id": "f3",
+       "type": "otp",
+       "label": "CODE",
+       "value": "JBSWY3DP"
+      },
+      {
+       "id": "f4",
+       "type": "text",
+       "label": "not a name",
+       "value": "kept"
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "title": "More",
+     "fields": [
+      {
+       "id": "f6",
+       "type": "text",
+       "label": "SITE",
+       "value": "z"
+      },
+      {
+       "id": "f7",
+       "type": "file",
+       "label": "LOG_LEVEL",
+       "value": ""
+      },
+      {
+       "id": "f8",
+       "type": "multiline",
+       "label": "PEM",
+       "value": "a\nb"
+      }
+     ]
+    }
+   ],
+   "variables": [
+    {
+     "name": "API_KEY",
+     "value": "",
+     "secret": false
+    },
+    {
+     "name": "LOG_LEVEL",
+     "value": "debug",
+     "secret": true
+    },
+    {
+     "name": "CODE",
+     "value": "JBSWY3DP",
+     "secret": true
+    },
+    {
+     "name": "SITE",
+     "value": "z",
+     "secret": false
+    },
+    {
+     "name": "PEM",
+     "value": "a\nb",
+     "secret": true
+    }
+   ]
+  },
+  {
+   "item": "mixed",
+   "op": "set",
+   "vars": [
+    {
+     "name": "NEW.ONE-x",
+     "value": "é\u0000\n"
+    },
+    {
+     "name": "_a",
+     "value": ""
+    }
+   ],
+   "replace": false,
+   "sections": [
+    {
+     "id": "main",
+     "title": "",
+     "fields": [
+      {
+       "id": "f1",
+       "type": "concealed",
+       "label": "API_KEY",
+       "value": "k1"
+      },
+      {
+       "id": "f2",
+       "type": "text",
+       "label": "LOG_LEVEL",
+       "value": "info"
+      },
+      {
+       "id": "f3",
+       "type": "otp",
+       "label": "CODE",
+       "value": "JBSWY3DP"
+      },
+      {
+       "id": "f4",
+       "type": "text",
+       "label": "not a name",
+       "value": "kept"
+      },
+      {
+       "id": "new",
+       "type": "concealed",
+       "label": "NEW.ONE-x",
+       "value": "é\u0000\n"
+      },
+      {
+       "id": "new",
+       "type": "concealed",
+       "label": "_a",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "title": "More",
+     "fields": [
+      {
+       "id": "f5",
+       "type": "text",
+       "label": "API_KEY",
+       "value": "hidden duplicate"
+      },
+      {
+       "id": "f6",
+       "type": "url",
+       "label": "SITE",
+       "value": "https://example.com"
+      },
+      {
+       "id": "f7",
+       "type": "file",
+       "label": "LOG_LEVEL",
+       "value": ""
+      },
+      {
+       "id": "f8",
+       "type": "multiline",
+       "label": "PEM",
+       "value": "a\nb"
+      }
+     ]
+    }
+   ],
+   "variables": [
+    {
+     "name": "API_KEY",
+     "value": "k1",
+     "secret": true
+    },
+    {
+     "name": "LOG_LEVEL",
+     "value": "info",
+     "secret": false
+    },
+    {
+     "name": "CODE",
+     "value": "JBSWY3DP",
+     "secret": true
+    },
+    {
+     "name": "NEW.ONE-x",
+     "value": "é\u0000\n",
+     "secret": true
+    },
+    {
+     "name": "_a",
+     "value": "",
+     "secret": true
+    },
+    {
+     "name": "SITE",
+     "value": "https://example.com",
+     "secret": false
+    },
+    {
+     "name": "PEM",
+     "value": "a\nb",
+     "secret": true
+    }
+   ]
+  },
+  {
+   "item": "mixed",
+   "op": "set",
+   "vars": [
+    {
+     "name": "SITE",
+     "value": "s"
+    },
+    {
+     "name": "Z",
+     "value": "z"
+    }
+   ],
+   "replace": true,
+   "sections": [
+    {
+     "id": "main",
+     "title": "",
+     "fields": [
+      {
+       "id": "f4",
+       "type": "text",
+       "label": "not a name",
+       "value": "kept"
+      },
+      {
+       "id": "new",
+       "type": "concealed",
+       "label": "Z",
+       "value": "z"
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "title": "More",
+     "fields": [
+      {
+       "id": "f6",
+       "type": "url",
+       "label": "SITE",
+       "value": "s"
+      },
+      {
+       "id": "f7",
+       "type": "file",
+       "label": "LOG_LEVEL",
+       "value": ""
+      }
+     ]
+    }
+   ],
+   "variables": [
+    {
+     "name": "Z",
+     "value": "z",
+     "secret": true
+    },
+    {
+     "name": "SITE",
+     "value": "s",
+     "secret": false
+    }
+   ]
+  },
+  {
+   "item": "mixed",
+   "op": "set",
+   "vars": [],
+   "replace": true,
+   "sections": [
+    {
+     "id": "main",
+     "title": "",
+     "fields": [
+      {
+       "id": "f4",
+       "type": "text",
+       "label": "not a name",
+       "value": "kept"
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "title": "More",
+     "fields": [
+      {
+       "id": "f7",
+       "type": "file",
+       "label": "LOG_LEVEL",
+       "value": ""
+      }
+     ]
+    }
+   ],
+   "variables": []
+  },
+  {
+   "item": "mixed",
+   "op": "set",
+   "vars": [
+    {
+     "name": "OK",
+     "value": "1"
+    },
+    {
+     "name": "1bad",
+     "value": "2"
+    }
+   ],
+   "replace": false,
+   "error": "invalid"
+  },
+  {
+   "item": "mixed",
+   "op": "set",
+   "vars": [
+    {
+     "name": "bad name",
+     "value": "2"
+    }
+   ],
+   "replace": false,
+   "error": "invalid"
+  },
+  {
+   "item": "mixed",
+   "op": "unset",
+   "names": [
+    "API_KEY"
+   ],
+   "sections": [
+    {
+     "id": "main",
+     "title": "",
+     "fields": [
+      {
+       "id": "f2",
+       "type": "text",
+       "label": "LOG_LEVEL",
+       "value": "info"
+      },
+      {
+       "id": "f3",
+       "type": "otp",
+       "label": "CODE",
+       "value": "JBSWY3DP"
+      },
+      {
+       "id": "f4",
+       "type": "text",
+       "label": "not a name",
+       "value": "kept"
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "title": "More",
+     "fields": [
+      {
+       "id": "f6",
+       "type": "url",
+       "label": "SITE",
+       "value": "https://example.com"
+      },
+      {
+       "id": "f7",
+       "type": "file",
+       "label": "LOG_LEVEL",
+       "value": ""
+      },
+      {
+       "id": "f8",
+       "type": "multiline",
+       "label": "PEM",
+       "value": "a\nb"
+      }
+     ]
+    }
+   ],
+   "variables": [
+    {
+     "name": "LOG_LEVEL",
+     "value": "info",
+     "secret": false
+    },
+    {
+     "name": "CODE",
+     "value": "JBSWY3DP",
+     "secret": true
+    },
+    {
+     "name": "SITE",
+     "value": "https://example.com",
+     "secret": false
+    },
+    {
+     "name": "PEM",
+     "value": "a\nb",
+     "secret": true
+    }
+   ]
+  },
+  {
+   "item": "mixed",
+   "op": "unset",
+   "names": [
+    "LOG_LEVEL",
+    "PEM"
+   ],
+   "sections": [
+    {
+     "id": "main",
+     "title": "",
+     "fields": [
+      {
+       "id": "f1",
+       "type": "concealed",
+       "label": "API_KEY",
+       "value": "k1"
+      },
+      {
+       "id": "f3",
+       "type": "otp",
+       "label": "CODE",
+       "value": "JBSWY3DP"
+      },
+      {
+       "id": "f4",
+       "type": "text",
+       "label": "not a name",
+       "value": "kept"
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "title": "More",
+     "fields": [
+      {
+       "id": "f5",
+       "type": "text",
+       "label": "API_KEY",
+       "value": "hidden duplicate"
+      },
+      {
+       "id": "f6",
+       "type": "url",
+       "label": "SITE",
+       "value": "https://example.com"
+      },
+      {
+       "id": "f7",
+       "type": "file",
+       "label": "LOG_LEVEL",
+       "value": ""
+      }
+     ]
+    }
+   ],
+   "variables": [
+    {
+     "name": "API_KEY",
+     "value": "k1",
+     "secret": true
+    },
+    {
+     "name": "CODE",
+     "value": "JBSWY3DP",
+     "secret": true
+    },
+    {
+     "name": "SITE",
+     "value": "https://example.com",
+     "secret": false
+    }
+   ]
+  }
+ ]
+}

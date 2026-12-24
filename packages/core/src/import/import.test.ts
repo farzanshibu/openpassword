@@ -519,6 +519,25 @@ test("CXF import: collections, passkeys, TOTP, cards, Wi-Fi, identity, SSH, unsu
   assert.ok(r.warnings.some((w) => /loyalty-card/.test(w.message)));
 });
 
+test("CXF import: passkey extensions (PRF secrets kept, anything else reported)", async () => {
+  const uv = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
+  const noUv = "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8";
+  const run = async (fido2Extensions: unknown) => {
+    const f = file("cxf.json");
+    const json = JSON.parse(new TextDecoder().decode(f.bytes));
+    for (const i of json.accounts[0].items) for (const c of i.credentials) if (c.type === "passkey") c.fido2Extensions = fido2Extensions;
+    const r = await importFile({ ...f, bytes: new TextEncoder().encode(JSON.stringify(json)) });
+    return { hmac: allFields(byTitle(r, "Example Site")).find((x) => x.type === "passkey")!.passkey!.hmac, warned: r.warnings.some((w) => /extension data/.test(w.message)) };
+  };
+  const hmacCredentials = { algorithm: "hmac-sha256", credWithUV: uv, credWithoutUV: noUv };
+  assert.deepEqual(await run({ hmacCredentials }), { hmac: { uv, noUv }, warned: false });
+  assert.deepEqual(await run({}), { hmac: undefined, warned: false });
+  assert.deepEqual(await run({ hmacCredentials, largeBlob: { size: 1, data: "AA" } }), { hmac: { uv, noUv }, warned: true });
+  // another algorithm, or secrets of the wrong size, can't be used
+  assert.deepEqual(await run({ hmacCredentials: { ...hmacCredentials, algorithm: "hmac-sha512" } }), { hmac: undefined, warned: true });
+  assert.deepEqual(await run({ hmacCredentials: { ...hmacCredentials, credWithUV: "AAEC" } }), { hmac: undefined, warned: true });
+});
+
 // ───────────────────────────── duplicates and applying ─────────────────────────────
 
 test("duplicates against existing items and within the file", async () => {

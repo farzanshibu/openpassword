@@ -209,7 +209,7 @@ export interface MenuRow {
 
 export interface PromptView {
   id: string;
-  type?: "login" | "card" | "identity" | "social";
+  type?: "login" | "card" | "identity" | "social" | "apiKey";
   kind: "save" | "update";
   host: string;
   username: string;
@@ -652,10 +652,10 @@ export class Ui {
     const save = p.kind === "save";
     const type = p.type ?? "login";
     const title = save
-      ? type === "card" ? t("Save card in OpenPassword?") : type === "identity" ? t("Save address in OpenPassword?") : t("Save login in OpenPassword?")
+      ? type === "card" ? t("Save card in OpenPassword?") : type === "identity" ? t("Save address in OpenPassword?") : type === "apiKey" ? t("Save API key in OpenPassword?") : t("Save login in OpenPassword?")
       : type === "card" ? t("Update card in OpenPassword?") : type === "identity" ? t("Update address in OpenPassword?") : t("Update password in OpenPassword?");
     // names the dialog for screen readers
-    const label = type === "card" ? t("OpenPassword save card prompt") : type === "identity" ? t("OpenPassword save address prompt") : t("OpenPassword save login prompt");
+    const label = type === "card" ? t("OpenPassword save card prompt") : type === "identity" ? t("OpenPassword save address prompt") : type === "apiKey" ? t("OpenPassword save API key prompt") : t("OpenPassword save login prompt");
     const sub = save || !p.itemTitle || p.itemTitle === p.host ? p.host : `${p.itemTitle} · ${p.host}`;
     const kv: [string, string, boolean?][] =
       type === "login" ? [...(p.username ? [[t("username"), p.username] as [string, string]] : []), [t("password"), "••••••••••", true]] : (p.rows ?? []).map((r) => [r.label, r.value]);
@@ -694,15 +694,16 @@ export class Ui {
    * background shows the real prompt in its place (or takes this one away, when the login is already saved).
    */
   private showLockedPrompt(p: PromptView, act: Act) {
+    const apiKey = p.type === "apiKey";
     const d = this.dialog(
       {
         type: "dialog",
-        label: t("OpenPassword save login prompt"),
-        title: t("Save login in OpenPassword?"),
+        label: apiKey ? t("OpenPassword save API key prompt") : t("OpenPassword save login prompt"),
+        title: apiKey ? t("Save API key in OpenPassword?") : t("Save login in OpenPassword?"),
         sub: p.host,
         closable: true,
-        kv: [...(p.username ? [[t("username"), p.username] as [string, string]] : []), [t("password"), "••••••••••", true]],
-        note: t("OpenPassword is locked. Unlock it to save this login."),
+        kv: [...(p.username ? [[t("username"), p.username] as [string, string]] : []), [apiKey ? t("credential") : t("password"), "••••••••••", true]],
+        note: apiKey ? t("OpenPassword is locked. Unlock it to save this API key.") : t("OpenPassword is locked. Unlock it to save this login."),
         actions: [["dismiss", t("Not now")], ["unlock", t("Unlock OpenPassword"), "primary"]],
       },
       async ({ action }) => {

@@ -227,7 +227,7 @@
   "The file \"{name}\" isn't included in this CXF file, so it wasn't imported.": "El archivo «{name}» no está incluido en este archivo CXF, por lo que no se importó.",
   "The one-time password \"{label}\" isn't a TOTP secret and was left out.": "La contraseña de un solo uso «{label}» no es un secreto TOTP y se omitió.",
   "The passkey for {rpId} couldn't be exported.": "No se pudo exportar la clave de acceso de {rpId}.",
-  "The passkey for {rpId} has WebAuthn extension data (hmac-secret, large blob…) that OpenPassword doesn't support; it was left out.": "La clave de acceso de {rpId} tiene datos de extensiones de WebAuthn (hmac-secret, large blob…) que OpenPassword no admite; se omitieron.",
+  "The passkey for {rpId} has WebAuthn extension data (large blob, payments…) that OpenPassword doesn't support; it was left out.": "La clave de acceso de {rpId} tiene datos de extensiones de WebAuthn (large blob, pagos…) que OpenPassword no admite; se omitieron.",
   "The passkey for {rpId} uses a key type OpenPassword doesn't support (only ES256 and ML-DSA).": "La clave de acceso de {rpId} usa un tipo de clave que OpenPassword no admite (solo ES256, ML-DSA).",
   "The public key of {name} changed, so nothing was shared with it.": "La clave pública de {name} cambió, así que no se compartió nada con esa persona.",
   "The server couldn't prove it knows your account. Don't continue signing in.": "El servidor no pudo demostrar que conoce tu cuenta. No sigas iniciando sesión.",
@@ -453,5 +453,12 @@
   "This password-protected Bitwarden export uses a key setting OpenPassword can't read. In Bitwarden, export again and choose the File format “.json” (not “.json (Encrypted)”).": "Esta exportación de Bitwarden protegida con contraseña usa un ajuste de clave que OpenPassword no puede leer. En Bitwarden, vuelve a exportar y elige el formato de archivo «.json» (no «.json (Encrypted)»).",
   "Duplicate Items": "Elementos duplicados",
   "These logins have the same website, username and password as another one. Keep one and delete the rest.": "Estos inicios de sesión tienen el mismo sitio web, usuario y contraseña que otro. Conserva uno y elimina los demás.",
-  "These items have expired or will expire soon.": "Estos elementos han caducado o caducarán pronto."
+  "These items have expired or will expire soon.": "Estos elementos han caducado o caducarán pronto.",
+  "Text snippet": "Fragmento de texto",
+  "shortcut": "atajo",
+  "Use at least 3 characters, like ;sig": "Usa al menos 3 caracteres, como ;sig",
+  "Use at most 32 characters.": "Usa 32 caracteres como máximo.",
+  "Use letters without accents, digits and signs, and no spaces.": "Usa letras sin acentos, números y signos, sin espacios.",
+  "Start with a sign like ; or / so that ordinary words don't set it off.": "Empieza con un signo como ; o / para que las palabras normales no lo activen.",
+  "Add a letter or digit after the sign.": "Añade una letra o un número después del signo."
 }

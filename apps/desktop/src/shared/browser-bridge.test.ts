@@ -101,6 +101,11 @@ test("the host manifest names only our extensions, and the relay only the socket
   assert.match(relayScript("darwin", "/Users/o'hara/.openpassword/browser.sock", "/app"), /^#!\/bin\/sh\n#.*\nexec \/usr\/bin\/nc -U '\/Users\/o'\\''hara\/\.openpassword\/browser\.sock'\n$/);
   assert.match(relayScript("linux", "/home/a/s.sock", "/opt/OpenPassword/openpassword"), /exec '\/opt\/OpenPassword\/openpassword' --browser-relay '\/home\/a\/s\.sock'/);
   for (const name of ["Google Chrome", "Chromium", "Microsoft Edge", "Brave", "Vivaldi", "Arc", "Opera", "Firefox", "Zen"]) assert.ok(browserPlaces("darwin").some((p) => p.name === name), name);
+  for (const [name, folder] of [["Firefox", ".config/mozilla/firefox"], ["Zen", ".config/zen"]]) {
+    const p = browserPlaces("linux").find((x) => x.name === name);
+    assert.equal(p?.hosts, ".mozilla/native-messaging-hosts");
+    assert.ok(p.otherFolders?.includes(folder), "newer versions keep their profiles there");
+  }
   assert.deepEqual(browserPlaces("win32"), []);
 });
 
@@ -109,6 +114,12 @@ test("a connected browser is recognised by who signed it, else by its file", () 
   assert.ok(sameProgram(signed, { exe: "/Users/me/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", team: "EQHXZ8M8AV" }));
   assert.ok(!sameProgram(signed, { exe: signed.exe, team: null }), "the same place, no longer signed");
   assert.ok(!sameProgram(signed, { exe: signed.exe, team: "AAAAAAAAAA" }));
+  // updated while it runs: macOS can only vouch for the app that's in its place now
+  const updated = { exe: "/Applications/Google Chrome.app/Contents/Frameworks/x/Google Chrome", team: null, updatedTeam: "EQHXZ8M8AV" };
+  assert.ok(sameProgram(signed, updated));
+  assert.ok(!sameProgram(signed, { ...updated, updatedTeam: "AAAAAAAAAA" }), "someone else's app is there now");
+  assert.ok(!sameProgram(signed, { ...updated, exe: "/tmp/Google Chrome.app/Contents/MacOS/Google Chrome" }), "not the app that was approved");
+  assert.ok(!sameProgram({ exe: updated.exe, team: null }, updated));
   assert.ok(sameProgram({ exe: "/snap/chromium/2900/usr/lib/chrome", team: null }, { exe: "/snap/chromium/2911/usr/lib/chrome", team: null }));
   assert.ok(!sameProgram({ exe: "/usr/bin/chromium", team: null }, { exe: "/tmp/chromium", team: null }));
 });

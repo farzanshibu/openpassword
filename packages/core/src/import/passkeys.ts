@@ -21,6 +21,8 @@ export interface PasskeyInput {
   pkcs8: Uint8Array<ArrayBuffer>;
   createdAt?: number;
   signCount?: number;
+  /** the PRF secrets, base64url */
+  hmac?: PasskeyData["hmac"];
 }
 
 /** Throws when the key is neither a P-256 private key nor an ML-DSA seed. */
@@ -48,6 +50,7 @@ export async function passkeyFromPkcs8(o: PasskeyInput): Promise<PasskeyData> {
     publicKeyCose: toB64Url(cose),
     signCount: o.signCount ?? 0,
     createdAt: o.createdAt ?? Date.now(),
+    ...(o.hmac ? { hmac: o.hmac } : {}),
   };
 }
 

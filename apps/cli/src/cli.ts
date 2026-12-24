@@ -4,13 +4,14 @@ import { usageError } from "./errors.ts";
 import { bashCompletion, fishCompletion, zshCompletion } from "./completion.ts";
 import { accountForgetCmd, accountListCmd, signinCmd, signoutCmd, whoamiCmd } from "./commands/account.ts";
 import { documentCreateCmd, documentDeleteCmd, documentEditCmd, documentGetCmd, documentListCmd } from "./commands/document.ts";
-import { ENV_EXPORT_FORMATS, PUSH_TARGETS, environmentCreateCmd, environmentDeleteCmd, environmentExportCmd, environmentGetCmd, environmentImportCmd, environmentListCmd, environmentMountCmd, environmentPushCmd, environmentRenameCmd, environmentSetCmd, environmentUnsetCmd } from "./commands/environment.ts";
+import { ENV_EXPORT_FORMATS, ENV_OUTPUT_FORMATS, PUSH_TARGETS, environmentCreateCmd, environmentDeleteCmd, environmentExportCmd, environmentGetCmd, environmentImportCmd, environmentListCmd, environmentMountCmd, environmentPushCmd, environmentRenameCmd, environmentSecretCreateCmd, environmentSecretEditCmd, environmentSecretGetCmd, environmentSecretListCmd, environmentSetCmd, environmentUnsetCmd } from "./commands/environment.ts";
 import { itemCreateCmd, itemDeleteCmd, itemEditCmd, itemGetCmd, itemListCmd, itemMoveCmd, itemRestoreCmd, itemShareCmd, templateGetCmd, templateListCmd } from "./commands/item.ts";
 import { injectCmd, readCmd, runCmd } from "./commands/secrets.ts";
 import { itemChangePasswordCmd } from "./commands/change-password.ts";
 import { DEFAULT_MODELS } from "./changepw/providers.ts";
 import { mcpServeCmd } from "./commands/mcp.ts";
 import { agentHookCmd } from "./commands/agent.ts";
+import { googleSyncCmd } from "./commands/provisioning.ts";
 import { scimBridgeCmd } from "./commands/scim-bridge.ts";
 import { serviceAccountRotateCmd } from "./commands/service-account.ts";
 import { connectServeCmd, connectTokenCreateCmd, connectTokenListCmd, connectTokenRevokeCmd, connectTrustAddCmd, connectTrustListCmd, connectTrustRemoveCmd } from "./commands/connect.ts";
@@ -34,6 +35,7 @@ export const GLOBAL_FLAGS: FlagSpec[] = [
 ];
 
 const VAULT_FLAG: FlagSpec = { name: "vault", type: "string", value: "vault", description: "Look in this vault (name or id)" };
+const ENV_FORMAT: FlagSpec = { name: "format", type: "string", value: "format", choices: ENV_OUTPUT_FORMATS, description: "human (default), json, or dotenv (.env lines)" };
 const REVEAL: FlagSpec = { name: "reveal", type: "boolean", description: "Show concealed values (passwords, card numbers, keys)" };
 const FORCE: FlagSpec = { name: "force", short: "f", type: "boolean", description: "Overwrite the output file if it exists" };
 const ACCEPT_KEY: FlagSpec = { name: "accept-changed-key", type: "boolean", description: "Share even though the recipient's public key changed since it was last seen (compare the fingerprint first)" };
@@ -212,6 +214,7 @@ export const ROOT: CommandSpec = {
             { name: "favorite", type: "boolean", description: "Only favorites" },
             { name: "include-archive", type: "boolean", description: "Include archived items" },
             { name: "include-deleted", type: "boolean", description: "Include items in Recently Deleted" },
+            { name: "templates", type: "boolean", description: "List item templates instead (left out otherwise)" },
             { name: "search", type: "string", value: "text", description: "Only items whose title, website, tags or subtitle contain this" },
             { name: "query", type: "string", value: "search", description: "The apps' search: words, \"exact phrases\" and the filters =passkey, =otp, =file, =location, =favorite, =untagged, =tag:name, =vault:name" },
           ],
@@ -236,6 +239,7 @@ export const ROOT: CommandSpec = {
             { name: "category", type: "string", value: "category", description: "Category, e.g. login, password, secure-note, credit-card, api-credential, database, server, ssh-key (see item template list)" },
             { name: "vault", type: "string", value: "vault", description: "Vault (default: Personal)" },
             ...ITEM_EDIT_FLAGS,
+            { name: "template-item", type: "string", value: "template", description: "Start from an item template saved in OpenPassword: its name or id (see opw item list --templates)" },
             { name: "ssh-generate-key", type: "boolean", description: "Generate an Ed25519 SSH key (SSH Key items)" },
           ],
           examples: [
@@ -244,6 +248,7 @@ export const ROOT: CommandSpec = {
             "opw item create --category secure-note --title 'Wi-Fi notes' 'notesPlain=Guest network is open'",
             "opw item create --category ssh-key --title deploy --ssh-generate-key",
             'opw item create --category login --title Figma --url https://figma.com --sign-in-with "google:me@gmail.com"',
+            'opw item create --template-item "Staging server" --title staging-3 server=10.0.0.3',
             "opw item template get credit-card > card.json && opw item create --template card.json",
           ],
           run: itemCreateCmd,
@@ -401,7 +406,7 @@ export const ROOT: CommandSpec = {
     {
       name: "inject",
       summary: "Fill a template's {{ opw://… }} references with secrets",
-      flags: [{ name: "in-file", short: "i", type: "string", value: "file", description: "Template (default: stdin)" }, { name: "out-file", short: "o", type: "string", value: "file", description: "Output file (default: stdout)" }, { name: "strict", type: "boolean", description: "Fail, writing nothing, when a value has a line break, quote, backslash, backtick or $" }, FILE_MODE, FORCE],
+      flags: [{ name: "in-file", short: "i", type: "string", value: "file", description: "Template (default: stdin)" }, { name: "out-file", short: "o", type: "string", value: "file", description: "Output file (default: stdout)" }, { name: "strict", type: "boolean", description: "Fail, writing nothing, when a value has a line break, quote, backslash, backtick or $" }, { name: "no-warning", type: "boolean", description: "Don't warn about such values" }, FILE_MODE, FORCE],
       examples: ["opw inject -i config.yml.tpl -o config.yml", "echo 'password: {{ opw://Personal/db/password }}' | opw inject"],
       run: injectCmd,
     },
@@ -413,7 +418,7 @@ export const ROOT: CommandSpec = {
         "An environment is a set of named variables, kept as an encrypted item in a vault: shared through the vault, with history, and readable as opw://<vault>/<environment>/<NAME>. Use one with \"opw run --environment\", or mount it as a .env file. See docs/environments.md.",
       commands: [
         { name: "list", aliases: ["ls"], summary: "List environments", flags: [VAULT_FLAG], run: environmentListCmd },
-        { name: "get", summary: "Show an environment's variables", args: [{ name: "environment", required: true, description: "Name or id" }], flags: [VAULT_FLAG, REVEAL], run: environmentGetCmd },
+        { name: "get", summary: "Show an environment's variables", args: [{ name: "environment", required: true, description: "Name or id" }], flags: [VAULT_FLAG, REVEAL, ENV_FORMAT], examples: ["opw environment get Production", "opw environment get Production --format dotenv --reveal"], run: environmentGetCmd },
         {
           name: "create",
           summary: "Create an environment",
@@ -447,6 +452,44 @@ export const ROOT: CommandSpec = {
           args: [{ name: "environment", required: true }],
           flags: [VAULT_FLAG, { name: "archive", type: "boolean", description: "Archive instead" }, { name: "permanent", type: "boolean", description: "Delete permanently (can't be undone)" }],
           run: environmentDeleteCmd,
+        },
+        {
+          name: "secret",
+          summary: "One variable at a time: list, get, create, edit, delete",
+          commands: [
+            { name: "list", aliases: ["ls"], summary: "List the variables (secret values hidden)", args: [{ name: "environment", required: true }], flags: [VAULT_FLAG, REVEAL, ENV_FORMAT], run: environmentSecretListCmd },
+            {
+              name: "get",
+              summary: "Print one variable's value",
+              args: [{ name: "environment", required: true }, { name: "name", required: true }],
+              flags: [VAULT_FLAG, ENV_FORMAT, { name: "no-newline", short: "n", type: "boolean", description: "Don't add a newline" }],
+              examples: ["opw environment secret get Production API_KEY"],
+              run: environmentSecretGetCmd,
+            },
+            {
+              name: "create",
+              summary: "Add a variable (fails if it exists)",
+              args: [{ name: "environment", required: true }, { name: "assignment", required: true, description: "NAME=value; a bare NAME reads its value from stdin or a hidden prompt" }],
+              flags: [VAULT_FLAG, { name: "plain", type: "boolean", description: "Not a secret (shown without --reveal, not masked)" }, { name: "secret", type: "boolean", description: "A secret (the default)" }],
+              examples: ["opw environment secret create Production API_KEY", "opw environment secret create Production LOG_LEVEL=info --plain"],
+              run: environmentSecretCreateCmd,
+            },
+            {
+              name: "edit",
+              summary: "Change a variable's value or name, or whether it's secret",
+              args: [{ name: "environment", required: true }, { name: "assignment", required: true, description: "NAME=value; a bare NAME reads its value from stdin or a hidden prompt, unless a flag says what to change" }],
+              flags: [
+                VAULT_FLAG,
+                { name: "name", type: "string", value: "new-name", description: "Rename it" },
+                { name: "plain", type: "boolean", description: "Mark it as not secret (shown without --reveal, not masked)" },
+                { name: "secret", type: "boolean", description: "Mark it as secret" },
+                { name: "value", type: "boolean", description: "Also read a new value from stdin or a hidden prompt (with --name, --plain or --secret)" },
+              ],
+              examples: ["opw environment secret edit Production API_KEY", "opw environment secret edit Production API_KEY --name STRIPE_KEY", "opw environment secret edit Production LOG_LEVEL --plain"],
+              run: environmentSecretEditCmd,
+            },
+            { name: "delete", aliases: ["rm"], summary: "Remove variables", args: [{ name: "environment", required: true }, { name: "name", variadic: true }], flags: [VAULT_FLAG], run: environmentUnsetCmd },
+          ],
         },
         {
           name: "import",
@@ -752,6 +795,42 @@ export const ROOT: CommandSpec = {
       ],
       examples: ["OPENPASSWORD_SERVICE_ACCOUNT_TOKEN=… opw scim-bridge", "OPENPASSWORD_SERVICE_ACCOUNT_TOKEN=… opw scim-bridge --once"],
       run: scimBridgeCmd,
+    },
+    {
+      name: "provisioning",
+      summary: "Bring people and groups over from a directory",
+      commands: [
+        {
+          name: "google",
+          summary: "Google Workspace",
+          commands: [
+            {
+              name: "sync",
+              summary: "Invite, suspend and group people as in Google Workspace",
+              description:
+                "Reads users and groups from Google Workspace (read-only, with a service account key and domain-wide delegation) and makes the same changes in OpenPassword through its SCIM endpoint. People in the chosen groups are invited; people it manages who leave them, or are suspended in Google, are suspended. Run \"opw scim-bridge\" too: it confirms people and hands out group keys. See docs/scim.md.\n\nThe key and the SCIM token are given as a file or an opw:// reference, or in OPENPASSWORD_GOOGLE_KEY and OPENPASSWORD_SCIM_TOKEN; never on the command line.\n\nNothing is changed when Google can't be read completely, or when more than --max-suspend percent of the people it manages would be suspended.",
+              flags: [
+                { name: "key", type: "string", value: "file|opw://…", description: "The Google service account's JSON key (env OPENPASSWORD_GOOGLE_KEY: a file, a reference or the JSON itself)" },
+                { name: "admin", type: "string", value: "email", description: "The Google Workspace administrator to read as (env OPENPASSWORD_GOOGLE_ADMIN)" },
+                { name: "token", type: "string", value: "file|opw://…", description: "The SCIM token (env OPENPASSWORD_SCIM_TOKEN: a file, a reference or the token itself)" },
+                { name: "server", type: "string", value: "url", description: "The OpenPassword server (env OPENPASSWORD_SERVER)" },
+                { name: "group", type: "string", repeatable: true, value: "email", description: "Sync this Google group and its members (email, name or id; repeatable)" },
+                { name: "all-groups", type: "boolean", description: "Sync every Google group and its members" },
+                { name: "all-users", type: "boolean", description: "Bring everyone, also people in none of the groups" },
+                { name: "take-over", type: "string", repeatable: true, value: "email", description: "Manage this person although another provider, or an earlier Google account with this address, does now (repeatable)" },
+                { name: "max-suspend", type: "number", value: "percent", description: "Stop, changing nothing, when more of the people it manages would be suspended (default 20)" },
+                { name: "dry-run", type: "boolean", description: "Show what would change" },
+                { name: "watch", type: "string", value: "interval", description: "Keep running and sync this often, e.g. 15m (at least 1m); logs JSON lines" },
+              ],
+              examples: [
+                "opw provisioning google sync --key key.json --admin admin@example.com --token opw://Ops/SCIM/token --server https://vault.example.com --group engineering@example.com --dry-run",
+                "opw provisioning google sync --all-users --all-groups --watch 15m      # the rest from environment variables",
+              ],
+              run: googleSyncCmd,
+            },
+          ],
+        },
+      ],
     },
     { name: "totp", summary: "Print an item's current one-time password", args: [{ name: "item", required: true }], flags: [VAULT_FLAG], run: totpCmd },
     {

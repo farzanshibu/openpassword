@@ -177,7 +177,7 @@ export function setSshTestKeys(keys: typeof testKeys) {
 }
 
 async function applyAgentSetting() {
-  setApprovalMode(settings().sshApproval);
+  setApprovalMode(settings().sshApproval, settings().sshApprovalAllApps);
   if (!settings().sshAgent) {
     agentError = null;
     await stopAgent();
@@ -215,8 +215,9 @@ export async function sshKeys(): Promise<{ keys: { itemId: string; title: string
 
 export function initSsh() {
   void applyAgentSetting();
-  settingsEvents.on("change", (next: { sshAgent: boolean; sshApproval: string }, prev: { sshAgent: boolean; sshApproval: string }) => {
-    if (next.sshAgent !== prev.sshAgent || next.sshApproval !== prev.sshApproval) void applyAgentSetting();
+  type Watched = { sshAgent: boolean; sshApproval: string; sshApprovalAllApps: boolean };
+  settingsEvents.on("change", (next: Watched, prev: Watched) => {
+    if ((["sshAgent", "sshApproval", "sshApprovalAllApps"] as const).some((k) => next[k] !== prev[k])) void applyAgentSetting();
   });
   // approvals last until OpenPassword locks
   pageEvents.on("state", (s: { phase: string; travelMode?: boolean }, prev: { phase: string; travelMode?: boolean }) => {

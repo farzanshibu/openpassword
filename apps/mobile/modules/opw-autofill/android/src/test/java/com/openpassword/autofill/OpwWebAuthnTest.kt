@@ -79,4 +79,46 @@ class OpwWebAuthnTest {
     assertNull(OpwWebAuthn.pickAlgorithm(request(-257).getJSONArray("pubKeyCredParams")))
     assertTrue(OpwWebAuthn.canUse("") && OpwWebAuthn.canUse("ML-DSA-65") && !OpwWebAuthn.canUse("SLH-DSA"))
   }
+
+  /** the known answers core and the iOS provider are checked with too */
+  @Test fun prfKnownAnswers() {
+    val file = File(System.getProperty("opw.prfVectors") ?: "../../../tests/prf-vectors.json")
+    val all = JSONArray(file.readText()).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+    assertTrue(all.size >= 4)
+    for (v in all) {
+      val hmac = JSONObject().put("uv", v.getString("uv")).put("noUv", v.getString("noUv"))
+      for ((uv, want) in listOf(true to v.getJSONObject("withUv"), false to v.getJSONObject("withoutUv"))) {
+        assertTrue(want.similar(OpwWebAuthn.prf(hmac, v, uv)))
+      }
+    }
+    assertNull(OpwWebAuthn.prf(null, JSONObject().put("first", "AQ")))
+  }
+
+  @Test fun prfOnlyWhenTheSiteAsks() {
+    fun results(json: String) = JSONObject(json).getJSONObject("clientExtensionResults")
+    fun get(secret: JSONObject, prf: JSONObject?) = results(OpwWebAuthn.assert(secret, JSONObject().put("challenge", "YQ").apply { if (prf != null) put("extensions", JSONObject().put("prf", prf)) }, "https://example.com", null, null))
+    val a = JSONObject().put("first", "AQ")
+    val b = JSONObject().put("first", "Ag").put("second", "Aw")
+
+    val plain = OpwWebAuthn.create(request(-7), "https://example.com", null, null)
+    assertFalse(plain.passkey.has("hmac") || plain.secret.has("hmac") || results(plain.responseJson).has("prf"))
+    // a passkey made without PRF has nothing to answer with
+    assertFalse(get(plain.secret, JSONObject().put("eval", a)).getJSONObject("prf").has("results"))
+
+    val asked = OpwWebAuthn.create(request(-7).put("extensions", JSONObject().put("prf", JSONObject())), "https://example.com", null, null)
+    assertTrue(results(asked.responseJson).getJSONObject("prf").getBoolean("enabled"))
+    assertFalse(results(asked.responseJson).getJSONObject("prf").has("results"))
+    val hmac = asked.passkey.getJSONObject("hmac")
+    assertTrue(hmac.similar(asked.secret.getJSONObject("hmac")))
+    assertEquals(32, OpwStore.unb64url(hmac.getString("uv")).size)
+
+    val evaluated = OpwWebAuthn.create(request(-7).put("extensions", JSONObject().put("prf", JSONObject().put("eval", b))), "https://example.com", null, null)
+    val atCreation = results(evaluated.responseJson).getJSONObject("prf").getJSONObject("results")
+    assertTrue(atCreation.similar(get(evaluated.secret, JSONObject().put("eval", b)).getJSONObject("prf").getJSONObject("results")))
+    // its own entry wins over eval; another passkey's entry doesn't count
+    val id = evaluated.credentialId
+    assertTrue(atCreation.similar(get(evaluated.secret, JSONObject().put("eval", a).put("evalByCredential", JSONObject().put(id, b))).getJSONObject("prf").getJSONObject("results")))
+    assertFalse(get(evaluated.secret, JSONObject().put("evalByCredential", JSONObject().put("AQID", b))).getJSONObject("prf").has("results"))
+    assertFalse(get(evaluated.secret, null).has("prf"))
+  }
 }

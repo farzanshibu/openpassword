@@ -17,11 +17,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type BrowserContext, type CDPSession, type Page, type Worker } from "playwright";
 import { ApiClient, KeyRing, applySync, createAccountMaterial, encryptItem, generateSecretKey, getPassword, getUsername, newItem, newVaultRecord, newWebsite, type Item } from "../../../packages/core/src/index.ts";
+import { unattended } from "./unattended.ts";
 
 const arg = (n: string) => (process.argv.includes(`--${n}`) ? process.argv[process.argv.indexOf(`--${n}`) + 1] : undefined);
 const need = (n: string) => arg(n) ?? assert.fail(`--${n} is missing (see the top of this file)`);
 const SHOTS = arg("shots");
-const DIST = process.env.OPENPASSWORD_EXTENSION_DIST ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "../dist");
+const DIST = unattended(process.env.OPENPASSWORD_EXTENSION_DIST ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "../dist"));
 let passed = 0;
 const step = async (name: string, fn: () => Promise<void>) => {
   await fn();

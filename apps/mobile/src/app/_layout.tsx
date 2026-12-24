@@ -95,6 +95,8 @@ function Navigator({ phase }: { phase: Phase }) {
         <Stack.Screen name="item/[id]" options={{ title: "", headerLargeTitleEnabled: false }} />
         <Stack.Screen name="edit" options={{ presentation: "modal", title: t("Edit") }} />
         <Stack.Screen name="new-item" options={{ presentation: "modal", title: t("New Item") }} />
+        <Stack.Screen name="collections" options={{ presentation: "modal", title: t("Collections") }} />
+        <Stack.Screen name="collection" options={{ presentation: "modal", title: t("Collection") }} />
         <Stack.Screen name="generator" options={{ presentation: "modal", title: t("Password Generator") }} />
         <Stack.Screen name="share" options={{ presentation: "modal", title: t("Share Item") }} />
         <Stack.Screen name="add-code" options={{ presentation: "modal", title: t("Add One-Time Password") }} />

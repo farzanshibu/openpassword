@@ -10,7 +10,7 @@ import { CliError, EXIT, usageError } from "../errors.ts";
 import { parseFileMode, readStdin, writeOutputFile } from "../files.ts";
 import { injectTemplate, isReferenceValue, resolveEnvValue } from "../inject.ts";
 import { Masker } from "../mask.ts";
-import { info, isJson, outJson, outRaw } from "../output.ts";
+import { info, isJson, outJson, outRaw, warn } from "../output.ts";
 import { findVault } from "../lookup.ts";
 import { expandEnv, parseRef, resolveRef, resolveText, type ResolveDeps } from "../refs.ts";
 import type { Ctx } from "../session.ts";
@@ -58,7 +58,12 @@ export async function injectCmd(inv: Invocation) {
   if (outFile && fs.existsSync(outFile) && !inv.flags.force) throw usageError(`"${outFile}" already exists.`, "Add --force to overwrite it.");
   const ctx = await openCtx(inv);
   const deps = depsOf(ctx);
-  const { output } = await injectTemplate(text, (ref) => resolveText(deps, ref), undefined, { strict: !!inv.flags.strict });
+  const { output, unsafe } = await injectTemplate(text, (ref) => resolveText(deps, ref), undefined, { strict: !!inv.flags.strict });
+  if (unsafe.length && !inv.flags["no-warning"] && process.env.OPENPASSWORD_INJECT_NO_WARNING !== "1") {
+    // the references are the template's text: nothing that moves the cursor
+    for (const ref of unsafe) warn(`${ref.replace(/[\x00-\x1f\x7f-\x9f]/g, "?")}: the value has characters that can change what the rest of the file means. Check the result.`);
+    info("Use --strict to fail instead, or --no-warning to hide this.");
+  }
   if (outFile) {
     writeOutputFile(outFile, output, { force: true, mode: fileMode(inv) });
     if (isJson()) return outJson({ path: outFile });

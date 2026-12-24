@@ -15,12 +15,13 @@
     "test": "node --experimental-strip-types --no-warnings --test src/shared/*.test.ts",
     "test:e2e": "node build.mjs && node --experimental-strip-types --no-warnings --test --test-concurrency=1 tests/*.e2e.ts",
     "icons": "node build.mjs && electron scripts/render-icons.mjs",
-    "package": "node build.mjs && electron-builder --config electron-builder.yml",
-    "package:mac": "node build.mjs && electron-builder --config electron-builder.yml --mac",
-    "package:mac-arm64": "node build.mjs && electron-builder --config electron-builder.yml --mac dmg zip --arm64",
+    "package": "node build.mjs && node scripts/build-macos-snippets.mjs && electron-builder --config electron-builder.yml",
+    "package:mac": "node build.mjs && node scripts/build-macos-snippets.mjs && electron-builder --config electron-builder.yml --mac",
+    "package:mac-arm64": "node build.mjs && node scripts/build-macos-snippets.mjs && electron-builder --config electron-builder.yml --mac dmg zip --arm64",
     "package:win": "node build.mjs && electron-builder --config electron-builder.yml --win",
     "package:linux": "node build.mjs && electron-builder --config electron-builder.yml --linux",
     "build:autofill": "node scripts/build-macos-autofill.mjs",
+    "build:snippets": "node scripts/build-macos-snippets.mjs",
     "test:native": "node scripts/test-autofill-compat.mjs"
   },
   "devDependencies": {

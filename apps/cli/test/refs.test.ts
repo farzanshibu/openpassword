@@ -109,8 +109,11 @@ test("inject --strict refuses values that could change the file, without showing
   assert.equal((await run("plain-Value_1.2/x=")).output, 'k: "plain-Value_1.2/x="');
   for (const v of ["a\nadmin: true", 'x" y', "it's", "back\\slash", "`id`", "$(id)", "a\u2028b"]) {
     await assert.rejects(run(v), (e: unknown) => e instanceof Error && e.message.startsWith("opw://v/i/f") && !e.message.includes(v));
-    assert.equal((await run(v, false)).output, `k: "${v}"`);
+    const r = await run(v, false);
+    assert.equal(r.output, `k: "${v}"`);
+    assert.deepEqual(r.unsafe, ["opw://v/i/f"], "named, for the warning");
   }
+  assert.deepEqual((await run("plain", false)).unsafe, []);
 });
 
 test("run env values: whole-value references and embedded templates", async () => {

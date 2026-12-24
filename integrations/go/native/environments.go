@@ -69,11 +69,119 @@ func environmentVariables(it *Item) []Variable {
 	return out
 }
 
-// listEnvironments: environments that aren't archived or deleted, by name.
+// VariableInput is a variable to set.
+type VariableInput struct {
+	Name  string
+	Value string
+	// Secret hides the value in the apps unless revealed. Nil keeps what the variable was; a new one is secret.
+	Secret *bool
+}
+
+// NewEnvironment describes an environment to create.
+type NewEnvironment struct {
+	Name string
+	// Vault is a name or id; empty for the Personal vault (or the only one the service account can use).
+	Vault     string
+	Variables []VariableInput
+	Notes     string
+	Tags      []string
+}
+
+func checkVariables(vars []VariableInput) error {
+	for _, v := range vars {
+		if !envName.MatchString(v.Name) {
+			// not quoted: it may be a value in the wrong place
+			return newError(CodeInvalid, "Invalid variable name.").withHint("Letters, digits, _ . and -, not starting with a digit, . or -.")
+		}
+	}
+	return nil
+}
+
+func isVariable(f *Field) bool {
+	return slices.Contains(variableTypes, f.Type) && envName.MatchString(f.Label)
+}
+
+// setVariables is environments.ts setEnvironmentVariables: variables that exist change where they are, new ones go
+// at the end of the first section. replace also removes every variable not listed (other fields stay).
+func setVariables(it *Item, vars []VariableInput, replace bool) error {
+	if err := checkVariables(vars); err != nil {
+		return err
+	}
+	pending := map[string]VariableInput{}
+	var order []string
+	for _, v := range vars {
+		if _, ok := pending[v.Name]; !ok {
+			order = append(order, v.Name)
+		}
+		pending[v.Name] = v
+	}
+	done := map[string]bool{}
+	for s := range it.Sections {
+		fields := []Field{}
+		for _, f := range it.Sections[s].Fields {
+			if !isVariable(&f) {
+				fields = append(fields, f)
+				continue
+			}
+			next, ok := pending[f.Label]
+			switch {
+			case ok && !done[f.Label]:
+				done[f.Label] = true
+				if next.Secret != nil {
+					f.Type = FieldText
+					if *next.Secret {
+						f.Type = FieldConcealed
+					}
+				}
+				f.Value = next.Value
+				fields = append(fields, f)
+			case done[f.Label]:
+				// a second field with a name already set would be ignored anyway
+			case !replace:
+				fields = append(fields, f)
+			}
+		}
+		it.Sections[s].Fields = fields
+	}
+	if len(it.Sections) == 0 {
+		it.Sections = []Section{{ID: "main"}}
+	}
+	for _, name := range order {
+		if done[name] {
+			continue
+		}
+		v := pending[name]
+		f := Field{ID: newID(), Type: FieldConcealed, Label: name, Value: v.Value}
+		if v.Secret != nil && !*v.Secret {
+			f.Type = FieldText
+		}
+		it.Sections[0].Fields = append(it.Sections[0].Fields, f)
+	}
+	return nil
+}
+
+// removeVariables is environments.ts removeEnvironmentVariables.
+func removeVariables(it *Item, names []string) {
+	for s := range it.Sections {
+		it.Sections[s].Fields = slices.DeleteFunc(it.Sections[s].Fields, func(f Field) bool { return isVariable(&f) && slices.Contains(names, f.Label) })
+	}
+}
+
+// requireFreeName refuses a name another environment of the vault has (names are compared without case).
+func (d *dataset) requireFreeName(vault *Vault, name, selfID string) error {
+	for _, i := range d.listEnvironments(vault) {
+		if i.ID != selfID && jsEqualFold(i.Title, name) {
+			return newError(CodeInvalid, "There's already an environment %q in %q.", name, vault.Name)
+		}
+	}
+	return nil
+}
+
+// listEnvironments: environments that aren't archived, deleted or templates, by name.
 func (d *dataset) listEnvironments(vault *Vault) []*Item {
 	var out []*Item
 	for _, i := range d.items {
-		if i.Category == "ENVIRONMENT" && !i.trashed() && !i.archived() && (vault == nil || i.VaultID == vault.ID) {
+		if i.Category == "ENVIRONMENT" && !i.trashed() && !i.archived() && !i.Template && (vault == nil || i.VaultID == vault.ID) {
 			out = append(out, i)
 		}
 	}
@@ -133,6 +241,12 @@ func (d *dataset) environment(i *Item) (*Environment, error) {
 		}
 		return nil, newError(CodeForbidden, "Your permissions in %q don't include viewing and copying passwords, which the secret variables of %q need.", name, i.Title)
 	}
+	return d.ownEnvironment(i), nil
+}
+
+// ownEnvironment is environment without the permission check: for values the caller could read, or gave.
+func (d *dataset) ownEnvironment(i *Item) *Environment {
+	vars := environmentVariables(i)
 	values := map[string]string{}
 	for _, v := range vars {
 		values[v.Name] = v.Value
@@ -140,5 +254,5 @@ func (d *dataset) environment(i *Item) (*Environment, error) {
 	return &Environment{
 		ID: i.ID, Name: i.Title, Vault: NamedRef{ID: i.VaultID, Name: d.vaultName(i.VaultID)}, Notes: i.Notes,
 		Variables: vars, Values: values, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt,
-	}, nil
+	}
 }

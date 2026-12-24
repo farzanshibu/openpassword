@@ -1,13 +1,13 @@
 /**
  * plugin list|init|inspect|clear|run|create|delete — shell plugins: give command-line tools (gh, aws, stripe, psql…)
- * their credentials from OpenPassword, as environment variables for that one process. A variable of a user's own
- * plugin (custom-plugins.ts) can instead hold the path of a temporary file that is removed when the tool exits.
+ * their credentials from OpenPassword, as environment variables for that one process. A variable can
+ * instead hold the path of a temporary file (or its folder) that is removed when the tool exits.
  *
  * Configuration (<config>/plugins.json) holds no secrets: for each plugin and scope (global, or a directory and
  * everything below it), the item's id and, for each variable, the id of the field it comes from. Aliases for the
  * configured tools are written to <config>/plugins.sh and plugins.fish (source one from your shell profile).
  */
-import { allFields, newItem, parseOtp, totp, type CategoryId, type Field, type Item } from "@openpassword/core";
+import { allFields, isTemplate, newItem, parseOtp, totp, type CategoryId, type Field, type Item } from "@openpassword/core";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -249,7 +249,7 @@ function candidates(ctx: Ctx, plugin: PluginDef): Item[] {
     return (words.some((w) => hay.includes(w)) ? 2 : 0) + (i.category === plugin.category ? 1 : 0);
   };
   return Object.values(ctx.items)
-    .filter((i) => !i.trashedAt && !i.archivedAt)
+    .filter((i) => !i.trashedAt && !i.archivedAt && !isTemplate(i))
     .filter((i) => {
       try {
         mapVars(plugin, i, {});
@@ -403,14 +403,14 @@ export async function pluginClearCmd(inv: Invocation) {
 const SIGNALS: NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT"];
 
 /** Secrets a tool wants as files: written to a private temporary directory, removed when the tool is done. */
-function writeSecretFiles(files: { env: string; name: string; data: Uint8Array }[], dir: string, env: NodeJS.ProcessEnv) {
+export function writeSecretFiles(files: { env: string; name: string; folder?: boolean; data: Uint8Array }[], dir: string, env: NodeJS.ProcessEnv) {
   for (const f of files) {
     // one directory per variable, so that two can use the same file name
     const sub = path.join(dir, f.env);
     fs.mkdirSync(sub, { mode: 0o700 });
     const file = path.join(sub, f.name);
     fs.writeFileSync(file, f.data, { mode: 0o600, flag: "wx" });
-    env[f.env] = file;
+    env[f.env] = f.folder ? sub : file;
   }
 }
 
@@ -434,7 +434,7 @@ export async function pluginRunCmd(inv: Invocation): Promise<number> {
   const env: NodeJS.ProcessEnv = { ...process.env };
   // the tool gets its own credentials, not the opw session
   for (const k of Object.keys(env)) if (k.startsWith("OPENPASSWORD_SESSION_") || k === "OPENPASSWORD_SERVICE_ACCOUNT_TOKEN") delete env[k];
-  const files: { env: string; name: string; data: Uint8Array }[] = [];
+  const files: { env: string; name: string; folder?: boolean; data: Uint8Array }[] = [];
   ctx.used(item, "fill", "other");
   for (const m of entry.vars) {
     // only variables the plugin still declares
@@ -447,7 +447,7 @@ export async function pluginRunCmd(inv: Invocation): Promise<number> {
       if (!v.optional) throw new CliError(`"${item.title}" has no value in "${m.label}" (for ${m.env}).`, { exit: EXIT.NOT_FOUND, code: "not_found", hint: `Fill it in, or run "opw plugin init ${plugin.id}" again.` });
       continue;
     }
-    if (v.file) files.push({ env: m.env, name: v.file, data: attachment ?? Buffer.from(value, "utf8") });
+    if (v.file) files.push({ env: m.env, name: v.file, folder: v.folder, data: attachment ?? Buffer.from(value, "utf8") });
     else if (value.includes("\0")) throw new CliError(`"${m.label}" holds binary data, which can't go in ${m.env}.`);
     else env[m.env] = value;
   }

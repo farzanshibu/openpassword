@@ -73,7 +73,7 @@ export function sameSite(url: string, r: SaveRequest): boolean {
 
 /** active logins (and passwords) for the request's site or app */
 export function loginsFor(r: SaveRequest, items: Item[]): Item[] {
-  return items.filter((i) => itemState(i) === "active" && (i.category === "LOGIN" || i.category === "PASSWORD") && i.websites.some((w) => sameSite(w.url, r)));
+  return items.filter((i) => itemState(i) === "active" && !i.template && (i.category === "LOGIN" || i.category === "PASSWORD") && i.websites.some((w) => sameSite(w.url, r)));
 }
 
 export type SaveVerdict = "duplicate" | "new" | "ask";

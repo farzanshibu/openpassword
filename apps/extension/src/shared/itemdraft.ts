@@ -9,6 +9,7 @@ import {
   PICKER_ORDER,
   hostname,
   isEnvName,
+  itemFromTemplate,
   normalizeUrl,
   vaultCan,
   type CategoryId,
@@ -35,6 +36,13 @@ export interface ItemDraft {
 const EDITED = ["title", "sections", "websites", "notes", "tags", "favorite"] as const;
 
 export const isDirty = (d: ItemDraft): boolean => d.vaultId !== d.initial.vaultId || EDITED.some((k) => JSON.stringify(d.item[k]) !== JSON.stringify(d.initial[k]));
+
+/** A new item's draft from a template. What the popup only has a placeholder for (a view-only vault) starts empty. */
+export function templateDraft(template: Item, vault: { id: string; accountId?: string }): ItemDraft {
+  const item = itemFromTemplate(template, vault.id);
+  item.sections = item.sections.map((s) => ({ ...s, fields: s.fields.map((f) => (f.value === HIDDEN_VALUE ? { ...f, value: "" } : f)) }));
+  return { mode: "new", item, initial: structuredClone(item), vaultId: vault.id, accountId: vault.accountId };
+}
 
 // ───────────── environments (as in the web app's environment.tsx) ─────────────
 

@@ -230,6 +230,7 @@ async function savePasskey(ev: PasskeyEvent) {
       (i) =>
         canEdit(i.vaultId) &&
         itemState(i) === "active" &&
+        !i.template &&
         i.category === "LOGIN" &&
         getUsername(i) === pk.userName &&
         i.websites.some((w) => host(w.url) === pk.rpId || host(w.url).endsWith("." + pk.rpId)) &&

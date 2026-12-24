@@ -1,5 +1,5 @@
 /** Which saved logins belong to a page, honouring each website's autofill behaviour. */
-import { allFields, getOtpField, getPassword, getUsername, iconDomain, isLocalhost, newWebsite, itemState, normalizeUrl, primaryUrl, type Item, type Website } from "@openpassword/core";
+import { allFields, getOtpField, getPassword, getUsername, iconDomain, isLocalhost, isTemplate, newWebsite, itemState, normalizeUrl, primaryUrl, type Item, type Website } from "@openpassword/core";
 import { isOwnSubdomain, isPublicSuffix, registrableDomain } from "./psl.ts";
 
 export { isPublicSuffix, registrableDomain };
@@ -53,7 +53,7 @@ export function websiteMatch(w: Website, page: URL): MatchQuality {
 
 export function itemMatch(item: Item, pageUrl: string): MatchQuality {
   const page = parseUrl(pageUrl);
-  if (!page || itemState(item) !== "active") return 0;
+  if (!page || isTemplate(item) || itemState(item) !== "active") return 0;
   let best: MatchQuality = 0;
   for (const w of item.websites) {
     const q = websiteMatch(w, page);
@@ -105,4 +105,17 @@ export function summarize(item: Item): LoginSummary {
     hasPasskey: allFields(item).some((f) => f.type === "passkey" && f.passkey),
     iconDomain: iconDomain(primaryUrl(item)),
   };
+}
+
+/** Passkeys to choose from: favourites first, then the ones used last. */
+export function passkeyOrder<T extends { item: Pick<Item, "id" | "favorite" | "updatedAt"> }>(list: readonly T[], lastUsed: Record<string, number>): T[] {
+  return [...list].sort(({ item: a }, { item: b }) => Number(!!b.favorite) - Number(!!a.favorite) || (lastUsed[b.id] ?? 0) - (lastUsed[a.id] ?? 0) || b.updatedAt - a.updatedAt);
+}
+
+/** Is a page part of one of the item's websites? An item without websites fits any page. */
+export function fitsWebsites(item: Pick<Item, "websites">, url: string): boolean {
+  const here = parseUrl(url);
+  const sites = item.websites.filter((w) => w.url.trim()).map((w) => parseUrl(normalizeUrl(w.url)));
+  if (!sites.length) return true;
+  return !!here && sites.some((s) => s && (s.hostname === here.hostname || registrableDomain(s.hostname) === registrableDomain(here.hostname)));
 }

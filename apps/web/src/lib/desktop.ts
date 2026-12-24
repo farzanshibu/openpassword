@@ -21,6 +21,21 @@ export interface DesktopVaultState {
   travelMode?: boolean;
   /** changes when SSH keys or their servers do (no names or addresses) */
   sshHosts?: string;
+  /** changes when an item with a text snippet does */
+  snippets?: string;
+}
+
+/** A shortcut in an item (packages/core/src/snippets.ts), without the text it inserts. */
+export interface DesktopSnippet {
+  itemId: string;
+  /** null: it types the notes */
+  fieldId: string | null;
+  shortcut: string;
+  title: string;
+  label: string;
+  vault: string;
+  /** why it doesn't work: in a shared vault (off unless allowed), nothing to type, only filling allowed, another one like it */
+  problem?: "shared" | "empty" | "fill-only" | "clash";
 }
 
 export interface QuickAccessField {
@@ -83,6 +98,12 @@ export type DesktopRequest =
   | { type: "save-ssh-key"; title: string; privateKey: string }
   /** items that expired or are about to; titles only when asked for */
   | { type: "expiring"; titles?: boolean }
+  /** the text snippets; `shared`: also those in vaults other people can edit */
+  | { type: "snippets"; shared?: boolean }
+  /** what a shortcut inserts, when it was just typed */
+  | { type: "snippet-text"; itemId: string; fieldId: string | null; shortcut: string }
+  /** a one-time password link was opened: ask which login it's for */
+  | { type: "add-code"; otp: string }
   /** the account key (base64), for an `opw signin` the person just approved in the desktop app */
   | { type: "cli-unlock-key"; userId: string };
 
@@ -158,6 +179,10 @@ export interface DesktopBridge {
   openQuickAccess(): void;
   /** the desktop app's own settings window (SSH agent, updates, start-up) */
   openDesktopSettings?(): void;
+  /** this app can type text snippets (macOS) */
+  readonly textSnippets?: boolean;
+  /** this app opens one-time password links: macOS's "Set Up Codes In" */
+  readonly codeLinks?: boolean;
   /** copies a secret from the main process, which clears it after `clearSeconds` even when no window has focus */
   clipboard?: {
     copySecret(text: string, clearSeconds: number): Promise<void>;

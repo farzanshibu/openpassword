@@ -15,13 +15,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type CDPSession, type Page } from "playwright";
 import { ApiClient, createAccountMaterial, encryptItem, generateSecretKey, newItem, newVaultRecord, newWebsite, parseOtp, totp, type Item } from "../../../packages/core/src/index.ts";
+import { unattended } from "./unattended.ts";
 
 const arg = (n: string) => (process.argv.includes(`--${n}`) ? process.argv[process.argv.indexOf(`--${n}`) + 1] : undefined);
 const BASE = arg("server") ?? "http://127.0.0.1:3000";
 const DATA = arg("data") ?? path.join(process.cwd(), ".data");
 const SHOTS = arg("shots");
 /** (OPENPASSWORD_EXTENSION_DIST: a build of your own, see build.mjs --out) */
-const DIST = process.env.OPENPASSWORD_EXTENSION_DIST ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "../dist");
+const DIST = unattended(process.env.OPENPASSWORD_EXTENSION_DIST ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "../dist"));
 let passed = 0;
 const step = async (name: string, fn: () => Promise<void>) => {
   await fn();
@@ -51,6 +52,16 @@ const PAGES: Record<string, string> = {
   "/news": `<h1>Blog</h1><form id="newsletter-form" method="post" action="/done"><input type="email" name="email" placeholder="Your email"><button>Subscribe</button></form>`,
   "/ignored": `<div data-1p-ignore><form method="post" action="/done"><input name="username" autocomplete="username"><input type="password" name="password"><button>Log in</button></form></div>`,
   "/done": `<h1>Done</h1>`,
+  "/signup": `<form method="post" action="/done"><input name="username" autocomplete="username"><input type="password" name="a" autocomplete="new-password"><input type="password" name="b" autocomplete="new-password"><button>Sign up</button></form>`,
+  "/address": `<form method="post" action="/done"><label>Your email <input type="email" name="email"></label><button>Save</button></form>`,
+  // a code field that submits by itself when it's full
+  "/code": `<form id="f" method="post" action="/done"><label>Steam Guard code <input name="auth_code" autocomplete="one-time-code" maxlength="5"></label><button>Verify</button></form>
+    <script>f.auth_code.addEventListener("input", (e) => { if (e.target.value.length === 5) setTimeout(() => f.requestSubmit(), 50); });</script>`,
+  // a single-page app: signing in only takes the form away
+  "/spa": `<div id="app"><form><input name="username" autocomplete="username"><input type="password" name="password"><button>Log in</button></form></div>`,
+  // a page that never stops changing
+  "/busy": `<form><input name="username" autocomplete="username"><input type="password" name="password"><button>Log in</button></form><div id="feed"></div>
+    <script>setInterval(() => { for (let i = 0; i < 40; i++) { const d = document.createElement("div"); d.innerHTML = "<span>row</span><input name=cell>"; feed.append(d); } while (feed.children.length > 3000) feed.firstChild.remove(); }, 10);</script>`,
 };
 const server = http.createServer((req, res) => {
   let body = "";
@@ -152,6 +163,14 @@ async function clickUi(page: Page, label: string) {
 }
 const ours = (page: Page) => page.frames().filter((f) => f.url().startsWith(`chrome-extension://${ID}/frame.html`));
 const menuText = async (page: Page) => (await Promise.all(ours(page).map((f) => f.locator("body").innerText().catch(() => "")))).join("\n");
+/** a button of a dialog, in the extension's own frame */
+async function clickDialog(page: Page, label: string) {
+  const f = await until(`"${label}" in a dialog`, async () => {
+    for (const x of ours(page)) if (await x.getByRole("button", { name: label, exact: true }).count().catch(() => 0)) return x;
+  });
+  await sleep(700); // (a dialog that has only just appeared doesn't take clicks)
+  await f.getByRole("button", { name: label, exact: true }).click();
+}
 const open = async (url: string) => {
   const p = await context.newPage();
   await p.goto(url);
@@ -334,6 +353,186 @@ try {
     assert.deepEqual([sent.get("username"), sent.get("password"), sent.get("how")], ["alice", SHOP_PW, "password"]);
     await p.close();
     await setting({ autoSignIn: false });
+  });
+
+  await step("a site that sends the one-time code by itself gets it once", async () => {
+    await setting({ autoSignIn: true });
+    const p = await open(at("steam", "/code"));
+    await p.focus("input[name=auth_code]");
+    await until("the code", async () => /Steam/.test(await menuText(p)));
+    await p.keyboard.press("ArrowDown");
+    await p.keyboard.press("Enter");
+    await until("the form", () => posts.length > 0);
+    await sleep(2500);
+    assert.equal(posts.length, 1, "sent once");
+    const code = new URLSearchParams(posts.pop()!.body).get("auth_code");
+    const now = Date.now();
+    const codes = await Promise.all([now, now - 30_000].map(async (n) => (await totp(parseOtp(STEAM)!, n)).code));
+    assert.ok(codes.includes(code!), code!);
+    await p.close();
+    await setting({ autoSignIn: false });
+  });
+
+  await step("“Suggest emails and usernames”: off, only sign-ins get suggestions by themselves", async () => {
+    const shown = async (p: Page, sel: string) => {
+      await p.focus(sel);
+      return until("the menu", () => ours(p).length > 0, 4000).then(() => true, () => false);
+    };
+    const pages = [["/signup", "input[name=username]", false], ["/address", "input[name=email]", false], ["/login", "input[name=username]", true]] as const;
+    for (const on of [true, false]) {
+      await setting({ suggestUsernames: on });
+      for (const [url, sel, signIn] of pages) {
+        const p = await open(at("shop", url));
+        assert.equal(await shown(p, sel), on || signIn, `${url} ${on}`);
+        if (!on && !signIn) {
+          await p.keyboard.press("ArrowDown");
+          await until("the menu when asked for", () => ours(p).length > 0);
+        }
+        await p.close();
+      }
+    }
+    await setting({ suggestUsernames: true });
+  });
+
+  await step("passkeys with the PRF extension: made, used, and only when the site asks", async () => {
+    const p = await open(at("prf", "/home"));
+    const capabilities = await p.evaluate(() => (PublicKeyCredential as unknown as { getClientCapabilities(): Promise<Record<string, boolean>> }).getClientCapabilities());
+    assert.equal(capabilities["extension:prf"], true);
+    /** runs in the page; ArrayBuffers come back as hex, and what isn't one as its type */
+    const create = (extensions: object | undefined) =>
+      p.evaluate(async (ext) => {
+        const bytes = (x: unknown): unknown => (typeof x === "string" && x.startsWith("bytes:") ? new TextEncoder().encode(x.slice(6)) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, bytes(v)])) : x);
+        const hex = (x: unknown): unknown => (x instanceof ArrayBuffer ? [...new Uint8Array(x)].map((b) => b.toString(16).padStart(2, "0")).join("") : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, hex(v)])) : x);
+        const c = (await navigator.credentials.create({
+          publicKey: { rp: { name: "Prf" }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "erin", displayName: "Erin" }, challenge: crypto.getRandomValues(new Uint8Array(32)), pubKeyCredParams: [{ type: "public-key", alg: -7 }], authenticatorSelection: { residentKey: "required" }, extensions: bytes(ext) as AuthenticationExtensionsClientInputs },
+        })) as PublicKeyCredential;
+        return { id: c.id, out: hex(c.getClientExtensionResults()) as any, json: (c.toJSON() as any).clientExtensionResults };
+      }, extensions);
+    const get = (id: string, extensions: object | undefined) =>
+      p.evaluate(
+        async ([id, ext]) => {
+          const bytes = (x: unknown): unknown => (typeof x === "string" && x.startsWith("bytes:") ? new TextEncoder().encode(x.slice(6)) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, bytes(v)])) : x);
+          const hex = (x: unknown): unknown => (x instanceof ArrayBuffer ? [...new Uint8Array(x)].map((b) => b.toString(16).padStart(2, "0")).join("") : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, hex(v)])) : x);
+          const raw = Uint8Array.from(atob((id as string).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+          const c = (await navigator.credentials.get({
+            publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: "public-key", id: raw }], extensions: bytes(ext) as AuthenticationExtensionsClientInputs },
+          })) as PublicKeyCredential;
+          return { out: hex(c.getClientExtensionResults()) as any, json: (c.toJSON() as any).clientExtensionResults };
+        },
+        [id, extensions] as const,
+      );
+    const approve = async <T>(label: string, run: Promise<T>) => {
+      run.catch(() => {});
+      await clickDialog(p, label);
+      return run;
+    };
+    const SAVE = "Save passkey";
+    const USE = "Sign in";
+    const made = await approve(SAVE, create({ prf: { eval: { first: "bytes:one", second: "bytes:two" } } }));
+    assert.equal(made.out.prf.enabled, true);
+    assert.match(made.out.prf.results.first, /^[0-9a-f]{64}$/);
+    assert.notEqual(made.out.prf.results.first, made.out.prf.results.second);
+    assert.equal(made.json.prf.enabled, true);
+    const used = await approve(USE, get(made.id, { prf: { eval: { first: "bytes:two" }, evalByCredential: { [made.id]: { first: "bytes:one" } } } }));
+    assert.deepEqual(used.out.prf, { results: { first: made.out.prf.results.first } }, "the same secret, by credential id");
+    assert.equal(Buffer.from(used.json.prf.results.first, "base64url").toString("hex"), made.out.prf.results.first);
+    const quiet = await approve(USE, get(made.id, undefined));
+    assert.ok(!("prf" in quiet.out) && !("prf" in quiet.json), "nothing the site didn't ask for");
+    const plain = await approve(SAVE, create(undefined));
+    assert.ok(!("prf" in plain.out));
+    const old = await approve(USE, get(plain.id, { prf: { eval: { first: "bytes:one" } } }));
+    assert.deepEqual(old.out.prf, {}, "a passkey made without PRF has no results");
+    const enabled = await approve(SAVE, create({ prf: {} }));
+    assert.deepEqual(enabled.out.prf, { enabled: true });
+    const error = (r: Promise<unknown>) => r.then(() => "none", (e: Error) => /NotSupportedError|SyntaxError/.exec(String(e))?.[0] ?? String(e));
+    assert.equal(await error(create({ prf: { evalByCredential: { [made.id]: { first: "bytes:x" } } } })), "NotSupportedError");
+    assert.equal(await error(get(made.id, { prf: { evalByCredential: { "not base64!": { first: "bytes:x" } } } })), "SyntaxError");
+    assert.equal(await error(get(made.id, { prf: { evalByCredential: { AAAA: { first: "bytes:x" } } } })), "SyntaxError");
+    await p.close();
+  });
+
+  await step("a new API key on the vendor's own page is offered once; dismissed or saved keys aren't again", async () => {
+    // (every request to github.com is answered here: nothing leaves this computer)
+    let body = "";
+    await context.route("https://github.com/**", (r) => r.fulfill({ contentType: "text/html", body: `<!doctype html><title>Tokens</title>${body}` }));
+    await context.route("https://github.example.net/**", (r) => r.fulfill({ contentType: "text/html", body: `<!doctype html><title>Tokens</title>${body}` }));
+    const page = (k: string) => `<h1>Personal access tokens</h1><p>Make sure to copy your personal access token now. You won't be able to see it again!</p><div><code>${k}</code> <button aria-label="Copy token">Copy</button></div>`;
+    const offered = async (p: Page, ms = 5000) => until("the prompt", async () => /Save API key/.test(await menuText(p)), ms).then(() => true, () => false);
+    const keysSaved = async () => {
+      const q = await popup();
+      const all = await q.evaluate(async () => (await chrome.runtime.sendMessage({ type: "items" })).data.items.filter((i: Item) => i.category === "API_CREDENTIAL"));
+      await q.close();
+      return all as Item[];
+    };
+    const URL1 = "https://github.com/settings/tokens";
+    body = page("ghp_" + "Ab1".repeat(12));
+    let p = await open(URL1);
+    assert.ok(await offered(p), "a new token");
+    assert.ok(!(await menuText(p)).includes("ghp_" + "Ab1".repeat(12)), "the prompt doesn't show the key");
+    await shot(p, "api-key");
+    await clickDialog(p, "Save");
+    const [item] = await until("the item", async () => ((await keysSaved()).length ? keysSaved() : null));
+    const value = (id: string) => item.sections.flatMap((s) => s.fields).find((f) => f.id === id || f.label === id)?.value;
+    assert.equal(value("credential"), "ghp_" + "Ab1".repeat(12));
+    assert.match(item.title, /GitHub/);
+    assert.match(item.websites[0].url, /^https:\/\/github\.com/);
+    await p.close();
+    p = await open(URL1);
+    assert.equal(await offered(p), false, "already in the vault");
+    await p.close();
+    body = page("ghp_" + "Cd2".repeat(12));
+    p = await open(URL1);
+    assert.ok(await offered(p), "another one");
+    await clickDialog(p, "Not now");
+    await p.close();
+    p = await open(URL1);
+    assert.equal(await offered(p), false, "dismissed");
+    await p.close();
+    body = page("ghp_" + "Ef3".repeat(12));
+    for (const url of ["https://github.example.net/settings/tokens", "https://github.com/someone/project/issues/1"]) {
+      p = await open(url);
+      assert.equal(await offered(p, 4000), false, url);
+      await p.close();
+    }
+    body = page("ghp_••••••••••••••••••••••••••••••••Ef3");
+    p = await open(URL1);
+    assert.equal(await offered(p, 4000), false, "masked");
+    await p.close();
+    await setting({ offerToSaveApiKeys: false });
+    body = page("ghp_" + "Ef3".repeat(12));
+    p = await open(URL1);
+    assert.equal(await offered(p, 4000), false, "turned off");
+    await p.close();
+    await setting({ offerToSaveApiKeys: true });
+    assert.equal((await keysSaved()).length, 1);
+    await context.unroute("https://github.com/**");
+    await context.unroute("https://github.example.net/**");
+  });
+
+  await step("the sign-in bar leaves with the form, and a page that keeps changing stays usable", async () => {
+    await setting({ signInBar: true });
+    const p = await open(at("shop", "/spa"));
+    await until("the bar", async () => /Shop/.test((await ui(p)).text));
+    await p.evaluate(() => (document.getElementById("app")!.innerHTML = "<h1>Welcome back</h1>"));
+    await until("the bar to go", async () => !/Shop/.test((await ui(p)).text), 6000);
+    await p.close();
+    const q = await open(at("shop", "/busy"));
+    await until("the bar on a busy page", async () => /Shop/.test((await ui(q)).text));
+    const longest = await q.evaluate(async () => {
+      let last = performance.now();
+      let worst = 0;
+      const end = last + 4000;
+      while (last < end) {
+        await new Promise((r) => setTimeout(r, 0));
+        const now = performance.now();
+        worst = Math.max(worst, now - last);
+        last = now;
+      }
+      return worst;
+    });
+    assert.ok(longest < 1000, `blocked for ${Math.round(longest)} ms`);
+    await q.close();
+    await setting({ signInBar: false });
   });
 
   await step("popup: Watchtower notes, favorites, arrow keys, and “Open and fill”", async () => {

@@ -498,7 +498,7 @@ const TEMPLATE_TEXT = new Set<string>(
   ]).filter(Boolean),
 );
 // labels the apps add to items themselves (websites, sign-in methods, related items, imported extras)
-for (const label of [msg("website"), msg("sign in with"), msg("related item"), msg("one-time password"), msg("notes"), msg("password"), msg("username"), msg("email"), msg("passkey"), msg("sign-in address"), msg("Secret Key")]) TEMPLATE_TEXT.add(label);
+for (const label of [msg("website"), msg("sign in with"), msg("related item"), msg("one-time password"), msg("notes"), msg("password"), msg("username"), msg("email"), msg("passkey"), msg("sign-in address"), msg("Secret Key"), msg("Text snippet"), msg("shortcut")]) TEMPLATE_TEXT.add(label);
 
 /** A field label, section title or menu value, in the display language if it came from a template. */
 export const templateText = (text: string): string => (TEMPLATE_TEXT.has(text) ? t(text) : text);

@@ -1,6 +1,8 @@
 import { parseOtp } from "@openpassword/core";
 import { t } from "@openpassword/core/i18n/index";
 import jsQR from "jsqr";
+import type { Item } from "@openpassword/core";
+import { displayHost, fitsWebsites } from "../shared/match.ts";
 import { ExtError } from "../shared/messages.ts";
 
 type Region = [x: number, y: number, w: number, h: number];
@@ -32,10 +34,11 @@ async function readOtp(src: string): Promise<string | null> {
   return null;
 }
 
-/** Scans what the tab shows for a setup QR code. The picture is read here and thrown away. */
-export async function scanTab(tabId: number): Promise<string> {
+/** Scans what the tab shows for a setup QR code of the item's website. The picture is read here and thrown away. */
+export async function scanTab(tabId: number, item: Pick<Item, "websites">): Promise<string> {
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (!tab?.active) throw new ExtError(t("Switch to the tab with the QR code, then scan again."));
+  if (!fitsWebsites(item, tab.url ?? "")) throw new ExtError(t("This page is {host}, which isn't a website of this item. Open its own website to scan the QR code.", { host: displayHost(tab.url ?? "") }));
   let shot: string;
   try {
     shot = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });

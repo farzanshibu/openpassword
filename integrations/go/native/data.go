@@ -300,7 +300,7 @@ func (d *dataset) findItem(q string, o itemQuery) (*Item, error) {
 	}
 	var active, other []*Item
 	for _, i := range d.sortedItems() {
-		if !inScope(i) || (i.trashed() && !o.includeTrashed) {
+		if !inScope(i) || i.Template || (i.trashed() && !o.includeTrashed) {
 			continue
 		}
 		switch {

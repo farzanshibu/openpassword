@@ -28,5 +28,8 @@ contextBridge.exposeInMainWorld("prefs", {
   allowExtension: call(CH.prefsBrowserAllow),
   disallowExtension: call(CH.prefsBrowserDisallow),
   forgetBrowser: call(CH.prefsBrowserForget),
+  addSnippetApp: call(CH.prefsSnippetAppAdd),
+  removeSnippetApp: call(CH.prefsSnippetAppRemove),
+  openSnippet: call(CH.prefsSnippetOpen),
   onChanged: (fn: () => void) => void ipcRenderer.on(CH.prefsChanged, () => fn()),
 });

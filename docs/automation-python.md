@@ -65,6 +65,12 @@ with Client.from_token() as opw:  # OPENPASSWORD_SERVICE_ACCOUNT_TOKEN, or Clien
     )
     opw.update_item(new.id, fields=[FieldInput("credential", rotated)], remove_fields=["hostname"])
     opw.delete_item(new.id)          # to Recently Deleted; archive=True or permanent=True
+
+    opw.create_environment("Worker", vault="Production", variables={"TOKEN": token, "LOG_LEVEL": {"value": "info", "secret": False}})
+    opw.set_variables("Worker", {"TOKEN": rotated})      # the others stay; replace=True drops them
+    opw.unset_variables("Worker", ["LOG_LEVEL"])
+    opw.rename_environment("Worker", "Jobs")
+    opw.delete_environment("Jobs")                       # to Recently Deleted; permanent=True
 ```
 
 A person can sign in too: `Client.from_credentials("https://vault.example.com", email, secret_key, password,
@@ -87,11 +93,12 @@ leaving the `with` block, signs out.
 | `Client.from_credentials(server, email, secret_key, password, *, two_factor=None, …)` | sign in as a person |
 | `resolve()`, `resolve_bytes()`, `resolve_many()`, `inject()` | `opw://` references, with the same rules and messages as `opw read` |
 | `list_vaults()`, `get_vault()` | `vault.permissions` (bitmask), `vault.permission_names`, `vault.can("view_and_copy_passwords")` |
-| `list_items(vault, *, categories, tags, favorite, search, include_archived, include_deleted)` | summaries, no values |
+| `list_items(vault, *, categories, tags, favorite, search, include_archived, include_deleted, templates)` | summaries, no values; `templates=True` lists only item templates, which are left out otherwise |
 | `get_item(item, vault=None)` | one decrypted item, by id, title or website host |
 | `create_item()`, `update_item()`, `delete_item()`, `restore_item()` | the previous version goes into the item's history, as in the apps |
 | `get_file(item, *, file_name=None)` | an attachment, checked against the digest the item holds |
-| `list_environments()`, `get_environment()` | environments (read only) |
+| `list_environments()`, `get_environment()` | environments: variable names, or names and values |
+| `create_environment()`, `rename_environment()`, `set_variables()`, `unset_variables()`, `delete_environment()` | new variables are secret unless given as `{"value": …, "secret": False}` |
 | `sync(full=False)`, `close()` | |
 
 Fields are found by label (ignoring case) or id. A new field without a type is plain text unless it's called
@@ -114,7 +121,7 @@ that meets a change made elsewhere is synced and applied again, twice at most.
   an X-Wing wrap stays secret as long as X25519 (OpenSSL, through `cryptography`) holds.
 
 **Not in the native SDK** (use the TypeScript SDK or `opw`): creating, sharing or deleting vaults, share links,
-changing environments, generating passwords, "Sign in with …" fields, reusing an `opw signin` session, and item
+generating passwords, "Sign in with …" fields, reusing an `opw signin` session, and item
 usage reports.
 
 ### Connect client (`openpassword_connect`)

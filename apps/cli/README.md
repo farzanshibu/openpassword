@@ -182,8 +182,8 @@ server rejects the session.
 ## Shell plugins
 
 Shell plugins give command-line tools their credentials from OpenPassword as environment variables — only for the
-one process, never exported to your shell, and never written to disk (unless a plugin of your own asks for a
-file):
+one process, never exported to your shell, and not written to disk. (Tools that only read a file, such as `akamai`,
+`exercism` or a plugin of your own that asks for one, get a private temporary file that is removed when they exit.)
 
 ```sh
 opw plugin init gh --item "GitHub token"       # once: which item (and fields) the tool's variables come from
@@ -214,7 +214,16 @@ CIRCLECI_CLI_TOKEN for the 0.1.x CLI), `linode`, `cargo`, `twilio`,
 `deployctl`, `fastly`, `scw`, `vultr-cli`, `b2`, `openstack`, `govc`, `atlas`, `sonar-scanner`, `semgrep`,
 `codecov`, `cachix`, `cloudsmith`, `twine`, `poetry`, `uv`, `gem`, `replicate`, `gemini`, `restic`, `borg`,
 `rclone`, `redis-cli`, `influx`, `mysql`/mysqldump (MYSQL_PWD, MYSQL_HOST, MYSQL_TCP_PORT — pass the user with
-`-u`; only `mysql` itself reads MYSQL_HOST), `sqlcmd`, `snowsql`. `opw plugin list` has the full table, with every variable.
+`-u`; only `mysql` itself reads MYSQL_HOST), `sqlcmd`, `snowsql`, `cockroach` (COCKROACH_HOST, COCKROACH_PORT,
+COCKROACH_DATABASE, COCKROACH_USER, PGPASSWORD), `duckdb` (motherduck_token), `loclx` (ACCESS_TOKEN), `octopus`
+(OCTOPUS_URL, OCTOPUS_API_KEY, OCTOPUS_SPACE) and the older `octo`, `bao` (BAO_TOKEN, BAO_ADDR, BAO_NAMESPACE),
+`postman`, `spacectl` (SPACELIFT_API_KEY_ENDPOINT, SPACELIFT_API_KEY_ID, SPACELIFT_API_KEY_SECRET), `stackhero`,
+`grok` (XAI_API_KEY), `localstack`, `src` (SRC_ACCESS_TOKEN, SRC_ENDPOINT), `tea` (GITEA_TOKEN,
+GITEA_INSTANCE_URL), `argo` (ARGO_TOKEN, ARGO_SERVER), `akamai` (attach your `.edgerc` file; AKAMAI_EDGERC,
+AKAMAI_EDGERC_SECTION), `exercism` (attach your `user.json`; EXERCISM_CONFIG_HOME). `opw plugin list` has the full table, with every variable.
+
+When a command names another server than the item's (`bao -address`, `octopus --server`, `src -endpoint`,
+`cockroach --host`, `argocd --server`…), the tool runs without the item's credentials, and opw says so.
 
 ### Your own plugins
 
@@ -296,11 +305,29 @@ curl -H "Authorization: Bearer opwc_…" "http://127.0.0.1:8484/v1/secrets?ref=o
 Endpoints (health, secrets, vaults, items), access tokens, Docker Compose and the security model:
 **[docs/connect.md](../../docs/connect.md)**.
 
-## opw scim-bridge: SCIM provisioning
+## SCIM provisioning: opw scim-bridge and opw provisioning
 
 `OPENPASSWORD_SERVICE_ACCOUNT_TOKEN=opw_sa_… opw scim-bridge` confirms the people your identity provider invites and keeps
 group keys in step with its groups. It needs a bridge account an owner creates in the admin console. Setup for Okta,
 Entra ID and Google: **[docs/scim.md](../../docs/scim.md)**.
+
+`opw provisioning google sync` brings people and groups from Google Workspace into OpenPassword. It reads Google's
+directory (read-only) and drives the server's SCIM endpoint; the bridge is still needed to hand out keys.
+
+```sh
+export OPENPASSWORD_SERVER=https://vault.example.com OPENPASSWORD_GOOGLE_ADMIN=admin@example.com
+opw provisioning google sync --key google-key.json --token scim-token.txt --group eng@example.com --dry-run
+opw provisioning google sync --key google-key.json --token scim-token.txt --group eng@example.com --watch 15m
+```
+
+| Flag | |
+| --- | --- |
+| `--key <file\|opw://…>`, `--token <file\|opw://…>` | The Google service account's JSON key and the SCIM token; or `OPENPASSWORD_GOOGLE_KEY` and `OPENPASSWORD_SCIM_TOKEN` |
+| `--admin <email>`, `--server <url>` | The Google administrator to read as, and the OpenPassword server; or `OPENPASSWORD_GOOGLE_ADMIN` and `OPENPASSWORD_SERVER` |
+| `--group <email>` (repeatable), `--all-groups`, `--all-users` | Who to sync |
+| `--max-suspend <percent>` | Stop without changing anything when more people than this would be suspended (default 20) |
+| `--take-over <email>` (repeatable) | Manage someone another provider manages now |
+| `--dry-run`, `--watch <1m–7d>` | Only show the changes; or keep running |
 
 ## AI agents: opw mcp serve and opw agent hook
 
@@ -388,9 +415,9 @@ a group that has no keys yet are done in the web app.
 
 | Command | |
 | --- | --- |
-| `opw item list` | `--vault`, `--categories login,password`, `--tags Work` (nested tags included), `--favorite`, `--include-archive`, `--include-deleted`, `--search <text>`, `--query <search>` (the apps' search, with filters such as `=passkey`, `=otp`, `=location`, `=tag:Work`, `=vault:Personal`) |
+| `opw item list` | `--templates` lists item templates instead; `--vault`, `--categories login,password`, `--tags Work` (nested tags included), `--favorite`, `--include-archive`, `--include-deleted`, `--search <text>`, `--query <search>` (the apps' search, with filters such as `=passkey`, `=otp`, `=location`, `=tag:Work`, `=vault:Personal`) |
 | `opw item get <item>` | `--reveal` shows concealed values; `--fields username,password` / `label=…,type=…,id=…,Section.label`; `--otp` prints the current code |
-| `opw item create [assignments…]` | `--category`, `--title`, `--vault`, `--url` (repeatable), `--tags`, `--[no-]favorite`, `--notes`, `--generate-password[=recipe]`, `--sign-in-with provider[:account]` and `--sign-in-with-item <item>` (repeatable), `--template file\|-`, `--ssh-generate-key`, `--dry-run` |
+| `opw item create [assignments…]` | `--category`, `--title`, `--vault`, `--url` (repeatable), `--tags`, `--[no-]favorite`, `--notes`, `--generate-password[=recipe]`, `--sign-in-with provider[:account]` and `--sign-in-with-item <item>` (repeatable), `--template file\|-`, `--template-item <name\|id>`, `--ssh-generate-key`, `--dry-run` |
 | `opw item edit <item> [assignments…]` | Same flags, plus `--remove-sign-in-with provider[:account]`; the previous version goes into the item's history |
 | `opw item delete <item>` | To Recently Deleted; `--archive`; `--permanent` (with its files) |
 | `opw item restore <item>` | Un-archive / un-delete |
@@ -438,7 +465,7 @@ Attach files to any item with a `file` assignment: `opw item edit Server 'Certs.
 | Command | |
 | --- | --- |
 | `opw read <reference> [-o file] [-n] [--file-mode] [--force]` | Prints one secret (file fields print the file) |
-| `opw inject [-i template] [-o file] [--file-mode] [--force]` | Replaces every `{{ opw://… }}` in a template |
+| `opw inject [-i template] [-o file] [--file-mode] [--force] [--strict\|--no-warning]` | Replaces every `{{ opw://… }}` in a template |
 | `opw run [--environment name]… [--vault] [--env-file .env]… [--no-masking] -- <command>` | Runs a command with an environment's variables, and references in its environment resolved |
 
 `--environment` loads the variables of an [environment](#environments); later ones win: the current environment, then
@@ -448,6 +475,10 @@ the secrets. Its stdout/stderr are piped through a masker that replaces secret v
 `<concealed by OpenPassword>` (best effort: values shorter than 3 characters aren't masked, and a secret that is
 printed in two pieces more than ~150 ms apart can slip through); `--no-masking` passes output through untouched
 (and keeps the child's terminal). The exit code is the child's (127 when the command isn't found).
+
+`inject` puts values in as they are. When one could change the structure of the output (a quote or a line break in a
+JSON or YAML file, say), it prints a warning that names the reference, never the value. `--strict` stops with an error
+instead, and `--no-warning` or `OPENPASSWORD_INJECT_NO_WARNING=1` turns the warning off.
 
 Output files from `read`, `inject` and `document get` are created with mode 0600 (`--file-mode` to change it) and
 aren't overwritten without `--force`.
@@ -460,11 +491,15 @@ Named variables for programs, kept encrypted in a vault: **[docs/environments.md
 | Command | |
 | --- | --- |
 | `opw environment list` | |
-| `opw environment get <env> [--reveal]` | Secret values are hidden without `--reveal` |
+| `opw environment get <env> [--reveal]` | Secret values are hidden without `--reveal`; `--format human\|json\|dotenv` |
 | `opw environment create <name> [KEY=value…]` | `--plain`, `--notes` |
 | `opw environment set <env> KEY=value… ` | A bare `KEY` reads the value from stdin or a hidden prompt; `--plain` / `--secret` |
 | `opw environment unset <env> KEY…` | |
 | `opw environment rename <env> <new name>`, `delete <env>` | `delete`: to Recently Deleted; `--permanent`, `--archive` |
+| `opw environment secret list <env>`, `secret get <env> KEY` | One variable at a time; `get` prints the value. `--format human\|json\|dotenv` |
+| `opw environment secret create <env> KEY[=value]` | Fails if the variable exists; `--plain` |
+| `opw environment secret edit <env> KEY[=value]` | `--name <new name>`, `--plain` / `--secret`; add `--value` to ask for a new value as well |
+| `opw environment secret delete <env> KEY…` | |
 | `opw environment import <env> <file\|->` | From a `.env` file; creates the environment if needed; `--replace`, `--plain` |
 | `opw environment export <env>` | `--format dotenv\|json`, `-o file` (0600), `--force` |
 | `opw environment mount <env> <path>` | A `.env` served through a named pipe, never written to disk (macOS, Linux) |
@@ -551,6 +586,17 @@ printf '%s' '{"category":"api-credential","title":"Stripe","fields":[{"label":"c
   | opw item create --template -
 ```
 
+**Item templates** are items saved in the apps as a starting point for others. They stay out of lists, searches and
+credential pickers. `opw item list --templates` shows them, and `--template-item` starts from one; assignments and
+flags come on top. Values you may not view in that vault are left empty.
+
+```sh
+opw item list --templates
+opw item create --template-item "New server" --title web-3 --vault Engineering 'server=web-3.internal'
+```
+
+The JSON for `--template`:
+
 ```json
 {
   "title": "", "category": "LOGIN", "vault": "", "favorite": false, "tags": [], "notes": "",
@@ -618,6 +664,10 @@ Item JSON contains `id`, `title`, `category`, `vault {id,name}`, `state`, `favor
 | `OPENPASSWORD_MODEL`, `OPENPASSWORD_MODEL_URL` | Default `--model` and `--model-url` of `item change-password` |
 | `GEMINI_API_KEY` (or `GOOGLE_API_KEY`), `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | Keys for `item change-password --model`; a value can be an `opw://` reference |
 | `OPENPASSWORD_BROWSER` | The browser `item change-password` starts |
+| `OPENPASSWORD_INJECT_NO_WARNING=1` | `inject`: no warning about values that could change the output's structure |
+| `OPENPASSWORD_SERVER` | Server for `provisioning google sync` and `scim-bridge` |
+| `OPENPASSWORD_GOOGLE_KEY`, `OPENPASSWORD_SCIM_TOKEN` | `provisioning google sync`: the Google key and the SCIM token, each as a file, an `opw://` reference or the value itself |
+| `OPENPASSWORD_GOOGLE_ADMIN` | Default `--admin` of `provisioning google sync` |
 | `NO_COLOR` | No colors |
 
 ## Files on disk
@@ -669,7 +719,12 @@ plugins. It checks what the CLI wrote by opening vaults as members do, and by ru
 key code on the CLI's groups (and the CLI on the web's).
 
 `apps/cli/test/environments.e2e.ts` (same `--server`, `--data`, `--cli`) covers environments: the commands, `run`,
-mounting, pushing (with a fake `aws`), `opw connect` and the SDK's environments, share links and vault management.
+mounting, pushing (with a fake `aws`), `opw connect` and the SDK's environments, share links and vault management,
+`inject` warnings and item templates.
+
+`apps/cli/test/provisioning.e2e.ts` (same `--server`, `--data`, `--cli`) runs `opw provisioning google sync` and
+`opw scim-bridge` against the server and a fake Google directory (`test/google-mock.ts`). Unit tests:
+`test/provisioning.test.ts`.
 
 `apps/cli/test/signin.e2e.ts` (same `--server`, `--data`, `--cli`) covers `opw mcp serve --allow-sign-in`: it starts
 Playwright's Chromium with remote debugging (`npx playwright install chromium`) and a mock website (one-step,

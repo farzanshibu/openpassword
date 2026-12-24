@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AutoTypeError, appleScriptString, planAutoType, powerShellString, sendKeysEscape } from "./autotype.ts";
+import { AutoTypeError, NO_INPUT, appleScriptString, isInputlessWindow, planAutoType, powerShellString, sendKeysEscape } from "./autotype.ts";
 
 const USER = "alice@acme.test";
 const PASS = 'p"a\\s+s^%~(1){2}[3]\'’';
@@ -25,6 +25,18 @@ test("macOS: osascript script types username, Tab, password, Return into the rem
   assert.ok(script.indexOf(`keystroke "${USER}"`) < script.indexOf("key code 48"));
   assert.ok(script.indexOf("key code 48") < script.indexOf('keystroke "pw"'));
   assert.match(script, /key code 36/);
+});
+
+test("macOS: nothing is typed into an app without a window, and the script says so with its own error", () => {
+  const script = planAutoType("darwin", { username: USER, password: "pw", pressEnter: false }, { pid: 4242 }).steps[0].stdin!;
+  assert.ok(script.indexOf(`number ${NO_INPUT}`) > 0);
+  assert.ok(script.indexOf(`number ${NO_INPUT}`) < script.indexOf("keystroke"));
+});
+
+test("Linux: the desktop and panels take no typing", () => {
+  assert.ok(isInputlessWindow("_NET_WM_WINDOW_TYPE(ATOM) = _NET_WM_WINDOW_TYPE_DESKTOP"));
+  assert.ok(isInputlessWindow("_NET_WM_WINDOW_TYPE(ATOM) = _NET_WM_WINDOW_TYPE_DOCK"));
+  for (const ok of ["", "_NET_WM_WINDOW_TYPE(ATOM) = _NET_WM_WINDOW_TYPE_NORMAL", "_NET_WM_WINDOW_TYPE:  not found.", "_NET_WM_WINDOW_TYPE(ATOM) = _KDE_NET_WM_WINDOW_TYPE_OVERRIDE, _NET_WM_WINDOW_TYPE_NORMAL"]) assert.ok(!isInputlessWindow(ok), ok);
 });
 
 test("macOS: no Return unless asked; username only skips Tab", () => {

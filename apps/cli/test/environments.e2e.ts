@@ -14,12 +14,16 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  KeyRing,
   KeyTrust,
+  applySync,
   createAccountMaterial,
   createSharedKeypair,
+  encryptItem,
   generateSecretKey,
   groupAad,
   newId,
+  newItem,
   parseDotenv,
   pinSubject,
   presetMask,
@@ -28,6 +32,7 @@ import {
   unwrapVaultKey,
   utf8,
   wrapVaultKey,
+  type Item,
   type PinStorage,
 } from "../../../packages/core/src/index.ts";
 import { createClient, OpenPasswordError } from "../../../packages/sdk/src/index.ts";
@@ -141,6 +146,93 @@ await step("list, unset, rename, delete (and restore)", async () => {
   assert.deepEqual(await values("Old"), { B: "2" });
   await ok(cli, ["env", "delete", "Old", "--permanent"]);
   assert.equal((await runCli(cli, ["item", "get", "Old"])).code, 4);
+});
+
+await step("secret: create, list, get, edit (value, name, concealed or not), delete", async () => {
+  const secret = (...a: string[]) => ["environment", "secret", ...a];
+  const VALUE = `v_${nodeRandomBytes(8).toString("hex")}`;
+  await ok(cli, ["env", "create", "Vars", "--vault", "Eng"]);
+  await ok(cli, secret("create", "Vars", "TOKEN"), { input: VALUE + "\n" });
+  await ok(cli, secret("create", "Vars", "LEVEL=info", "--plain"));
+  assert.equal((await runCli(cli, secret("create", "Vars", "TOKEN"), { input: "other\n" })).code, 6, "it exists");
+  const pasted = await runCli(cli, secret("create", "Vars", "not a name!SECRETVALUE"));
+  assert.ok(pasted.code === 2 && !pasted.stderr.includes("SECRETVALUE"));
+  assert.deepEqual(await json(cli, secret("list", "Vars")), [{ name: "TOKEN", value: null, secret: true }, { name: "LEVEL", value: "info", secret: false }]);
+  assert.ok(!(await ok(cli, secret("list", "Vars"))).stdout.includes(VALUE));
+  assert.equal((await ok(cli, secret("get", "Vars", "TOKEN"))).stdout, VALUE + "\n");
+  assert.equal((await ok(cli, secret("get", "Vars", "TOKEN", "-n"))).stdout, VALUE);
+  assert.equal((await runCli(cli, secret("get", "Vars", "NOPE"))).code, 4);
+  await ok(cli, secret("edit", "Vars", "TOKEN"), { input: "second\n" });
+  assert.equal((await runCli(cli, secret("edit", "Vars", "TOKEN", "--name", "LEVEL"))).code, 2, "the name is taken");
+  await ok(cli, secret("edit", "Vars", "TOKEN", "--name", "KEY"));
+  assert.deepEqual(await values("Vars"), { KEY: "second", LEVEL: "info" });
+  await ok(cli, secret("edit", "Vars", "LEVEL", "--secret"));
+  await ok(cli, secret("edit", "Vars", "KEY", "--name", "PUBLIC", "--plain", "--value"), { input: "third\n" });
+  assert.deepEqual(await json(cli, secret("list", "Vars")), [{ name: "PUBLIC", value: "third", secret: false }, { name: "LEVEL", value: null, secret: true }]);
+  assert.equal((await runCli(cli, secret("edit", "Vars", "NOPE=1"))).code, 4);
+  // .env output
+  const hidden = (await ok(cli, ["env", "get", "Vars", "--format", "dotenv"])).stdout;
+  assert.deepEqual(parseDotenv(hidden), { PUBLIC: "third" });
+  assert.match(hidden, /^# LEVEL is hidden/m);
+  for (const a of [["env", "get", "Vars"], secret("list", "Vars")]) assert.deepEqual(parseDotenv((await ok(cli, [...a, "--format", "dotenv", "--reveal"])).stdout), { PUBLIC: "third", LEVEL: "info" });
+  assert.deepEqual(parseDotenv((await ok(cli, secret("get", "Vars", "LEVEL", "--format", "dotenv"))).stdout), { LEVEL: "info" });
+  await ok(cli, secret("delete", "Vars", "LEVEL"));
+  assert.deepEqual(await values("Vars"), { PUBLIC: "third" });
+  assert.equal((await runCli(cli, secret("rm", "Vars", "LEVEL"))).code, 4);
+  await ok(cli, ["env", "delete", "Vars", "--permanent"]);
+});
+
+await step("inject warns about values that can change the file, without showing them", async () => {
+  const tpl = "x: {{ opw://Eng/Production/TRICKY }}\ny: {{ opw://Eng/Production/API_KEY }}\n";
+  const r = await ok(cli, ["inject"], { input: tpl });
+  assert.ok(r.stdout.includes(TRICKY));
+  assert.match(r.stderr, /opw:\/\/Eng\/Production\/TRICKY/);
+  assert.ok(!r.stderr.includes("quoted") && !r.stderr.includes("Production/API_KEY"));
+  assert.equal((await ok(cli, ["inject", "--no-warning"], { input: tpl })).stderr, "");
+  assert.equal((await ok(cli, ["inject"], { input: tpl, env: { OPENPASSWORD_INJECT_NO_WARNING: "1" } })).stderr, "");
+  const strict = await runCli(cli, ["inject", "--strict", "--no-warning"], { input: tpl });
+  assert.ok(strict.code !== 0 && strict.stdout === "");
+});
+
+await step("item templates: left out of lists and lookups by name, usable with --template-item", async () => {
+  const ring = new KeyRing(alice.keys);
+  await applySync(ring, await alice.api.sync(), {}, true);
+  const key = ring.vaultKeys.get(alice.personalVaultId)!;
+  const save = async (category: "SERVER" | "ENVIRONMENT", title: string, fill: (i: Item) => void) => {
+    const item = { ...newItem(category, alice.personalVaultId, alice.userId), title, template: true as const };
+    fill(item);
+    await alice.api.putItem(item.id, { vaultId: item.vaultId, ...(await encryptItem(key, item)), baseVersion: 0 });
+    return item.id;
+  };
+  const id = await save("SERVER", "Staging server", (i) => {
+    i.tags = ["Infra"];
+    i.notes = "Ask Ops first";
+    i.sections[0].fields.find((f) => f.type === "concealed")!.value = "tpl-password";
+  });
+  await save("ENVIRONMENT", "Env template", () => {});
+  const titles = async (...a: string[]) => (await json<{ title: string }[]>(cli, ["item", "list", ...a])).map((i) => i.title);
+  assert.ok(!(await titles()).some((t) => /template|Staging/.test(t)));
+  assert.deepEqual(await titles("--templates"), ["Env template", "Staging server"]);
+  assert.ok(!(await json<{ name: string }[]>(cli, ["env", "list"])).some((e) => e.name === "Env template"));
+  assert.equal((await runCli(cli, ["item", "get", "Staging server"])).code, 4);
+  assert.equal((await json<{ template: boolean }>(cli, ["item", "get", id])).template, true);
+  await ok(cli, ["item", "edit", id, "--tags", "Infra,Staging"]);
+  assert.deepEqual(await titles("--templates"), ["Env template", "Staging server"], "still a template");
+  const made = await json<{ id: string; category: string; tags: string[]; notes: string; template?: boolean; fields: { value: string | null }[] }>(cli, ["item", "create", "--template-item", "staging server", "--title", "staging-3", "--tags", "New", "--reveal"]);
+  assert.deepEqual([made.category, made.tags, made.notes, made.template], ["SERVER", ["Infra", "Staging", "New"], "Ask Ops first", undefined]);
+  assert.ok(made.fields.some((f) => f.value === "tpl-password"));
+  assert.deepEqual(await titles("--search", "staging"), ["staging-3"]);
+  assert.equal((await runCli(cli, ["item", "create", "--template-item", "nope"])).code, 4);
+  assert.equal((await runCli(cli, ["item", "create", "--template-item", id, "--category", "login"])).code, 2);
+  // the SDK leaves them out too
+  const tp = await createClient({ credentials: { server: SERVER, email: alice.email, secretKey: alice.secretKey, password: PASSWORD } });
+  try {
+    assert.ok(!(await tp.items.list()).some((i) => i.title === "Staging server"));
+    assert.deepEqual((await tp.items.list({ templates: true })).map((i) => i.title), ["Env template", "Staging server"]);
+  } finally {
+    await tp.close();
+  }
+  for (const i of [id, made.id]) await ok(cli, ["item", "delete", i, "--permanent"]);
 });
 
 await step("import a .env file (creates), import again with and without --replace", async () => {
@@ -504,6 +596,10 @@ await step("sdk environments: list, get, values, create, set, unset, delete", as
   await assert.rejects(tp.environments.unset("From SDK", ["ONLY", "NOPE"]), sdkCode("not_found"));
   assert.deepEqual((await tp.environments.unset("From SDK", "ONLY")).values, {});
   assert.deepEqual((await values("From SDK")), {});
+  assert.equal((await tp.environments.rename("From SDK", " from sdk ")).name, "from sdk");
+  await assert.rejects(tp.environments.rename("from sdk", "production"), sdkCode("invalid"));
+  await assert.rejects(tp.environments.rename("from sdk", " "), sdkCode("invalid"));
+  assert.equal((await tp.environments.rename("from sdk", "From SDK")).name, "From SDK");
   await tp.environments.delete("From SDK");
   await assert.rejects(tp.environments.get("From SDK"), sdkCode("not_found"));
 });

@@ -3,6 +3,7 @@ import { app, dialog, globalShortcut } from "electron";
 import type { SetupCode } from "@openpassword/core/setup-code";
 import { DEEP_LINK_SCHEME, findDeepLink, setupCodeFromText, signInUrl } from "../shared/links.ts";
 import { registerAppIpc } from "./app-ipc.ts";
+import { codeLinkWaiting, handleCodeLink, initCodeLinks, isCodeLink } from "./code-links.ts";
 import { initLocale, localeEvents, setPageLocale } from "./i18n.ts";
 import { appWindow, createAppWindow, setQuitting, showAppWindow } from "./app-window.ts";
 import { lastPlanForTests, openAccessibilitySettings } from "./autotype.ts";
@@ -32,6 +33,7 @@ import { approvalLog } from "./ssh-agent.ts";
 import { sshActivity } from "./ssh-activity.ts";
 import { initSshHosts, lastTerminalPlan } from "./ssh-hosts.ts";
 import { checkExpiring, initExpiry, shownForTests } from "./expiry.ts";
+import { addSnippetApp, initSnippets, snippetHelperForTests, snippetStatus, stopSnippets } from "./snippets.ts";
 import { checkForUpdates, initUpdater, updateStatus } from "./updater.ts";
 import { setTestFront, stubQuickAccess } from "./quick-access.ts";
 import { t } from "@openpassword/core/i18n/index";
@@ -68,6 +70,7 @@ if (relay) {
   app.on("will-quit", () => void shutdownSsh());
   app.on("will-quit", () => shutdownCliUnlock());
   app.on("will-quit", () => shutdownBrowserUnlock());
+  app.on("will-quit", () => stopSnippets());
   app.on("before-quit", () => {
     setQuitting();
     clearOnQuit();
@@ -102,6 +105,7 @@ function openSetup(code: SetupCode | null = null) {
 }
 
 async function handleDeepLink(url: string) {
+  if (isCodeLink(url)) return handleCodeLink(url, openApp);
   const code = setupCodeFromText(url);
   if (!code) {
     await dialog.showMessageBox({ type: "warning", message: t("This setup link isn't valid."), detail: t("Show the setup code again on a device that's signed in (Settings → Devices) and try again.") });
@@ -128,6 +132,7 @@ function lockNow(reason: LockReason) {
   // at once, not only when the page has locked
   forgetCliGrants();
   endBrowserSessions();
+  stopSnippets();
   if (vaultState().phase === "unlocked") lockVault();
   if (reason !== "idle") hideQuickAccess();
 }
@@ -165,6 +170,8 @@ function start() {
   initExpiry();
   initCliUnlock();
   initBrowserUnlock();
+  initSnippets();
+  initCodeLinks();
   initUpdater();
   initPowerLock(lockNow);
   initQuickAccess();
@@ -179,8 +186,10 @@ function start() {
   const link = pendingLink;
   pendingLink = null;
   const origin = settings().serverUrl;
-  if (!origin) openSetup(link ? setupCodeFromText(link) : null);
-  else {
+  if (!origin) {
+    openSetup(link && !isCodeLink(link) ? setupCodeFromText(link) : null);
+    if (link && isCodeLink(link)) void handleDeepLink(link);
+  } else {
     createAppWindow({ origin, show: !(settings().startInTray || launchedAtLogin()) });
     if (link) void handleDeepLink(link);
   }
@@ -211,6 +220,10 @@ function start() {
       browserUnlockRequests: () => browserUnlockLog,
       addBrowserFolder,
       setBrowserTestKey,
+      codeLinkWaiting,
+      snippetStatus,
+      snippetHelper: snippetHelperForTests,
+      addSnippetApp: (file: string) => addSnippetApp(null, file),
       sshApprovals: () => approvalLog.map((a) => ({ client: a.client.name, app: a.client.app, key: a.key.title, purpose: a.purpose })),
       stubQuickAccess,
       setTestFront,

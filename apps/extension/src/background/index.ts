@@ -30,7 +30,7 @@ import {
   currentAccount,
   findItem,
   friendly,
-  heldItems,
+  heldWithTemplates,
   lockAll,
   onUnlock,
   phase,
@@ -44,6 +44,7 @@ import {
   unlockedAccounts,
   type Account,
 } from "./session.ts";
+import { apiKeysFound } from "./apikeys.ts";
 import { getLocale, t } from "@openpassword/core/i18n/index";
 import { loadMessages } from "../shared/i18n.ts";
 
@@ -65,7 +66,7 @@ function the(accountId?: string): Account {
 
 /** The vaults of the unlocked accounts; one that two accounts share is listed once, for the account its items come from. */
 function popupVaults() {
-  const via = new Map(heldItems().map(({ acc, item }) => [item.vaultId, acc]));
+  const via = new Map(heldWithTemplates().map(({ acc, item }) => [item.vaultId, acc]));
   const seen = new Set<string>();
   return unlockedAccounts().flatMap((acc) =>
     acc.vaults.flatMap((v) => {
@@ -137,7 +138,7 @@ const popupOnly: Partial<Record<MsgType, Handler>> = {
   },
   items: () => ({
     // no history, no passkey private keys, and no concealed values from vaults without View and copy passwords
-    items: heldItems().map(({ acc, item }) => popupItem(item, acc.canViewPasswords(item.vaultId))),
+    items: heldWithTemplates().map(({ acc, item }) => popupItem(item, acc.canViewPasswords(item.vaultId))),
     vaults: popupVaults(),
     serverUrl: publicState().serverUrl,
   }),
@@ -248,6 +249,7 @@ const fromContent: Partial<Record<MsgType, Handler>> = {
       inlineMenu: S.settings.inlineMenu && !hidden,
       offerToSave: S.settings.offerToSave,
       offerToSaveForms: S.settings.offerToSaveForms,
+      offerToSaveApiKeys: S.settings.offerToSaveApiKeys !== false,
       signInBar: S.settings.signInBar !== false,
       barPosition: S.settings.barPosition,
       autoSignIn: S.settings.autoSignIn,
@@ -256,6 +258,7 @@ const fromContent: Partial<Record<MsgType, Handler>> = {
       isAppOrigin: isAppOrigin(senderOrigin(s)),
       cards: S.settings.suggestCards ? counts.cards : 0,
       identities: S.settings.suggestIdentities ? counts.identities : 0,
+      usernames: S.settings.suggestUsernames !== false,
       lockedAccounts: accounts.filter((a) => a.phase() === "locked").length,
     };
   },
@@ -284,6 +287,7 @@ const fromContent: Partial<Record<MsgType, Handler>> = {
     return sshPublicKey(s, (m as Msg<"cs:sshPublicKey">).itemId, (m as Msg<"cs:sshPublicKey">).accountId);
   },
   "cs:captured": async (m, s) => ({ prompt: await captured(s, m as Msg<"cs:captured">) }),
+  "cs:apiKeys": async (m, s) => ({ prompt: await apiKeysFound(s, (m as Msg<"cs:apiKeys">).found) }),
   "cs:formItems": async (m) => ({ items: await formItems((m as Msg<"cs:formItems">).kind) }),
   "cs:fillForm": async (m, s) => {
     if (s.tab?.id == null || s.frameId == null) throw new ExtError(t("OpenPassword can't fill this page."));

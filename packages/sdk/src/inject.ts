@@ -25,16 +25,19 @@ function unsafeIn(value: string): string | null {
 
 /**
  * Replaces each `{{ opw://… }}` with `resolve(reference)`. Each distinct reference is resolved once. Errors are
- * prefixed with the reference (never a secret value).
+ * prefixed with the reference (never a secret value). `unsafe` lists the references whose value could change what the
+ * rest of the file means; `strict` makes that an error.
  */
-export async function injectTemplate(text: string, resolve: (ref: string) => Promise<string>, env: Env = defaultEnv(), opts: { strict?: boolean } = {}): Promise<{ output: string; secrets: string[] }> {
+export async function injectTemplate(text: string, resolve: (ref: string) => Promise<string>, env: Env = defaultEnv(), opts: { strict?: boolean } = {}): Promise<{ output: string; secrets: string[]; unsafe: string[] }> {
   const refs = [...new Set(findReferences(text))];
   const values = new Map<string, string>();
+  const unsafe: string[] = [];
   for (const r of refs) {
     try {
       const value = await resolve(expandEnv(r, env));
-      const bad = opts.strict ? unsafeIn(value) : null;
-      if (bad) throw invalid(`the value has ${bad}, which could change what the rest of the file means`, "Escape it in the template's own format, or leave out --strict.");
+      const bad = unsafeIn(value);
+      if (bad) unsafe.push(r);
+      if (bad && opts.strict) throw invalid(`the value has ${bad}, which could change what the rest of the file means`, "Escape it in the template's own format, or leave out --strict.");
       values.set(r, value);
     } catch (e) {
       if (e instanceof Error && !e.message.includes(r)) e.message = `${r}: ${e.message}`;
@@ -42,7 +45,7 @@ export async function injectTemplate(text: string, resolve: (ref: string) => Pro
     }
   }
   const output = text.replace(TEMPLATE, (_m, r: string) => values.get(r) ?? "");
-  return { output, secrets: [...values.values()] };
+  return { output, secrets: [...values.values()], unsafe };
 }
 
 /** An environment value that is a secret reference: the whole value, or {{ }} templates inside it. */

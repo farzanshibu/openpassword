@@ -46,6 +46,16 @@ test("SSH agent and update settings", () => {
   assert.equal(fromPage.fillPressEnter, true);
 });
 
+test("text snippets are off, and only Desktop Settings turns them on", () => {
+  assert.deepEqual([DEFAULT_SETTINGS.snippets, DEFAULT_SETTINGS.snippetsShared, DEFAULT_SETTINGS.snippetApps], [false, false, []]);
+  const patch = { snippets: true, snippetsShared: true, snippetApps: [{ id: "com.apple.Terminal", name: "Terminal" }, { id: "no such id" }] };
+  assert.deepEqual(applySettingsPatch(DEFAULT_SETTINGS, patch, PAGE_SETTINGS), DEFAULT_SETTINGS);
+  const mine = applySettingsPatch(DEFAULT_SETTINGS, patch);
+  assert.deepEqual([mine.snippets, mine.snippetsShared, mine.snippetApps], [true, true, [{ id: "com.apple.Terminal", name: "Terminal" }]]);
+  assert.deepEqual(sanitizeSettings(JSON.parse(JSON.stringify(mine))), mine);
+  assert.equal(sanitizeSettings({ snippets: "yes" }).snippets, false);
+});
+
 test("the page can change some settings, never the server", () => {
   const next = applySettingsPatch({ ...DEFAULT_SETTINGS, serverUrl: "https://a.example" }, { serverUrl: "https://evil.example", fillPressEnter: true });
   assert.equal(next.serverUrl, "https://a.example");
@@ -56,7 +66,7 @@ test("the page can change some settings, never the server", () => {
 
 test("SSH servers, approvals and notifications: the page can't change them, odd values are refused", () => {
   assert.deepEqual([DEFAULT_SETTINGS.sshHostConfig, DEFAULT_SETTINGS.expiryNotifications, DEFAULT_SETTINGS.quickAccessWebsite], [false, "off", false]);
-  const patch = { sshHostConfig: true, sshTerminal: "custom", sshTerminalCommand: "evil", sshSharedHosts: ["a".repeat(32)], expiryNotifications: "titles", quickAccessWebsite: true, sshApproval: "8h" };
+  const patch = { sshApprovalAllApps: true, sshHostConfig: true, sshTerminal: "custom", sshTerminalCommand: "evil", sshSharedHosts: ["a".repeat(32)], expiryNotifications: "titles", quickAccessWebsite: true, sshApproval: "8h" };
   assert.deepEqual(applySettingsPatch(DEFAULT_SETTINGS, patch, PAGE_SETTINGS), DEFAULT_SETTINGS);
   const mine = applySettingsPatch(DEFAULT_SETTINGS, patch);
   assert.deepEqual([mine.sshApproval, mine.sshTerminalCommand, mine.sshSharedHosts.length], ["8h", "evil", 1]);
@@ -64,5 +74,7 @@ test("SSH servers, approvals and notifications: the page can't change them, odd 
   assert.throws(() => applySettingsPatch(DEFAULT_SETTINGS, { sshApproval: "forever" }));
   assert.throws(() => applySettingsPatch(DEFAULT_SETTINGS, { sshTerminalCommand: "sh -c '{ssh} x'" }));
   assert.equal(sanitizeSettings({ sshApproval: "24h" }).sshApproval, "app");
+  // a settings file from before "Once for all apps" keeps asking for each app
+  assert.deepEqual([sanitizeSettings({ sshApproval: "4h" }).sshApproval, sanitizeSettings({ sshApproval: "4h" }).sshApprovalAllApps], ["4h", false]);
   assert.deepEqual(applySettingsPatch(DEFAULT_SETTINGS, { sshSharedHosts: ["../x", 3] }).sshSharedHosts, []);
 });

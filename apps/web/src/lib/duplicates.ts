@@ -9,7 +9,7 @@ export function copiesOf(item: Item, items: Iterable<Item>): Item[] {
   if (item.category !== "LOGIN" || !password || !primaryUrl(item)) return [];
   const [site, user] = [siteOf(item), getUsername(item).trim().toLowerCase()];
   return [...items].filter(
-    (i) => i.id !== item.id && i.category === "LOGIN" && !i.trashedAt && !i.archivedAt && getPassword(i) === password && !!primaryUrl(i) && siteOf(i) === site && getUsername(i).trim().toLowerCase() === user,
+    (i) => i.id !== item.id && i.category === "LOGIN" && !i.trashedAt && !i.archivedAt && !i.template && getPassword(i) === password && !!primaryUrl(i) && siteOf(i) === site && getUsername(i).trim().toLowerCase() === user,
   );
 }
 

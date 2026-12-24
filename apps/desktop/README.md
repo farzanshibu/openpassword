@@ -4,7 +4,8 @@ The OpenPassword desktop app for macOS, Windows and Linux (Electron). It opens *
 window — the vault UI and its API stay same-origin and always match the server's version — and adds what a browser
 tab can't: Touch ID unlock, locking with the computer, a menu-bar/tray icon, **Quick Access** (a global search
 window), **filling sign-in forms in other apps**, an **SSH agent** (with Git commit signing), approving
-`opw signin` with Touch ID, self-hosted **auto-update**, and (macOS) a system-wide **AutoFill credential provider**.
+`opw signin` with Touch ID, self-hosted **auto-update**, and (macOS) **text snippets** and a system-wide **AutoFill
+credential provider**.
 
 ```
 apps/desktop
@@ -13,7 +14,7 @@ apps/desktop
 ├── src/renderer/    the app's own pages (opw-local://): first run, Quick Access, Desktop Settings, offline
 ├── src/shared/      pure modules (IPC contract, URL rules, auto-type plans, SSH keys/agent protocol, settings) + unit tests
 ├── docs/            web-app-changes.md — what the web app adds for sign-in methods and the SSH agent
-├── native/macos/    AutoFill credential provider extension (Swift) — see native/macos/README.md
+├── native/macos/    AutoFill credential provider extension and the text snippets helper (Swift) — see native/macos/README.md
 ├── tests/           Playwright (Electron) end-to-end tests
 ├── scripts/         icon rendering, native build helpers
 ├── build/           electron-builder resources (icon, entitlements)
@@ -64,10 +65,12 @@ setup code into the sign-in page's email or Secret Key field does the same.
 | **Lock** | On sleep, screen lock, fast user switching (macOS), after the auto-lock time of **system** idle (the smaller of the personal setting and the account policy), and from the tray/menu (⇧⌘L / Ctrl+Shift+L). While you're active anywhere on the computer, the page's in-window inactivity timer is kept from locking. After an auto-lock, Touch ID is offered the next time you come back to the window, not immediately. |
 | **Tray / menu bar** | Open, Quick Access, Lock, Settings, Quit. Closing the window keeps the app (and Quick Access) running. |
 | **Launch at login / start in tray** | Desktop app settings. Launch at login is registered only by the installed app (macOS/Windows login items; a freedesktop autostart entry on Linux). |
-| **Quick Access** | ⌘⇧Space / Ctrl+Shift+Space (configurable, needs a modifier other than Shift). Search logins, cards, identities and all other items; **Copy** or **Type** any field (username, password, one-time code, card number, CVV, name, address…), **Fill** a login (username, Tab, password, optionally Return) into the app that was in front, open the website, open the item in the app, and **save a new login** with a generated password (personal vault) without opening the main window. When locked: Touch ID or password right there. Keys: ↵ Fill · ⌘C username · ⇧⌘C password · ⌥⌘C one-time code · ⌘O website · ⌘N new login · ⌘↵ open in OpenPassword · Esc close. |
+| **Quick Access** | ⌘⇧Space / Ctrl+Shift+Space (configurable, needs a modifier other than Shift). Search logins, cards, identities and all other items; **Copy** or **Type** any field (username, password, one-time code, card number, CVV, name, address…), **Fill** a login (username, Tab, password, optionally Return) into the app that was in front, open the website, open the item in the app, and **save a new login** with a generated password (personal vault) without opening the main window. When locked: Touch ID or password right there. Keys: ↵ Fill · ⌘C username · ⇧⌘C password · ⌥⌘C one-time code · ⌘O website · ⌘N new login · ⌘↵ open in OpenPassword · Esc close. The window opens at once and says so while your vault is still loading. |
 | **Clipboard** | Copies from Quick Access are cleared by the main process after the vault's *Clear clipboard* time (if the clipboard still holds the copied value) and on quit; on macOS they're marked `org.nspasteboard.ConcealedType` so clipboard managers skip them. |
 | **Offline** | The web app's service worker (production servers) and its encrypted offline copy work inside the app: with the server stopped, the app opens from the cache and unlocks with Touch ID or the password; changes to items are kept on the device and synced when the server is back (Quick Access can't save new logins offline). If nothing is cached yet, a local "Can't reach your OpenPassword server" page offers Try Again. |
 | **AutoFill in other apps** (macOS 14+) | A credential provider extension (`native/macos`) supplies passwords, one-time codes (macOS 15+) and passkeys — including **creating** passkeys, saved to your Personal vault in the same `passkey` field format the web app and browser extension use — to Safari, other browsers and apps. Turn on at *Settings → Security → Desktop app → AutoFill in other apps*, then in *System Settings → General → AutoFill & Passwords*. **Running it requires a Developer Program team** (see below). |
+| **One-time password links** (macOS, Linux) | The installed app opens `otpauth:` links (and Apple's `apple-otpauth:`), so macOS lists it under *System Settings → General → AutoFill & Passwords → Set Up Codes In*. It asks which login the code belongs to, or makes a new one, and asks before replacing a code. See "One-time password links" below. |
+| **Text snippets** (macOS) | Off by default. See "Text snippets" below. |
 | **Website logos** | Quick Access shows each site's logo from the server's icon service (`GET /api/icons?domain=…`). The main process fetches them with the app window's session cookie, accepts only raster images whose bytes match their type (≤ 200 KB), and hands Quick Access `data:` URLs (the local page can't reach the server); cached in memory (cleared on sign-out / server change) and by Chromium's HTTP cache. A 403 (the account turned icons off) or 404 keeps the letter tile. |
 | **Sign-in methods** | Quick Access lists an item's "Sign in with Google · me@gmail.com" methods with the provider's logo, and opens the linked provider login. The vault page sends them once the web app includes them (`docs/web-app-changes.md`). |
 | **SSH agent** | See "SSH agent" below. |
@@ -82,7 +85,8 @@ setup code into the sign-in page's email or Secret Key field does the same.
 * **macOS** — `osascript` drives *System Events* `keystroke`. macOS requires the **Accessibility** permission for
   OpenPassword (Quick Access detects a missing permission and offers *Open Settings*; also *Help → Allow Filling into
   Other Apps…*) and asks once to let OpenPassword control *System Events* (Automation). The app that was frontmost when
-  Quick Access opened is remembered (`lsappinfo`, no permission needed) and brought back before typing.
+  Quick Access opened is remembered (`lsappinfo`, no permission needed) and brought back before typing. If nothing there can
+  take text (no window or field, OpenPassword itself, on X11 a desktop or panel), nothing is typed and Quick Access says so.
 * **Windows** — PowerShell `System.Windows.Forms.SendKeys` (special characters escaped). *Untested: built on macOS.*
 * **Linux** — `xdotool` (X11, re-activates the remembered window) or `ydotool` (Wayland). If neither is installed,
   Quick Access says what to install; the .deb recommends `xdotool`. *Untested: built on macOS.*
@@ -138,10 +142,17 @@ How data gets there, without the extension ever talking to the server:
 3. Passkeys the extension creates are **queued** in `pending/` encrypted with K. The app notices (file watcher, and on
    every unlock), decrypts them in the vault page, saves them to the vault (adding to a matching login or creating
    one), and deletes the queue entry. Until then the extension already uses them.
+   A site that asks for the WebAuthn **PRF** extension when it creates a passkey (macOS 15+) gets one that supports it: two
+   random 32-byte secrets are saved with the passkey, in the same format as in the browser extension. Passkeys made without
+   them stay as they are, and sites that don't ask get none.
 4. QuickType suggestions (`ASCredentialIdentityStore`) are filled by the extension after it's unlocked (domains,
    user names, credential ids — no secrets).
 
 Turning AutoFill off, signing out and account recovery delete the shared file and queue.
+
+Saving a password you typed or let the system suggest isn't offered to other password managers on macOS: Apple's API for it
+(`ASSavePasswordRequest`) exists on iOS and visionOS only (marked unavailable for macOS up to SDK 27.2). Use *Save new
+login* in Quick Access, or the browser extension.
 
 Status on this machine (no Apple Developer team): the extension **builds** (universal), its crypto is **verified
 against `@openpassword/core`** (`npm run test:native`), the whole data path app → index → extension code → new passkey →
@@ -152,6 +163,15 @@ is a restricted entitlement, and AMFI refuses an ad-hoc signature for it ("Code 
 the validation of its code signature failed"). To ship it you need a team with the *AutoFill Credential Provider*
 capability, an App Group, provisioning profiles for the app and the extension, and a Developer ID signature — see
 native/macos/README.md.
+
+### One-time password links
+
+A website or app can offer a code as an `otpauth:` link; in Safari, clicking a QR code opens one too. `src/main/code-links.ts`
+checks the link (time-based codes only) and hands it to the vault page, which shows your logins, the likely ones first.
+**Nothing is saved before you choose**, since any website can open such a link, and a login that already has a code asks once
+more; the old code stays in the item's history. While OpenPassword is locked, the last link waits in memory for five minutes.
+The schemes are in `electron-builder.yml`, not registered while running, so the choice of the app stays yours. Not on Windows,
+where one app takes the scheme over without a question.
 
 Windows: a third-party passkey provider for Windows 11 (the WebAuthn plug-in authenticator API) needs MSVC and the
 Windows SDK; it isn't included, because it couldn't be built or tested here.
@@ -180,9 +200,22 @@ skipped — the vault already encrypts them) to anything that speaks the agent p
 
 **Approval.** Every signature needs the person's OK, naming the app asking and what for ("“ssh” (Terminal) wants to
 sign in to an SSH server as “git”", "… sign a Git commit or tag"): Touch ID on Macs that have it, otherwise a
-confirmation dialog. By default an approval is remembered **for that command in that app until OpenPassword locks**
-(*Ask for approval: Once per app until locked*), or for 1, 4 or 8 hours at most (it still ends at a lock), or asked
-*Every time*. The requesting process is found from the
+confirmation dialog. *Ask for approval* decides what is remembered, always for **one key** and never beyond a lock
+(*Remember approvals* can end it after 1, 4 or 8 hours already):
+
+* **Once per app** (default): for that command in that app.
+* **Once for all apps**: for every program on this computer. Convenient with many tools, and any program running as you can
+  then use the key silently until the lock.
+* **Every time**: nothing.
+
+*Once for all apps* is about **this computer**. With agent forwarding (`ssh -A`), people with access to the server at the other
+end can ask too, through your `ssh`. OpenSSH 8.9 and later announce that (`session-bind@openssh.com`); such a request says
+"asked by a server you're connected to", isn't covered by an approval for all apps, and approving it covers that `ssh` only,
+as with *Once per app*. The same goes for everything that may be carrying someone else's requests: an older `ssh`, `sshd`,
+`socat`, virtual machines and containers, PuTTY. A program that can't be named asks every time, on Windows that is all of them.
+(`src/shared/ssh-approvals.ts`.)
+
+The requesting process is found from the
 socket's peer (`lsof` on macOS, `ss -xp` on Linux, from the `iproute2` package; Windows can't tell and says "An app"). While the vault
 is locked, a request brings the app window forward and waits (up to a minute) for an unlock; otherwise no keys are
 listed. The agent is read-only (no adding/removing keys, no agent locking).
@@ -204,6 +237,44 @@ Details and the rules for addresses: [docs/ssh.md](../../docs/ssh.md#servers).
 
 Code: `src/shared/ssh-hosts.ts` (validation, configuration, command lines), `src/shared/ssh-disk.ts` (reading key files),
 `src/main/ssh-hosts.ts` (files, terminal, import).
+
+## Text snippets
+
+*Desktop Settings → Text Snippets → Replace shortcuts while I type* (macOS; **off by default**). Type a shortcut like `;sig` in any
+app and it's replaced by text from an item: its notes or a field. Add one with *Edit → add text snippet* in the item. In text
+that isn't concealed, `{date}`, `{time}` and `{clipboard}` are filled in. It needs the Accessibility permission, as Fill does.
+
+A shortcut starts with a sign, has 3 to 32 characters without spaces, and can't be part of another one; the editor refuses
+others, and two that clash anyway (made on two devices) both do nothing until one is changed. Snippets in vaults other people can
+edit are off unless you turn on *Include shared vaults*, and never win against your own. *Fill only* values can't be typed.
+
+**Storage.** In the item, so encrypted and synced like the rest: a section with the id `snippet` with a text field
+`snippet-shortcut` (the notes) or `snippet-shortcut-<field id>` for each shortcut (`packages/core/src/snippets.ts`). Other clients
+show and keep it as an ordinary section.
+
+### How typing is watched, and what isn't kept
+
+A small program, `Contents/Helpers/openpassword-snippets` (`native/macos/Snippets`), listens for key presses. That is a lot of
+trust, so it's kept small:
+
+| | |
+|---|---|
+| **When it runs** | Only while the setting is on, the vault is unlocked, at least one shortcut works and macOS allows it. Locking, signing out, quitting or turning it off ends the process. |
+| **What it remembers** | As many characters as the longest shortcut has, plus one, in memory. Forgotten on a click, Return, Tab, Escape, arrow and page keys, any ⌘ or ⌃ combination, a change of app, and after five seconds without typing. |
+| **What leaves it** | Only "this shortcut was typed", to the app that started it. Nothing typed is saved, logged or sent. It has no network code. |
+| **What it knows** | The shortcuts, not the texts. One text is asked from the vault page after its shortcut was typed, typed, and dropped. |
+| **Where it does nothing** | In password fields (macOS's secure input, and fields marked as such), with input methods that compose text, in OpenPassword, other password managers and the system's password windows, and in the apps you add under *Not in these apps*. |
+| **Where the text goes** | Into the app the shortcut was typed in: it stops when another one comes to the front, or after 3 seconds without an answer. |
+| **Who turns it on** | You, in Desktop Settings. The vault page can neither turn it on nor be told what you type. |
+
+Know this: an expanded password is visible where you typed it, and anyone at your unlocked computer can use the shortcuts.
+Line breaks are typed as Shift+Return, which chat apps take as a new line; a terminal runs each line. Fields that complete what you type
+(address bars) can leave a character over.
+
+**Windows and Linux** don't have it: there is no reliable sign there that a password is being typed (and on Wayland no
+way to listen at all). The setting is disabled and says so.
+
+*Not tested*: the helper with real key presses, which needs the permission; its matching and the app around it are.
 
 ## Expiry notifications
 
@@ -266,6 +337,13 @@ Touch ID unlock has to be on for that account. When the app locks, signs out or 
 Setting it up: turn it on, add the extension's ID (Chromium-based browsers; the extension shows it), then *Connect…* in the
 extension's settings and compare the codes. Chrome, Chromium, Edge, Brave, Vivaldi, Arc, Opera, Firefox and Zen are found by
 themselves (Zen reads Firefox's folder); *Add Browser…* takes the profile folder of any other Chromium-based browser.
+**DuckDuckGo** isn't among them: it does have native messaging, but installs only the extensions
+[in its own list](https://duckduckgo.com/duckduckgo-help-pages/passwords-autofill/adding-third-party-extensions), so OpenPassword's can't be added.
+
+A connected browser stays connected when it updates itself, also while it's running with its old program already replaced or
+deleted: macOS's signature of the running process, or of the app now in its place, still has to be the same team's. *Connecting* a
+browser in that state isn't possible; restart it first. (An AppImage browser gets a new path at each start and has to be
+connected again.)
 
 **How it's connected.** The app writes a [native messaging host manifest](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
 into each browser's folder, naming only our extension ids, and a small relay script, `~/.openpassword/browser-relay`, that the browser
@@ -342,7 +420,7 @@ Quick Access and first-run handlers only answer their own local page. Through it
   Copy/Type/Fill in Quick Access, lock/unlock, saving a new login;
 * turn Touch ID unlock on/off for the signed-in user, and receive the account key after a successful Touch ID prompt;
 * read/change desktop settings (shortcut, login item, start in tray, press Return) — **not** the server address,
-  the update feed, the SSH agent, unlocking opw or unlocking browsers, which only change in the app's own windows;
+  the update feed, the SSH agent, unlocking opw or browsers, or text snippets, which only change in the app's own windows;
 * check/open the Accessibility settings, open Quick Access and the Desktop Settings window;
 * answer `ssh-keys` (public keys and their vaults) and, after the person approved a signature in the app,
   `ssh-private-key` for that one key;
@@ -353,6 +431,9 @@ Quick Access and first-run handlers only answer their own local page. Through it
 * be told which app Quick Access was opened over, and with *Suggest logins for the website in front* (macOS, off by
   default) the address of the browser's page, to list matching items first. That address goes to the vault page only,
   which doesn't send it to the server;
+* answer `snippets` (shortcuts with item titles, no texts) and `snippet-text` (the text of one shortcut that was just typed),
+  only while the person has text snippets turned on;
+* be handed a one-time password link the person opened (`add-code`), to ask where it goes;
 * answer `cli-unlock-key` with the account key after the person approved an `opw signin` or unlocking a browser in the app.
 
 The page can't type into other apps, read the clipboard, open files or run programs: auto-type only happens on a
@@ -360,7 +441,8 @@ Quick Access user action, in the main process.
 
 **What's stored** (in the app's data folder, e.g. `~/Library/Application Support/OpenPassword`):
 
-* `desktop-settings.json` — server origin, shortcut, toggles. Nothing secret.
+* `desktop-settings.json` — server origin, shortcut, toggles, apps without text snippets. Nothing secret.
+* Nothing for text snippets or one-time password links: shortcuts, texts and links are only ever in memory.
 * `unlock-keys.json` — only while Touch ID / Windows Hello unlock is on: per (server origin, user id), the account's 256-bit
   symmetric key (the key that opens the account's private key — what the password + Secret Key unlock), encrypted
   with Electron `safeStorage` (on macOS an AES key held in the login Keychain under the app's name). It's decrypted
@@ -402,7 +484,8 @@ validation, load only from the ASAR, no extra `file://` privileges.
 **Test hooks** (`src/main/env.ts`) exist only when `app.isPackaged` is false **and** `OPENPASSWORD_DESKTOP_TEST=1`:
 `OPENPASSWORD_DESKTOP_TEST_BIOMETRICS=approve|deny` replaces the Touch ID prompt (on Linux also standing in a keychain),
 `OPENPASSWORD_DESKTOP_TEST_HELLO=<script>` runs `tests/fake-hello.mjs` in place of the Windows Hello helper, and `OPENPASSWORD_DESKTOP_TEST_SSH_APPROVAL`
-the SSH approval prompt and `OPENPASSWORD_DESKTOP_TEST_CLI_APPROVAL` the `opw signin` one and `OPENPASSWORD_DESKTOP_TEST_BROWSER_APPROVAL` the browser ones; also a separate data folder,
+the SSH approval prompt, `OPENPASSWORD_DESKTOP_TEST_SNIPPETS=<script>` runs `tests/fake-snippets.mjs` in place of the helper that
+watches typing (which never runs in tests), and `OPENPASSWORD_DESKTOP_TEST_CLI_APPROVAL` the `opw signin` one and `OPENPASSWORD_DESKTOP_TEST_BROWSER_APPROVAL` the browser ones; also a separate data folder,
 socket paths, `~/.openpassword` (`OPENPASSWORD_DESKTOP_TEST_HOME`), `~/.ssh` (`OPENPASSWORD_DESKTOP_TEST_SSH_DIR`) and AutoFill folder, fake idle time, in-memory SSH
 keys, canned Quick Access results, and `globalThis.__openPasswordTest` for Playwright. A packaged app ignores them all (and the inspect fuse prevents
 attaching a debugger).
@@ -447,6 +530,9 @@ and vault names, set `OPENPASSWORD_TEST_OLD_WEB=1`. `tests/browser-bridge.e2e.ts
 Chromium, started through real native messaging: off by default, the code on both sides, unlocking, locking with the app, a stopped
 background, a browser restart, other programs, and removal. `tests/updates.e2e.ts`: off by default, a local feed with a newer / older
 version, invalid addresses refused, and the vault page can't change the feed or turn on the agent.
+`tests/snippets.e2e.ts`: text snippets with a stand-in for the helper (off by default, what it's told and what it isn't,
+placeholders, the item editor, locking), and one-time password links (choosing a login, replacing a code, while locked).
+`npm run test:native` also runs the tests of the helper's matching, which watch no key press.
 `tests/quick-access-icons.e2e.ts`: real logos from `/api/icons` (needs a network connection), letter tiles for sites
 without one, sign-in methods, and the 403 fallback when the account turns icons off.
 
@@ -473,6 +559,7 @@ npm run package:mac-arm64 -w @openpassword/desktop # → release/OpenPassword-<v
 npm run package:mac -w @openpassword/desktop       # arm64 + x64
 npm run package:win -w @openpassword/desktop       # NSIS installer (x64, arm64) — cross-builds on macOS (no Wine needed, unsigned)
 npm run package:linux -w @openpassword/desktop     # AppImage + .deb — cross-builds on macOS
+npm run build:snippets -w @openpassword/desktop    # macOS: the text snippets helper (the package scripts do it; needs Xcode's tools)
 npm run build:autofill -w @openpassword/desktop    # macOS: build the AutoFill extension first to include it (ad-hoc signed)
 ```
 

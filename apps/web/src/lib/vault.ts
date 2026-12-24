@@ -592,7 +592,7 @@ async function unlockFromDevice(k: KnownAccount, password: string): Promise<bool
  * server can be reached again.
  */
 async function enterDeviceCopy(k: KnownAccount, copy: OfflineCopy, r: Awaited<ReturnType<typeof unlockOfflineCopy>>) {
-  copyCtx = { userId: copy.userId, email: copy.email, kdf: copy.kdf, keyset: copy.keyset, records: { serverTime: copy.serverTime, vaults: copy.vaults, items: copy.items, travelMode: copy.travelMode } };
+  copyCtx = { userId: copy.userId, email: copy.email, kdf: copy.kdf, keyset: copy.keyset, records: { serverTime: copy.serverTime, vaults: copy.vaults, items: copy.items, travelMode: copy.travelMode, ...(copy.collections ? { collections: copy.collections } : {}) } };
   pendingCache.clear();
   remember({ ...k, lastUsed: Date.now() });
   set({
@@ -615,6 +615,7 @@ async function enterDeviceCopy(k: KnownAccount, copy: OfflineCopy, r: Awaited<Re
     syncError: t("Can't reach the server"),
   });
   await refreshPending();
+  await afterSync(copy.collections, false);
   set({ phase: "unlocked" });
 }
 

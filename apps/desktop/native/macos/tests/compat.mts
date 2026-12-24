@@ -20,6 +20,7 @@ import {
   importAesKey,
   mlDsaCose,
   parseOtp,
+  passkeyPrf,
   passkeyPublicKeySpki,
   randomBytes,
   sha256,
@@ -39,7 +40,8 @@ if (cmd === "make") {
   const m = await createAccountMaterial(email, password, secretKey);
   const k = randomBytes(32);
   const kKey = await importAesKey(k);
-  const pk = await createPasskey({ rp: { id: "acme.test", name: "Acme" }, user: { id: toB64(new TextEncoder().encode("alice-handle")), name: "alice@acme.test" }, challenge: toB64(randomBytes(32)), origin: "https://acme.test" });
+  const pk = await createPasskey({ rp: { id: "acme.test", name: "Acme" }, user: { id: toB64(new TextEncoder().encode("alice-handle")), name: "alice@acme.test" }, challenge: toB64(randomBytes(32)), origin: "https://acme.test", prf: {} });
+  const old = await createPasskey({ rp: { id: "acme.test", name: "Acme" }, user: { id: toB64(randomBytes(8)), name: "before-prf" }, challenge: toB64(randomBytes(32)), origin: "https://acme.test" });
   // post-quantum passkeys (ML-DSA-44 has no CryptoKit implementation, so the extension must leave it out)
   const pq = [];
   for (const alg of ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] as const) {
@@ -52,7 +54,7 @@ if (cmd === "make") {
       { id: "item-acme", title: "Acme", username: "alice@acme.test", password: 'p"w\\ü😀', urls: ["https://acme.test/login"], otp: OTP },
       { id: "item-other", title: "Other", username: "bob", password: "x", urls: ["https://other.test"], otp: "" },
     ],
-    passkeys: [{ itemId: "item-acme", title: "Acme", ...pickPasskey(pk.passkey) }],
+    passkeys: [{ itemId: "item-acme", title: "Acme", ...pickPasskey(pk.passkey) }, { itemId: "item-acme", title: "Acme", ...pickPasskey(old.passkey) }],
     pqPasskeys: pq,
   };
   const file = {
@@ -75,9 +77,9 @@ if (cmd === "make") {
 }
 
 function pickPasskey(p: PasskeyData) {
-  const { credentialId, rpId, userHandle, userName, userDisplayName, privateKeyJwk, signCount } = p;
+  const { credentialId, rpId, userHandle, userName, userDisplayName, privateKeyJwk, signCount, hmac } = p;
   const { kty, crv, x, y, d } = privateKeyJwk as Required<JsonWebKey>;
-  return { credentialId, rpId, userHandle, userName, userDisplayName, privateKeyJwk: { kty, crv, x, y, d }, signCount };
+  return { credentialId, rpId, userHandle, userName, userDisplayName, privateKeyJwk: { kty, crv, x, y, d }, signCount, ...(hmac ? { hmac } : {}) };
 }
 
 /** Tiny CBOR decoder: enough for attestation objects and COSE keys. */
@@ -140,6 +142,11 @@ if (cmd === "verify") {
   }
   console.log(out.pqSupported ? "✔ ML-DSA-65 and ML-DSA-87 assertions signed by CryptoKit verify; ML-DSA-44 isn't offered" : "✔ post-quantum passkeys aren't offered before macOS 26");
 
+  // 3c. WebAuthn PRF
+  const salt = { first: toB64(new TextEncoder().encode("a salt of any length")) };
+  assert.equal(out.prf, (await passkeyPrf(secret.passkey, salt))!.first);
+  console.log("✔ PRF output matches @openpassword/core; passkeys from before it still load");
+
   // 4. passkey registration: attestation object and the queued vault entry
   const att = cbor(fromB64(out.registration.attestationObject)) as Map<string, unknown>;
   assert.equal(att.get("fmt"), "none");
@@ -171,6 +178,9 @@ if (cmd === "verify") {
   assert.deepEqual([...fromB64(p.privateKeyJwk.x!)], [...(cose.get(-2) as Uint8Array)], "JWK x = COSE x");
   assert.deepEqual([...fromB64(p.privateKeyJwk.y!)], [...(cose.get(-3) as Uint8Array)], "JWK y = COSE y");
   assert.deepEqual([...fromB64(p.publicKeyCose)], [...ad.slice(55 + idLen)], "publicKeyCose");
+  for (const s of [p.hmac?.uv, p.hmac?.noUv]) assert.equal(fromB64(s!).length, 32, "PRF secrets");
+  assert.notEqual(p.hmac!.uv, p.hmac!.noUv);
+  assert.equal(out.newPrf, (await passkeyPrf(p, salt))!.first, "the vault's copy of the new passkey gives the site the same PRF output");
   // the web app / browser extension can use the Swift-made passkey: sign with @openpassword/core, verify with its public key
   const a = await assertPasskey(p, { challenge: toB64(randomBytes(16)), origin: "https://new.example" });
   const pub2 = await crypto.subtle.importKey("spki", await passkeyPublicKeySpki(p), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);

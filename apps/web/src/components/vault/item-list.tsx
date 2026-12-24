@@ -22,13 +22,14 @@ import {
   Plus,
   Search,
   Variable,
+  LayoutTemplate,
   X,
 } from "lucide-react";
 import { CATEGORIES, CATEGORY_MAP, getOtpField, getPassword, getUsername, itemSubtitle, parseOtp, primaryUrl, totp, normalizeUrl, type Item, tn, categoryPlural, categoryName } from "@openpassword/core";
 import { Button, IconButton, cx } from "@/components/ui";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Menu, openContextMenu, type MenuEntry } from "@/components/ui/menu";
-import { confirmDialog } from "@/components/ui/modal";
+import { confirmDialog, promptDialog } from "@/components/ui/modal";
 import { toast, toastError } from "@/components/ui/toast";
 import { CategoryIcon } from "@/components/icons/category-icon";
 import { VaultIcon } from "@/components/icons/vault-icon";
@@ -36,7 +37,7 @@ import { navigate, useRoute } from "@/lib/router";
 import { setPrefs, usePrefs, type ListSort } from "@/lib/prefs";
 import { copyText } from "@/lib/clipboard";
 import { archiveItems, deleteItemsPermanently, emptyTrash, moveItems, needsServer, restoreItems, saveItem, setFavorite, trashItems, useNeedsServer, useVault } from "@/lib/vault";
-import { duplicateItem, vaultCan } from "@openpassword/core";
+import { duplicateItem, makeTemplate, vaultCan } from "@openpassword/core";
 import { can, canAll, canShareLinks, reportUsage } from "@/lib/vault-model";
 import { ui, useUI } from "./ui-store";
 import { useVisibleItems } from "./use-items";
@@ -82,6 +83,25 @@ export async function confirmDeleteForever(ids: string[]) {
   }
 }
 
+/** Keeps an item's layout (not what's in it) as a starting point for new items. */
+async function saveAsTemplate(item: Item) {
+  const title = (
+    await promptDialog({
+      title: t("Save as Template"),
+      message: t("The template keeps the sections, field names, websites and tags. What you filled in isn't copied."),
+      initial: item.title,
+      confirmLabel: t("Save Template"),
+    })
+  )?.trim();
+  if (!title) return;
+  try {
+    const saved = await saveItem(makeTemplate(item, title, useVault.getState().me?.id));
+    toast(t("Saved “{title}”", { title }), { action: { label: t("Show"), onClick: () => navigate({ view: { kind: "templates" }, itemId: saved.id }) } });
+  } catch (e) {
+    toastError(e);
+  }
+}
+
 export function itemMenu(item: Item, ids: string[] = [item.id]): MenuEntry[] {
   const vaults = useVault.getState().vaults;
   const all = ids.map((id) => useVault.getState().items[id]).filter(Boolean);
@@ -107,7 +127,11 @@ export function itemMenu(item: Item, ids: string[] = [item.id]): MenuEntry[] {
   const otp = getOtpField(item);
   const url = primaryUrl(item);
   const entries: MenuEntry[] = [];
-  if (!multi) {
+  if (!multi && item.template) {
+    entries.push({ label: t("New Item from Template"), icon: <Plus size={14} />, onSelect: () => ui.openFromTemplate(item) });
+    if (editable) entries.push({ label: t("Edit"), icon: <Pencil size={14} />, shortcut: "⌘E", onSelect: () => (navigate({ itemId: item.id }), ui.set({ editingId: item.id })) });
+    entries.push("separator");
+  } else if (!multi) {
     if (username) entries.push({ label: t("Copy Username"), icon: <Copy size={14} />, shortcut: "⌘C", onSelect: () => copyText(username, t("Username copied")) });
     if (password && passwords) entries.push({ label: t("Copy Password"), icon: <Copy size={14} />, shortcut: "⌘⇧C", onSelect: () => (reportUsage(item, "copy", "password"), copyText(password, t("Password copied"), { sensitive: true })) });
     if (otp && passwords) {
@@ -128,8 +152,8 @@ export function itemMenu(item: Item, ids: string[] = [item.id]): MenuEntry[] {
     if (entries.length) entries.push("separator");
     if (editable && !item.archivedAt) entries.push({ label: t("Edit"), icon: <Pencil size={14} />, shortcut: "⌘E", onSelect: () => (navigate({ itemId: item.id }), ui.set({ editingId: item.id })) });
   }
-  entries.push({ label: item.favorite ? t("Remove from Favorites") : t("Add to Favorites"), icon: <Star size={14} />, disabled: !editable, onSelect: () => setFavorite(ids, !item.favorite).catch(toastError) });
-  if (!multi) {
+  if (!item.template) entries.push({ label: item.favorite ? t("Remove from Favorites") : t("Add to Favorites"), icon: <Star size={14} />, disabled: !editable, onSelect: () => setFavorite(ids, !item.favorite).catch(toastError) });
+  if (!multi && !item.template) {
     if (canShareLinks(item.vaultId)) entries.push({ label: t("Share…"), icon: <Share2 size={14} />, onSelect: () => ui.set({ shareItemId: item.id }) });
     if (item.shares?.length) entries.push({ label: t("Sharing History…"), icon: <History size={14} />, onSelect: () => ui.set({ shareHistoryId: item.id }) });
     entries.push({ label: t("Copy Private Link"), icon: <Link2 size={14} />, onSelect: () => copyText(itemLink(item), t("Link copied")) });
@@ -169,9 +193,11 @@ export function itemMenu(item: Item, ids: string[] = [item.id]): MenuEntry[] {
         }
       },
     });
+  if (!multi && !item.template && can(item.vaultId, "create_items"))
+    entries.push({ label: t("Save as Template…"), icon: <LayoutTemplate size={14} />, onSelect: () => void saveAsTemplate(item) });
   entries.push("separator");
   if (item.archivedAt) entries.push({ label: t("Restore from Archive"), icon: <RotateCcw size={14} />, disabled: !canArchive, onSelect: () => restoreItems(ids).then(() => toast(t("Restored"))).catch(toastError) });
-  else entries.push({ label: t("Archive"), icon: <Archive size={14} />, disabled: !canArchive, onSelect: () => archiveItems(ids).then(() => toast(multi ? t("Archived {count} items", { count: ids.length }) : t("Archived"), { action: { label: t("Undo"), onClick: () => restoreItems(ids) } })).catch(toastError) });
+  else if (!item.template) entries.push({ label: t("Archive"), icon: <Archive size={14} />, disabled: !canArchive, onSelect: () => archiveItems(ids).then(() => toast(multi ? t("Archived {count} items", { count: ids.length }) : t("Archived"), { action: { label: t("Undo"), onClick: () => restoreItems(ids) } })).catch(toastError) });
   entries.push({ label: t("Delete"), icon: <Trash2 size={14} />, shortcut: "⌫", danger: true, disabled: !canDelete, onSelect: () => confirmTrash(ids) });
   return entries;
 }
@@ -267,6 +293,7 @@ function headerTitle(view: ReturnType<typeof useRoute>["view"], query: string): 
   if (view.kind === "archive") return t("Archive");
   if (view.kind === "trash") return t("Recently Deleted");
   if (view.kind === "environments") return t("Environments");
+  if (view.kind === "templates") return t("Templates");
   if (view.kind === "watchtower" && view.issue) return t(WATCHTOWER_META[view.issue].title);
   return null;
 }
@@ -462,6 +489,10 @@ function EmptyList() {
     title = t("No environments yet");
     text = t("Keep the variables your programs need here, import them from a .env file, and share them through a vault.");
     icon = <Variable />;
+  } else if (route.view.kind === "templates") {
+    title = t("No templates yet");
+    text = t("Start new items from a layout you made. Create one here, or choose Save as Template in an item's menu.");
+    icon = <LayoutTemplate />;
   } else if (route.view.kind === "favorites") {
     title = t("No favorites yet");
     text = t("Items you mark as favorites will show up here.");
@@ -492,6 +523,13 @@ function EmptyList() {
         <EmptyContent>
           <Button size="sm" variant="primary" icon={<Plus size={14} />} onClick={() => ui.openNewItem("ENVIRONMENT")}>
             {t("New Environment")}
+          </Button>
+        </EmptyContent>
+      )}
+      {!query && route.view.kind === "templates" && (
+        <EmptyContent>
+          <Button size="sm" variant="primary" icon={<Plus size={14} />} onClick={() => ui.openNewItem()}>
+            {t("New Template")}
           </Button>
         </EmptyContent>
       )}

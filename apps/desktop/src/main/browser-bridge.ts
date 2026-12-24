@@ -25,6 +25,7 @@ import { t } from "@openpassword/core/i18n/index";
 import {
   FrameReader,
   HOST_NAME,
+  appBundle,
   browserId,
   browserPlaces,
   commitment,
@@ -39,6 +40,7 @@ import {
   resumeText,
   sameProgram,
   sealKey,
+  teamRequirement,
   unlockText,
   verified,
   type BridgeRefusal,
@@ -110,21 +112,30 @@ interface Caller {
   /** macOS: the Apple team that signed it, and the signer's name */
   team: string | null;
   signer: string | null;
+  /** it can't be checked because its app was updated while it runs: the team that signed the app there now */
+  updatedTeam?: string | null;
 }
 
 /** What macOS says about a running program's signature: its team when it's valid, else nothing. */
-function signature(pid: number): Promise<{ team: string | null; signer: string | null }> {
+async function signature(pid: number, exe: string): Promise<Pick<Caller, "team" | "signer" | "updatedTeam">> {
   const none = { team: null, signer: null };
-  const codesign = (args: string[]) =>
-    new Promise<{ ok: boolean; err: string }>((resolve) => execFile("/usr/bin/codesign", args, { timeout: 5000, encoding: "utf8" }, (e, _out, err) => resolve({ ok: !e, err: String(err) })));
-  if (process.platform !== "darwin") return Promise.resolve(none);
-  return (async () => {
-    // (a number is a process, checked as it runs)
-    if (!(await codesign(["--verify", String(pid)])).ok) return none;
-    const { err } = await codesign(["-dv", "--verbose=2", String(pid)]);
+  if (process.platform !== "darwin") return none;
+  const codesign = (args: string[], timeout = 5000) =>
+    new Promise<{ ok: boolean; err: string }>((resolve) => execFile("/usr/bin/codesign", args, { timeout, encoding: "utf8" }, (e, _out, err) => resolve({ ok: !e, err: String(err) })));
+  const signedBy = async (what: string) => {
+    const { err } = await codesign(["-dv", "--verbose=2", what]);
     const team = err.match(/^TeamIdentifier=([A-Z0-9]{10})$/m)?.[1] ?? null;
     return { team, signer: team ? (err.match(/^Authority=(?:Developer ID Application|Apple Distribution|Apple Development): (.+?)(?: \([A-Z0-9]+\))?$/m)?.[1] ?? null) : null };
-  })();
+  };
+  // (a number is a process, checked as it runs and against its files)
+  const running = await codesign(["--verify", "--verbose=2", String(pid)]);
+  if (running.ok) return signedBy(String(pid));
+  // The files are others than the ones it was started from, or gone. The program's own word isn't used for anything:
+  // sameProgram() wants the app it runs from to be the approved one.
+  const app = appBundle(exe);
+  if (!app || !(/: dynamically valid$/m.test(running.err) || /No such file/.test(running.err))) return none;
+  const { team } = await signedBy(app);
+  return team && (await codesign(["--verify", `-R=${teamRequirement(team)}`, app], 20_000)).ok ? { ...none, updatedTeam: team } : none;
 }
 
 const parentOf = async (pid: number): Promise<number> => Number((await run("/bin/ps", ["-o", "ppid=", "-p", String(pid)])).trim()) || 0;
@@ -143,13 +154,13 @@ async function identify(socket: net.Socket): Promise<Caller | null> {
   }
   if (!exe) return null;
   const bundle = exe.match(/\/([^/]+)\.app\/Contents\//);
-  return { relay, pid, exe, name: bundle?.[1] ?? path.basename(exe), ...(await signature(pid)) };
+  return { relay, pid, exe, name: bundle?.[1] ?? path.basename(exe), ...(await signature(pid, exe)) };
 }
 
 /** Still the same process at the other end after the person took their time. */
 async function stillThere(socket: net.Socket, was: Caller): Promise<boolean> {
   const now = socket.destroyed ? null : await identify(socket);
-  return !!now && now.relay === was.relay && now.pid === was.pid && now.exe === was.exe && now.team === was.team;
+  return !!now && now.relay === was.relay && now.pid === was.pid && now.exe === was.exe && (now.team === was.team || sameProgram(was, now));
 }
 
 /** Development/test only: what was asked. */
@@ -162,8 +173,8 @@ export function setBrowserTestKey(key: string | null) {
 
 const testAnswer = () => (isTestMode() ? process.env.OPENPASSWORD_DESKTOP_TEST_BROWSER_APPROVAL : undefined);
 
-const signedLine = (c: Pick<Caller, "signer" | "team">) =>
-  c.team ? t("Signed by: {name} ({team})", { name: c.signer ?? "?", team: c.team }) : process.platform === "darwin" ? t("Not signed: OpenPassword can't tell who made this program.") : "";
+const signedLine = (c: Pick<Caller, "signer" | "team" | "updatedTeam">) =>
+  c.updatedTeam ? t("It was updated since it was opened. The app there now is signed by the same developer ({team}).", { team: c.updatedTeam }) : c.team ? t("Signed by: {name} ({team})", { name: c.signer ?? "?", team: c.team }) : process.platform === "darwin" ? t("Not signed: OpenPassword can't tell who made this program.") : "";
 
 async function question(what: "connect" | "unlock", c: Caller, message: string, lines: string[], yes: string, code?: string): Promise<boolean> {
   const test = testAnswer();
@@ -208,7 +219,8 @@ const connect = (key: string, code: string, socket: net.Socket): Promise<BridgeR
     if (vaultState().phase !== "unlocked") return no("locked");
     const since = epoch;
     const caller = await identify(socket);
-    if (!caller) return no("unidentified");
+    // (one that was updated while it runs can be told again once it's restarted)
+    if (!caller || caller.updatedTeam) return no("unidentified");
     const ok = await question(
       "connect",
       caller,
@@ -427,7 +439,7 @@ function knownPlaces(): BrowserPlace[] {
   if (!app.isPackaged && !(isTestMode() && process.env.OPENPASSWORD_DESKTOP_TEST_BROWSERS_HOME)) return [];
   const home = homeDir();
   return browserPlaces(process.platform)
-    .map((p) => ({ ...p, folder: path.join(home, p.folder), hosts: path.join(home, p.hosts) }))
+    .map((p) => ({ ...p, folder: [p.folder, ...(p.otherFolders ?? [])].map((f) => path.join(home, f)).find(existsSync) ?? path.join(home, p.folder), hosts: path.join(home, p.hosts) }))
     .filter((p) => existsSync(p.folder));
 }
 const addedPlaces = (): BrowserPlace[] => settings().browserFolders.map((folder) => ({ name: path.basename(folder), kind: "chromium", folder, hosts: path.join(folder, "NativeMessagingHosts") }));
@@ -476,16 +488,21 @@ function installHosts(on: boolean) {
   }
 }
 
+/** where the last "Add Browser…" looked: the panel opens there again */
+let lastFolder: string | null = null;
+
 /** "Add Browser…": a Chromium-based browser we don't know, by its profile folder. */
 export async function addBrowser(parent: BrowserWindow | null) {
   const o = {
     title: t("Choose the browser's profile folder"),
     message: t("Choose the browser's profile folder: the one with a “Local State” file. The browser shows it at chrome://version under “Profile Path” (one level up)."),
-    defaultPath: path.join(homeDir(), process.platform === "darwin" ? "Library/Application Support" : ".config"),
+    defaultPath: lastFolder ?? path.join(homeDir(), process.platform === "darwin" ? "Library/Application Support" : ".config"),
     properties: ["openDirectory" as const, "showHiddenFiles" as const],
   };
   const r = parent ? await dialog.showOpenDialog(parent, o) : await dialog.showOpenDialog(o);
-  if (!r.canceled && r.filePaths[0]) addBrowserFolder(r.filePaths[0]);
+  if (r.canceled || !r.filePaths[0]) return;
+  lastFolder = path.dirname(r.filePaths[0]);
+  addBrowserFolder(r.filePaths[0]);
 }
 
 export function addBrowserFolder(chosen: string) {

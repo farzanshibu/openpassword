@@ -31,7 +31,7 @@ export default function AddCode() {
       return (site.includes(word) ? 2 : 0) + (account && matchesQuery(i, `"${account.replace(/"/g, "")}"`) ? 1 : 0);
     };
     return Object.values(itemsMap)
-      .filter((i) => i.category === "LOGIN" && itemState(i) === "active" && canEdit(i.vaultId) && matchesQuery(i, q))
+      .filter((i) => i.category === "LOGIN" && itemState(i) === "active" && !i.template && canEdit(i.vaultId) && matchesQuery(i, q))
       .map((item) => ({ item, fit: fits(item) }))
       .sort((a, b) => b.fit - a.fit || a.item.title.localeCompare(b.item.title));
   }, [itemsMap, q, issuer, account]);

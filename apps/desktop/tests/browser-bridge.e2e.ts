@@ -20,12 +20,13 @@ import { chromium, type BrowserContext, type ElectronApplication, type Page } fr
 import { ApiClient, login, rawSymKey, toB64 } from "../../../packages/core/src/index.ts";
 import { newBrowserKey, startPairing, unlockRequest } from "../../extension/src/shared/desktopbridge.ts";
 import { APP_DIR, SERVER, TEST_TMP, createAccount, hook, launch, sleep, windowMatching, type TestAccount } from "./fixtures.ts";
+import { unattended } from "../../extension/tests/unattended.ts";
 
 /** (in pages of the extension) */
 declare const chrome: { runtime: { sendMessage(m: object): Promise<unknown> }; storage: { local: { get(k: null): Promise<Record<string, unknown>> } } };
 
 const skip = process.platform === "win32" ? "not supported on Windows" : false;
-const DIST = process.env.OPENPASSWORD_EXTENSION_DIST ?? path.join(APP_DIR, "../extension/dist");
+const DIST = unattended(process.env.OPENPASSWORD_EXTENSION_DIST ?? path.join(APP_DIR, "../extension/dist"));
 const HOST = "org.openpassword.desktop.json";
 
 let a: TestAccount;

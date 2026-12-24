@@ -4,6 +4,7 @@
  * program of the same user can be anything it likes, so the person's approval is what grants anything.
  */
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readlink } from "node:fs/promises";
 import type net from "node:net";
 import { lsofPeerPids, lsofSocketAddress, ssPeerPids } from "../shared/unix-peer.ts";
@@ -46,7 +47,12 @@ export async function processChain(pid: number): Promise<{ exe: string; app?: st
 
 /** The executable file a process is running, as the kernel has it (not argv[0], which the process chooses); "" unknown. */
 export async function executableOf(pid: number): Promise<string> {
-  if (process.platform === "linux") return readlink(`/proc/${pid}/exe`).catch(() => "");
+  if (process.platform === "linux") {
+    const exe = await readlink(`/proc/${pid}/exe`).catch(() => "");
+    // the kernel adds this once the file is gone, which is what an update does to a program that's running
+    const was = exe.replace(/ \(deleted\)$/, "");
+    return was !== exe && !existsSync(exe) ? was : exe;
+  }
   if (process.platform === "darwin") {
     // the first text mapping listed is the program itself
     const out = await run("/usr/sbin/lsof", ["-a", "-n", "-P", "-p", String(pid), "-d", "txt", "-F", "n"]);

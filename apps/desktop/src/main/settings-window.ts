@@ -14,6 +14,7 @@ import { addBrowser, addExtensionId, browserUnlockStatus, forgetBrowser, removeB
 import { createAgentConfig, revealAgentConfig, savePublicKey, sshKeys, sshStatus } from "./ssh.ts";
 import { addSshInclude, allowSshHost, checkDiskKeys, forgetDiskScan, importDiskKey, openSshHost, sshHostConfigStatus, sshHostList } from "./ssh-hosts.ts";
 import { activityEvents, clearSshActivity, sshActivity } from "./ssh-activity.ts";
+import { addSnippetApp, openSnippetItem, removeSnippetApp, snippetStatus } from "./snippets.ts";
 import { checkForUpdates, updateEvents, updateStatus } from "./updater.ts";
 import { t } from "@openpassword/core/i18n/index";
 
@@ -46,6 +47,7 @@ export async function prefsView() {
     sshHosts: sshHostConfigStatus(),
     cli: cliUnlockStatus(),
     browser: browserUnlockStatus(),
+    snippets: snippetStatus(),
     update: updateStatus(),
     vault: vaultState().phase,
     homeDir: app.getPath("home"),
@@ -112,12 +114,16 @@ export function registerSettingsWindow(changeServer: () => void) {
   handle(CH.prefsBrowserAllow, (id) => addExtensionId(id));
   handle(CH.prefsBrowserDisallow, (id) => void removeExtensionId(id));
   handle(CH.prefsBrowserForget, (id) => forgetBrowser(id));
+  handle(CH.prefsSnippetAppAdd, () => addSnippetApp(settingsWindow()));
+  handle(CH.prefsSnippetAppRemove, (id) => removeSnippetApp(id));
+  handle(CH.prefsSnippetOpen, (itemId) => openSnippetItem(itemId));
   handle(CH.prefsOpenAccessibility, () => openAccessibilitySettings());
   handle(CH.prefsChangeServer, () => onChangeServer?.());
   settingsEvents.on("change", notify);
   settingsEvents.on("cli-unlock-status", notify);
   settingsEvents.on("ssh-hosts", notify);
   settingsEvents.on("browser-unlock-status", notify);
+  settingsEvents.on("snippets-status", notify);
   updateEvents.on("status", notify);
   activityEvents.on("change", notify);
   pageEvents.on("state", (s: { phase: string }, prev: { phase: string }) => s.phase !== prev.phase && notify());

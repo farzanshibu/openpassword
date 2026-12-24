@@ -79,6 +79,12 @@ export interface PasskeyData {
   signCount: number;
   createdAt: number;
   lastUsedAt?: number;
+  /**
+   * WebAuthn PRF extension (CTAP hmac-secret): the credential's two secrets, 32 random bytes each, base64url. `uv` is
+   * for requests with user verification (always the case here), `noUv` for those without. Only passkeys whose website
+   * asked for PRF when they were created have it, and it's never added later: sites derive encryption keys from it.
+   */
+  hmac?: { uv: string; noUv: string };
 }
 
 export interface Field {
@@ -164,6 +170,8 @@ export interface ItemData {
   ignoredAlerts?: WatchtowerKind[];
   /** "LOGIN" item that 'Sign in with' points to etc. */
   lastUsedAt?: number;
+  /** a starting point for new items (templates.ts), kept out of lists, search, filling and Watchtower */
+  template?: true;
 }
 
 export interface ItemVersion {

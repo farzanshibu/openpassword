@@ -23,6 +23,8 @@ export interface AutoTypeRequest {
 export interface AutoTypeTarget {
   /** macOS: pid of the app that was frontmost when Quick Access opened */
   pid?: number | null;
+  /** macOS: OpenPassword itself was in front, so there's no other app to type into */
+  own?: boolean;
   /** Linux/X11: window id from `xdotool getactivewindow` */
   window?: string | null;
   /** Linux: which typing tool is installed */
@@ -69,10 +71,32 @@ export const appleScriptString = (s: string) => `"${s.replace(/\\/g, "\\\\").rep
 const KEY_TAB = 48;
 const KEY_RETURN = 36;
 
+/** the script's own error when the app in front has nowhere to type */
+export const NO_INPUT = 7001;
+
 function macPlan(req: AutoTypeRequest, target: AutoTypeTarget): AutoTypePlan {
   const lines: string[] = [];
   if (target.pid && Number.isSafeInteger(target.pid) && target.pid > 0) {
-    lines.push('tell application "System Events"', `  set frontmost of (first process whose unix id is ${target.pid}) to true`, "end tell", "delay 0.25");
+    lines.push(
+      'tell application "System Events"',
+      `  set opwApp to first process whose unix id is ${target.pid}`,
+      `  set frontmost of (first process whose unix id is ${target.pid}) to true`,
+      "end tell",
+      "delay 0.25",
+      // An app without a window (the Finder's desktop, one that only sits in the menu bar) would beep, or take the
+      // letters as commands. Some apps don't tell about their windows but do about the field the cursor is in.
+      'tell application "System Events"',
+      "  set canType to true",
+      "  try",
+      "    if (count of windows of opwApp) is 0 then",
+      '      set canType to role of (value of attribute "AXFocusedUIElement" of opwApp) is in {"AXTextField", "AXTextArea", "AXComboBox", "AXWebArea"}',
+      "    end if",
+      "  on error number n",
+      "    if n is in {-1728, -1700} then set canType to false",
+      "  end try",
+      `  if not canType then error "no input" number ${NO_INPUT}`,
+      "end tell",
+    );
   } else {
     lines.push("delay 0.25");
   }
@@ -84,6 +108,9 @@ function macPlan(req: AutoTypeRequest, target: AutoTypeTarget): AutoTypePlan {
   lines.push("end tell");
   return { platform: "darwin", steps: [{ command: "/usr/bin/osascript", args: ["-"], stdin: lines.join("\n") + "\n" }] };
 }
+
+/** `xprop _NET_WM_WINDOW_TYPE`: the desktop, a panel or a splash screen, which take no typing */
+export const isInputlessWindow = (xprop: string) => /_NET_WM_WINDOW_TYPE_(DESKTOP|DOCK|SPLASH|NOTIFICATION|TOOLTIP)\b/.test(xprop) && !/_NET_WM_WINDOW_TYPE_(NORMAL|DIALOG)\b/.test(xprop);
 
 // ── Windows ────────────────────────────────────────────
 

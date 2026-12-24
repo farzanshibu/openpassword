@@ -13,7 +13,7 @@ import {
   type UnlockResult,
 } from "../shared/protocol.ts";
 import { appWindow, showAppWindow } from "./app-window.ts";
-import { accessibilityStatus, autoType, captureTarget, frontApp, openAccessibilitySettings, type FrontApp } from "./autotype.ts";
+import { accessibilityStatus, autoType, captureFront, frontApp, targetOf, openAccessibilitySettings, type FrontApp } from "./autotype.ts";
 import { biometricUnlockKind } from "./biometric.ts";
 import { copySecret } from "./clipboard.ts";
 import { iconsFor } from "./icons.ts";
@@ -32,7 +32,7 @@ import { t } from "@openpassword/core/i18n/index";
  * clipboard or the other app.
  */
 let qa: BrowserWindow | null = null;
-let target: AutoTypeTarget = {};
+let target: Promise<AutoTypeTarget> = Promise.resolve({});
 /** the app Quick Access was opened over (its items come first until something is typed) */
 let front: { name?: string; url?: string } = {};
 /** Development/test only: stands in for it. */
@@ -94,18 +94,28 @@ export function initQuickAccess() {
   });
 }
 
+/** What's in front is told after the window is up: list again when it's known, if this is still the same visit. */
+async function suggestFor(app: Promise<FrontApp>, visit: typeof front, w: BrowserWindow) {
+  const add = (more: typeof front) => {
+    if (front !== visit) return false;
+    front = visit = { ...visit, ...more };
+    if (!w.isDestroyed() && w.isVisible()) w.webContents.send(CH.qaStateChanged);
+    return true;
+  };
+  const { name, url } = await app;
+  if (!name || !add({ name })) return;
+  // the page's address comes even later (macOS may be asking for permission)
+  const address = await url;
+  if (address) add({ url: address });
+}
+
 export async function showQuickAccess() {
   const w = quickAccessWindow() ?? (qa = create());
   if (!w.isVisible()) {
-    const [into, app] = await Promise.all([captureTarget(), testFront ? ({} as FrontApp) : frontApp(settings().quickAccessWebsite)]);
-    target = into;
-    const now = (front = testFront ?? (app.name ? { name: app.name } : {}));
-    // the page's address comes later (macOS may be asking for permission): list again when it's there
-    void app.url?.then((url) => {
-      if (!url || front !== now) return;
-      front = { ...now, url };
-      if (w.isVisible()) w.webContents.send(CH.qaStateChanged);
-    });
+    const over = await captureFront();
+    target = targetOf(over);
+    front = testFront ?? {};
+    if (!testFront) void suggestFor(frontApp(over, settings().quickAccessWebsite), front, w);
   }
   const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   const [width, height] = w.getSize();
@@ -174,7 +184,8 @@ async function search(query: unknown): Promise<QuickAccessSearch> {
   const st = vaultState();
   if (st.phase === "locked") return { state: "locked", email: st.email, biometric: biometricUnlockKind(settings().serverUrl, st.userId) };
   if (st.phase === "signedOut") return { state: "unavailable", message: t("Sign in to OpenPassword to use Quick Access.") };
-  if (st.phase !== "unlocked") return { state: "unavailable", message: t("OpenPassword is starting…") };
+  // the page says so when it's ready (qaStateChanged)
+  if (st.phase !== "unlocked") return { state: "loading" };
   if (stubbed) return { state: "unlocked", items: sanitizeItems(stubbed.filter((i) => `${i.title} ${i.subtitle}`.toLowerCase().includes(String(query ?? "").trim().toLowerCase()))), offline: st.offline };
   try {
     const q = (str(query, 200) ?? "").trim();
@@ -199,7 +210,7 @@ async function typeInto(username: string, password: string, pressEnter: boolean)
   const access = await accessibilityStatus();
   if (access.ready === false && !isTestMode()) return { ok: false, needsPermission: !!access.canOpenSettings, error: access.message };
   hideQuickAccess();
-  const r = await autoType({ username, password, pressEnter }, target);
+  const r = await autoType({ username, password, pressEnter }, await target);
   if (!r.ok) void showQuickAccess();
   return r;
 }

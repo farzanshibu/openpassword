@@ -61,6 +61,8 @@ struct AutofillIndex: Codable {
         var userDisplayName: String
         var privateKeyJwk: PasskeyData.Jwk
         var signCount: Int
+        /** WebAuthn PRF (missing for passkeys without it, and in files from older app versions) */
+        var hmac: PasskeyHmac?
     }
 
     var v: Int
@@ -152,7 +154,7 @@ final class AutofillStore {
         // passkeys created here that the app hasn't saved yet are usable right away
         let known = Set(index.passkeys.map(\.credentialId))
         for p in pendingPasskeys(key: key) where !known.contains(p.credentialId) {
-            index.passkeys.append(.init(itemId: "", vaultId: nil, title: p.rpName, rpId: p.rpId, credentialId: p.credentialId, userHandle: p.userHandle, userName: p.userName, userDisplayName: p.userDisplayName, privateKeyJwk: p.privateKeyJwk, signCount: p.signCount))
+            index.passkeys.append(.init(itemId: "", vaultId: nil, title: p.rpName, rpId: p.rpId, credentialId: p.credentialId, userHandle: p.userHandle, userName: p.userName, userDisplayName: p.userDisplayName, privateKeyJwk: p.privateKeyJwk, signCount: p.signCount, hmac: p.hmac))
         }
         return Unlocked(file: f, key: key, keyData: k, index: index)
     }

@@ -5,6 +5,16 @@
 import CryptoKit
 import Foundation
 
+/**
+ * The two secrets of a passkey with the WebAuthn PRF extension (CTAP hmac-secret), 32 random bytes each, base64url.
+ * Sites derive encryption keys from what they give, so they're made with the passkey, never added later or changed.
+ */
+struct PasskeyHmac: Codable {
+    /** for requests with user verification: every one here, since OpenPassword is unlocked first */
+    var uv: String
+    var noUv: String
+}
+
 /** The vault's PasskeyData (packages/core/src/types.ts). */
 struct PasskeyData: Codable {
     struct Jwk: Codable {
@@ -30,6 +40,8 @@ struct PasskeyData: Codable {
     var publicKeyCose: String // base64url
     var signCount: Int
     var createdAt: Int64
+    /** only when the site asked for PRF as the passkey was made */
+    var hmac: PasskeyHmac?
 }
 
 enum Passkeys {
@@ -82,13 +94,28 @@ enum Passkeys {
         var authenticatorData: Data
     }
 
+    static func randomBytes(_ count: Int) -> Data {
+        var d = Data(count: count)
+        guard d.withUnsafeMutableBytes({ SecRandomCopyBytes(kSecRandomDefault, count, $0.baseAddress!) }) == errSecSuccess else { fatalError("no random bytes") }
+        return d
+    }
+
+    /**
+     * WebAuthn PRF: HMAC-SHA-256(secret, SHA-256("WebAuthn PRF" ‖ 0x00 ‖ input)), as core's passkeyPrf(). The system
+     * hands over the site's inputs as they are, so the hashing is done here (as Chromium's provider does it).
+     */
+    static func prf(_ hmac: PasskeyHmac, _ input: Data) -> SymmetricKey? {
+        guard let secret = B64.decode(hmac.uv), secret.count == 32 else { return nil }
+        let salt = Data(SHA256.hash(data: Data("WebAuthn PRF".utf8) + Data([0]) + input))
+        return SymmetricKey(data: Data(HMAC<SHA256>.authenticationCode(for: salt, using: SymmetricKey(data: secret))))
+    }
+
     /** authenticatorMakeCredential: a new key pair and a "none" attestation object (the system adds clientDataJSON). */
-    static func register(rpId: String, rpName: String?, userHandle: Data, userName: String, userDisplayName: String, now: Date = Date()) -> Registration {
+    static func register(rpId: String, rpName: String?, userHandle: Data, userName: String, userDisplayName: String, prf: Bool = false, now: Date = Date()) -> Registration {
         let key = P256.Signing.PrivateKey()
         let raw = key.publicKey.rawRepresentation // x ‖ y
         let x = raw.prefix(32), y = raw.suffix(32)
-        var credId = Data(count: 16)
-        _ = credId.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 16, $0.baseAddress!) }
+        let credId = randomBytes(16)
         let cose = coseKey(x: x, y: y)
         var attested = aaguid
         attested.append(contentsOf: [UInt8(credId.count >> 8), UInt8(credId.count & 0xff)])
@@ -102,7 +129,8 @@ enum Passkeys {
         let passkey = PasskeyData(
             credentialId: B64.url(credId), rpId: rpId, rpName: rpName ?? rpId, userHandle: B64.url(userHandle), userName: userName, userDisplayName: userDisplayName,
             privateKeyJwk: .init(kty: "EC", crv: "P-256", x: B64.url(x), y: B64.url(y), d: B64.url(key.rawRepresentation)),
-            publicKeyCose: B64.url(cose), signCount: 0, createdAt: Int64(now.timeIntervalSince1970 * 1000))
+            publicKeyCose: B64.url(cose), signCount: 0, createdAt: Int64(now.timeIntervalSince1970 * 1000),
+            hmac: prf ? PasskeyHmac(uv: B64.url(randomBytes(32)), noUv: B64.url(randomBytes(32))) : nil)
         return Registration(passkey: passkey, credentialId: credId, attestationObject: attestation, authenticatorData: authData)
     }
 

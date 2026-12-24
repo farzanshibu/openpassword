@@ -1,8 +1,10 @@
 /** Message protocol between the popup / content scripts and the background service worker. */
 import type { FileRef, Item, ItemUsageField, PasswordRules } from "@openpassword/core";
+import type { ApiKeyFound } from "./apikeys.ts";
 import type { CardData, FormKind, IdentityData } from "./formfields.ts";
 import type { ItemDraft } from "./itemdraft.ts";
 import type { LoginSummary } from "./match.ts";
+import type { PrfOptionsJSON, PrfResultJSON } from "./prf.ts";
 import { t, type Catalog, type Locale, type LocaleSetting } from "@openpassword/core/i18n/index";
 
 export type Phase = "setup" | "locked" | "unlocked";
@@ -16,6 +18,8 @@ export interface Settings {
   offerToSave: boolean;
   /** offer to save new cards and addresses typed into forms (and update saved ones) */
   offerToSaveForms: boolean;
+  /** offer to save API keys that their vendor's own site has just made */
+  offerToSaveApiKeys: boolean;
   /** a bar at the top of login pages: sign in with one click, and finish two-step sign-ins */
   signInBar: boolean;
   /** where the sign-in bar goes */
@@ -25,6 +29,8 @@ export interface Settings {
   /** cards / addresses in the inline menu */
   suggestCards: boolean;
   suggestIdentities: boolean;
+  /** saved usernames in email and username fields that aren't for signing in: sign-up forms, email fields elsewhere */
+  suggestUsernames: boolean;
   /** save passkeys and sign in with them (off: the browser handles them) */
   passkeys: boolean;
   /** warn when a saved password is pasted into another website */
@@ -47,7 +53,7 @@ export interface Settings {
   basicAuth: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { autoLockMinutes: 10, inlineMenu: true, offerToSave: true, offerToSaveForms: true, signInBar: true, barPosition: "top", autoSignIn: false, suggestCards: true, suggestIdentities: true, passkeys: true, pasteWarning: true, hideGenerated: false, language: "system", defaultVaultId: "", breachChecks: false, defaultAccount: "", askLogins: false, askCards: false, askIdentities: false, basicAuth: true };
+export const DEFAULT_SETTINGS: Settings = { autoLockMinutes: 10, inlineMenu: true, offerToSave: true, offerToSaveForms: true, offerToSaveApiKeys: true, signInBar: true, barPosition: "top", autoSignIn: false, suggestCards: true, suggestIdentities: true, suggestUsernames: true, passkeys: true, pasteWarning: true, hideGenerated: false, language: "system", defaultVaultId: "", breachChecks: false, defaultAccount: "", askLogins: false, askCards: false, askIdentities: false, basicAuth: true };
 export const DEFAULT_SERVER_URL = "http://localhost:3000";
 
 /** One signed-in account, as the popup lists it. */
@@ -166,7 +172,7 @@ export interface CreateOptionsJSON {
     userVerification?: string;
   };
   attestation?: string;
-  extensions?: { credProps?: boolean };
+  extensions?: { credProps?: boolean; prf?: Pick<PrfOptionsJSON, "eval"> };
 }
 
 export interface GetOptionsJSON {
@@ -175,6 +181,7 @@ export interface GetOptionsJSON {
   allowCredentials?: CredDescriptorJSON[];
   userVerification?: string;
   timeout?: number;
+  extensions?: { prf?: PrfOptionsJSON };
 }
 
 /** RegistrationResponseJSON / AuthenticationResponseJSON (WebAuthn L3 §5.1.8) */
@@ -193,7 +200,8 @@ export interface CredentialJSON {
     signature?: string;
     userHandle?: string;
   };
-  clientExtensionResults: { credProps?: { rk: boolean } };
+  /** `prf` (its results are secret: for the page that asked only) is there only when the page asked for it */
+  clientExtensionResults: { credProps?: { rk: boolean }; prf?: PrfResultJSON };
 }
 
 export interface PasskeyCandidate {
@@ -223,12 +231,12 @@ export type PasskeyGetBegin =
 export interface PromptInfo {
   id: string;
   /** what is offered for saving (missing in prompts from older builds: a login) */
-  type?: "login" | "card" | "identity" | "social";
+  type?: "login" | "card" | "identity" | "social" | "apiKey";
   kind: "save" | "update";
   host: string;
   username: string;
   itemTitle: string | null;
-  /** cards and addresses: what will be saved (card numbers masked) */
+  /** cards, addresses and API keys: what will be saved (card numbers and keys masked) */
   rows?: { label: string; value: string }[];
   /** "Sign in with …": the provider, the account read from its page (if any) and accounts to choose from */
   provider?: { id: string; name: string };
@@ -342,6 +350,7 @@ export interface ContentState {
   /** pages of our own web app never get save prompts */
   isAppOrigin: boolean;
   offerToSaveForms: boolean;
+  offerToSaveApiKeys: boolean;
   signInBar: boolean;
   barPosition: "top" | "bottom";
   autoSignIn: boolean;
@@ -352,6 +361,8 @@ export interface ContentState {
   /** how many cards / identities can be filled (0 while locked) */
   cards: number;
   identities: number;
+  /** suggest saved usernames outside sign-in forms */
+  usernames: boolean;
   /** signed-in accounts that are locked (others may be unlocked) */
   lockedAccounts: number;
 }
@@ -451,6 +462,8 @@ export interface Api {
   "cs:fillForm": { req: { itemId: string; accountId?: string }; res: { filled: number } };
   /** a card and/or address typed into a form that was just submitted */
   "cs:capturedForm": { req: { card: CardData | null; identity: IdentityData | null }; res: { prompt: PromptInfo | null } };
+  /** new API keys their vendor's page shows (shared/apikeys.ts) */
+  "cs:apiKeys": { req: { found: ApiKeyFound[] }; res: { prompt: PromptInfo | null } };
   "cs:captured": { req: { username: string; password: string; oldPassword?: string; usernameOnly?: boolean }; res: { prompt: PromptInfo | null } };
   /** a top-level page loaded; `loginUi`: it still shows a login form / provider sign-in buttons */
   "cs:pendingPrompt": { req: { loginUi?: boolean }; res: { prompt: PromptInfo | null } };

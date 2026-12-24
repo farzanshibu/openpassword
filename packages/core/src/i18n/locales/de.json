@@ -227,7 +227,7 @@
   "The file \"{name}\" isn't included in this CXF file, so it wasn't imported.": "Die Datei „{name}“ ist nicht in dieser CXF-Datei enthalten und wurde daher nicht importiert.",
   "The one-time password \"{label}\" isn't a TOTP secret and was left out.": "Das Einmalpasswort „{label}“ ist kein TOTP-Geheimnis und wurde ausgelassen.",
   "The passkey for {rpId} couldn't be exported.": "Der Passkey für {rpId} konnte nicht exportiert werden.",
-  "The passkey for {rpId} has WebAuthn extension data (hmac-secret, large blob…) that OpenPassword doesn't support; it was left out.": "Der Passkey für {rpId} enthält WebAuthn-Erweiterungsdaten (hmac-secret, large blob …), die OpenPassword nicht unterstützt; sie wurden ausgelassen.",
+  "The passkey for {rpId} has WebAuthn extension data (large blob, payments…) that OpenPassword doesn't support; it was left out.": "Der Passkey für {rpId} enthält WebAuthn-Erweiterungsdaten (Large Blob, Zahlungen …), die OpenPassword nicht unterstützt; sie wurden ausgelassen.",
   "The passkey for {rpId} uses a key type OpenPassword doesn't support (only ES256 and ML-DSA).": "Der Passkey für {rpId} verwendet einen Schlüsseltyp, den OpenPassword nicht unterstützt (nur ES256, ML-DSA).",
   "The public key of {name} changed, so nothing was shared with it.": "Der öffentliche Schlüssel von {name} hat sich geändert, daher wurde nichts damit geteilt.",
   "The server couldn't prove it knows your account. Don't continue signing in.": "Der Server konnte nicht nachweisen, dass er Ihr Konto kennt. Setzen Sie die Anmeldung nicht fort.",
@@ -453,5 +453,12 @@
   "This password-protected Bitwarden export uses a key setting OpenPassword can't read. In Bitwarden, export again and choose the File format “.json” (not “.json (Encrypted)”).": "Dieser passwortgeschützte Bitwarden-Export verwendet eine Schlüsseleinstellung, die OpenPassword nicht lesen kann. Exportieren Sie in Bitwarden erneut und wählen Sie als Dateiformat „.json“ (nicht „.json (Encrypted)“).",
   "Duplicate Items": "Doppelte Einträge",
   "These logins have the same website, username and password as another one. Keep one and delete the rest.": "Diese Logins haben dieselbe Website, denselben Benutzernamen und dasselbe Passwort wie ein anderer. Behalte einen und lösche die übrigen.",
-  "These items have expired or will expire soon.": "Diese Einträge sind abgelaufen oder laufen bald ab."
+  "These items have expired or will expire soon.": "Diese Einträge sind abgelaufen oder laufen bald ab.",
+  "Text snippet": "Textbaustein",
+  "shortcut": "Kürzel",
+  "Use at least 3 characters, like ;sig": "Mindestens 3 Zeichen verwenden, z. B. ;sig",
+  "Use at most 32 characters.": "Höchstens 32 Zeichen verwenden.",
+  "Use letters without accents, digits and signs, and no spaces.": "Nur Buchstaben ohne Akzente oder Umlaute, Ziffern und Zeichen verwenden, keine Leerzeichen.",
+  "Start with a sign like ; or / so that ordinary words don't set it off.": "Mit einem Zeichen wie ; oder / beginnen, damit normale Wörter es nicht auslösen.",
+  "Add a letter or digit after the sign.": "Nach dem Zeichen einen Buchstaben oder eine Ziffer hinzufügen."
 }

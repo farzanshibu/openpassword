@@ -5287,7 +5287,8 @@ function mergeSyncRecords(prev, r, full) {
   }
   const vaultIds = new Set(r.vaults.map((v) => v.id));
   for (const [id, it] of items) if (!vaultIds.has(it.vaultId)) items.delete(id);
-  return { serverTime: r.serverTime, vaults: r.vaults, items: [...items.values()], travelMode: r.travelMode };
+  const collections = r.collections ?? prev?.collections;
+  return { serverTime: r.serverTime, vaults: r.vaults, items: [...items.values()], travelMode: r.travelMode, ...collections ? { collections } : {} };
 }
 var init_offline = __esm({
   "../../packages/core/src/offline.ts"() {
@@ -5785,7 +5786,7 @@ var init_categories = __esm({
         ...c.sections.flatMap((s) => [s.title, ...s.fields.flatMap((f) => [f.label, ...f.options ?? []])])
       ]).filter(Boolean)
     );
-    for (const label of [msg("website"), msg("sign in with"), msg("related item"), msg("one-time password"), msg("notes"), msg("password"), msg("username"), msg("email"), msg("passkey"), msg("sign-in address"), msg("Secret Key")]) TEMPLATE_TEXT.add(label);
+    for (const label of [msg("website"), msg("sign in with"), msg("related item"), msg("one-time password"), msg("notes"), msg("password"), msg("username"), msg("email"), msg("passkey"), msg("sign-in address"), msg("Secret Key"), msg("Text snippet"), msg("shortcut")]) TEMPLATE_TEXT.add(label);
   }
 });
 
@@ -6286,6 +6287,35 @@ var init_generator = __esm({
   }
 });
 
+// ../../packages/core/src/related.ts
+var init_related = __esm({
+  "../../packages/core/src/related.ts"() {
+    "use strict";
+    init_crypto();
+  }
+});
+
+// ../../packages/core/src/templates.ts
+var isTemplate;
+var init_templates = __esm({
+  "../../packages/core/src/templates.ts"() {
+    "use strict";
+    init_crypto();
+    init_items();
+    init_related();
+    isTemplate = (item) => item.template === true;
+  }
+});
+
+// ../../packages/core/src/snippets.ts
+var init_snippets = __esm({
+  "../../packages/core/src/snippets.ts"() {
+    "use strict";
+    init_i18n();
+    init_items();
+  }
+});
+
 // ../../packages/core/src/mldsa.ts
 var init_mldsa = __esm({
   "../../packages/core/src/mldsa.ts"() {
@@ -6759,14 +6789,6 @@ var init_watchtower = __esm({
         severity: "low"
       }
     };
-  }
-});
-
-// ../../packages/core/src/related.ts
-var init_related = __esm({
-  "../../packages/core/src/related.ts"() {
-    "use strict";
-    init_crypto();
   }
 });
 
@@ -7337,6 +7359,8 @@ var init_src = __esm({
     init_encoding();
     init_generator();
     init_items();
+    init_templates();
+    init_snippets();
     init_passkey();
     init_password_rules();
     init_ssh();
@@ -7942,8 +7966,8 @@ var isArchived = (i) => !i.trashedAt && !!i.archivedAt;
 function findItem(d, q, o = {}) {
   const inScope = (i) => !o.vault || i.vaultId === o.vault.id;
   const byId = d.items[q];
-  if (byId && inScope(byId)) return byId;
-  const visible = Object.values(d.items).filter((i) => inScope(i) && (o.includeTrashed || !i.trashedAt));
+  if (byId && inScope(byId) && (!o.templates || isTemplate(byId))) return byId;
+  const visible = Object.values(d.items).filter((i) => inScope(i) && isTemplate(i) === !!o.templates && (o.includeTrashed || !i.trashedAt));
   const tiers = [visible.filter((i) => !i.trashedAt && !i.archivedAt), visible.filter((i) => isArchived(i) || o.includeTrashed && isTrashed(i))];
   if (o.includeArchived === false) tiers.pop();
   for (const list of tiers) {
@@ -7956,6 +7980,7 @@ function findItem(d, q, o = {}) {
     if (hits.length === 1) return hits[0];
     if (hits.length > 1) throw ambiguousError("item", q, hits.map((i) => describe(d, i)));
   }
+  if (o.templates) throw notFound(`No template "${q}"${o.vault ? ` in vault "${o.vault.name}"` : ""}`, "Use the template's name or id.");
   throw notFound(`No item "${q}"${o.vault ? ` in vault "${o.vault.name}"` : ""}`, "Use the item's name or id.");
 }
 function describe(d, i) {
@@ -7979,7 +8004,7 @@ function defaultVault(d, q, how = "name a vault") {
 
 // ../../packages/sdk/src/environments.ts
 function listEnvironments(d, vault) {
-  return Object.values(d.items).filter((i) => i.category === "ENVIRONMENT" && !i.trashedAt && !i.archivedAt && (!vault || i.vaultId === vault.id)).sort((a, b) => a.title.localeCompare(b.title, void 0, { sensitivity: "base", numeric: true }) || a.id.localeCompare(b.id));
+  return Object.values(d.items).filter((i) => i.category === "ENVIRONMENT" && !i.trashedAt && !i.archivedAt && !isTemplate(i) && (!vault || i.vaultId === vault.id)).sort((a, b) => a.title.localeCompare(b.title, void 0, { sensitivity: "base", numeric: true }) || a.id.localeCompare(b.id));
 }
 function findEnvironment(d, q, vault) {
   const items = Object.fromEntries(Object.entries(d.items).filter(([, i]) => i.category === "ENVIRONMENT" && !i.trashedAt));
@@ -7998,6 +8023,11 @@ function readableVariables(d, item) {
     throw new OpenPasswordError("forbidden", `Your permissions in "${vault?.name ?? item.vaultId}" don't include viewing and copying passwords, which the secret variables of "${item.title}" need.`);
   }
   return vars;
+}
+function requireFreeEnvironmentName(d, vault, name, selfId) {
+  if (listEnvironments(d, vault).some((i) => i.id !== selfId && i.title.toLowerCase() === name.toLowerCase())) {
+    throw invalid(`There's already an environment "${name}" in "${vault.name}".`);
+  }
 }
 
 // ../../packages/sdk/src/client.ts
@@ -8144,11 +8174,13 @@ function unsafeIn(value) {
 async function injectTemplate(text, resolve, env = defaultEnv(), opts = {}) {
   const refs = [...new Set(findReferences(text))];
   const values = /* @__PURE__ */ new Map();
+  const unsafe = [];
   for (const r of refs) {
     try {
       const value = await resolve(expandEnv(r, env));
-      const bad = opts.strict ? unsafeIn(value) : null;
-      if (bad) throw invalid(`the value has ${bad}, which could change what the rest of the file means`, "Escape it in the template's own format, or leave out --strict.");
+      const bad = unsafeIn(value);
+      if (bad) unsafe.push(r);
+      if (bad && opts.strict) throw invalid(`the value has ${bad}, which could change what the rest of the file means`, "Escape it in the template's own format, or leave out --strict.");
       values.set(r, value);
     } catch (e) {
       if (e instanceof Error && !e.message.includes(r)) e.message = `${r}: ${e.message}`;
@@ -8156,7 +8188,7 @@ async function injectTemplate(text, resolve, env = defaultEnv(), opts = {}) {
     }
   }
   const output = text.replace(TEMPLATE, (_m, r) => values.get(r) ?? "");
-  return { output, secrets: [...values.values()] };
+  return { output, secrets: [...values.values()], unsafe };
 }
 function isReferenceValue(v) {
   return v.trim().startsWith(REF_SCHEME) || findReferences(v).length > 0;
@@ -8977,8 +9009,12 @@ var Client = class _Client {
     };
   }
   environment(i) {
-    const variables = readableVariables(this.data, i);
-    return { ...this.environmentSummary(i), notes: i.notes, variables, values: environmentValues(i) };
+    readableVariables(this.data, i);
+    return this.ownEnvironment(i);
+  }
+  /** Without the permission check: for values the caller could read, or gave. */
+  ownEnvironment(i) {
+    return { ...this.environmentSummary(i), notes: i.notes, variables: environmentVariables(i), values: environmentValues(i) };
   }
   static variables(input2) {
     return Object.entries(input2).map(([name, v]) => {
@@ -8990,7 +9026,11 @@ var Client = class _Client {
   }
   async changeEnvironment(q, edit) {
     const target = this.environmentFor(await this.fresh(), q);
-    return this.environment(await this.change(target.id, (cur) => withHistory(cur, { ...edit(cur), updatedBy: this.user.id }, this.user.id)));
+    const saved = await this.change(target.id, (cur) => {
+      readableVariables(this.data, cur);
+      return withHistory(cur, { ...edit(cur), updatedBy: this.user.id }, this.user.id);
+    });
+    return this.ownEnvironment(saved);
   }
   environments = {
     /** Environments with their variable names (no values). */
@@ -9013,13 +9053,22 @@ var Client = class _Client {
       if (!vaultCan(vault, "create_items")) throw new OpenPasswordError("forbidden", `You can't add items to "${vault.name}" (needs "Create items").`);
       const name = input2.name?.trim();
       if (!name) throw invalid("The environment needs a name.");
-      if (listEnvironments(d, vault).some((i) => i.title.toLowerCase() === name.toLowerCase())) throw invalid(`There's already an environment "${name}" in "${vault.name}".`);
+      requireFreeEnvironmentName(d, vault, name);
       const item = setEnvironmentVariables(newItem("ENVIRONMENT", vault.id, this.user.id), _Client.variables(input2.variables ?? {}));
       item.title = name;
       item.notes = input2.notes ?? "";
       item.tags = input2.tags ?? [];
       const saved = await this.put(item, 0);
-      return { ...this.environmentSummary(saved), notes: saved.notes, variables: environmentVariables(saved), values: environmentValues(saved) };
+      return this.ownEnvironment(saved);
+    },
+    /** Renames an environment. The name must be free in its vault. */
+    rename: async (q, newName) => {
+      const name = newName?.trim();
+      if (!name) throw invalid("The environment needs a name.");
+      return this.changeEnvironment(q, (cur) => {
+        requireFreeEnvironmentName(this.data, findVault(this.data, cur.vaultId), name, cur.id);
+        return { ...cur, title: name };
+      });
     },
     /** Sets variables (others stay, unless `replace`). The previous version goes into the item's history. */
     set: async (q, variables, o = {}) => {
@@ -9051,6 +9100,7 @@ var Client = class _Client {
       const search = f.search?.toLowerCase();
       return Object.values(d.items).filter((i) => {
         if (vault && i.vaultId !== vault.id) return false;
+        if (isTemplate(i) !== !!f.templates) return false;
         if (i.trashedAt && !f.includeDeleted) return false;
         if (!i.trashedAt && i.archivedAt && !f.includeArchived) return false;
         if (cats.length && !cats.includes(i.category)) return false;
@@ -9080,7 +9130,7 @@ ${itemSubtitle(i)}`.toLowerCase().includes(search)) return false;
       item.notes = input2.notes ?? "";
       item.favorite = !!input2.favorite;
       await this.applyFields(item, input2.fields ?? []);
-      applySignInWith(item, this.signIns(input2.signInWith), Object.values(d.items));
+      applySignInWith(item, this.signIns(input2.signInWith), Object.values(d.items).filter((i) => !isTemplate(i)));
       if (input2.generatePassword) _Client.setPassword(item, input2.generatePassword);
       _Client.tidy(item);
       item.createdAt = item.updatedAt = Date.now();
@@ -9106,7 +9156,7 @@ ${itemSubtitle(i)}`.toLowerCase().includes(search)) return false;
           if (c.favorite !== void 0) next.favorite = c.favorite;
           await this.applyFields(next, c.fields ?? [], c.removeFields ?? []);
           for (const r of c.removeSignInWith ?? []) removeSignIn(next, parseSignInWith(r));
-          applySignInWith(next, this.signIns(c.signInWith), Object.values(this.data.items));
+          applySignInWith(next, this.signIns(c.signInWith), Object.values(this.data.items).filter((i) => !isTemplate(i)));
           if (c.generatePassword) _Client.setPassword(next, c.generatePassword);
         }
         if (next.id !== cur.id || next.vaultId !== cur.vaultId) throw invalid("An update can't change an item's id or vault.");
@@ -9241,7 +9291,7 @@ ${itemSubtitle(i)}`.toLowerCase().includes(search)) return false;
     list: async (f = {}) => {
       const d = await this.fresh();
       const vault = f.vault ? findVault(d, f.vault) : null;
-      return Object.values(d.items).filter((i) => !i.trashedAt && (f.includeArchived || !i.archivedAt) && (!vault || i.vaultId === vault.id)).filter((i) => f.all ? allFields(i).some((x) => x.file) : i.category === "DOCUMENT").sort((a, b) => a.title.localeCompare(b.title)).map((i) => ({ ...this.summary(i), files: allFields(i).filter((x) => x.file).map((x) => ({ name: x.file.name, size: x.file.size, mime: x.file.mime })) }));
+      return Object.values(d.items).filter((i) => !i.trashedAt && !isTemplate(i) && (f.includeArchived || !i.archivedAt) && (!vault || i.vaultId === vault.id)).filter((i) => f.all ? allFields(i).some((x) => x.file) : i.category === "DOCUMENT").sort((a, b) => a.title.localeCompare(b.title)).map((i) => ({ ...this.summary(i), files: allFields(i).filter((x) => x.file).map((x) => ({ name: x.file.name, size: x.file.size, mime: x.file.mime })) }));
     },
     /** Downloads and decrypts a document (or an item's attachment, picked by file name). */
     get: async (q, o = {}) => {

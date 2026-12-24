@@ -105,7 +105,8 @@ Object.assign(process.env, await tp.environments.values({ vault: "Production", e
 await tp.environments.create({ name: "Worker", vault: "Production", variables: { TOKEN: "…", LOG_LEVEL: { value: "info", secret: false } } });
 await tp.environments.set("Worker", { TOKEN: "rotated" });           // others stay; { replace: true } drops them
 await tp.environments.unset("Worker", ["LOG_LEVEL"]);
-await tp.environments.delete("Worker");                              // to Recently Deleted; { permanent: true }
+await tp.environments.rename("Worker", "Jobs");
+await tp.environments.delete("Jobs");                                // to Recently Deleted; { permanent: true }
 ```
 
 New variables are secret unless given `secret: false`. Values are used as stored: `opw://` references in them aren't
@@ -116,6 +117,8 @@ followed. `parseDotenv` and `formatDotenv` are exported for `.env` files.
 ```ts
 await tp.items.list({ vault: "Production", categories: ["login", "api-credential"], tags: ["db"], favorite: true, search: "stripe", includeArchived: false, includeDeleted: false });
 // → ItemSummary[]: { id, title, category, vault: { id, name }, state, favorite, tags, subtitle, urls, createdAt, updatedAt }
+
+await tp.items.list({ templates: true });                         // only item templates; other lists leave them out
 
 const item = await tp.items.get("Main DB");                       // the full, decrypted Item (core type)
 await tp.items.get({ vault: "Production", item: "Main DB" });     // narrowed to a vault (ids work too)

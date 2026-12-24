@@ -264,7 +264,11 @@ public struct PasskeySecret: Codable {
   /// ML-DSA: "ML-DSA-65"… and its 32-byte seed
   public var alg: String?; public var seed: String?
   public let signCount: Int
+  /// WebAuthn PRF secrets, only on passkeys whose site asked for the extension when they were created
+  public var hmac: PasskeyHmac?
 }
+/// 32 random bytes each, base64url: for requests with user verification (always the case here) and without
+public struct PasskeyHmac: Codable, Equatable { public let uv: String; public let noUv: String }
 public struct EntrySecret: Codable {
   public var password: String?
   public var otp: String?
@@ -603,6 +607,22 @@ public enum OpwWebAuthn {
     return d
   }
 
+  // MARK: PRF extension (WebAuthn L3 §10.1.4), the same as passkeyPrf in packages/core/src/passkey.ts
+
+  public struct PrfInputs { public let first: Data; public let second: Data?; public init(first: Data, second: Data? = nil) { self.first = first; self.second = second } }
+  public struct PrfOutputs { public let first: Data; public let second: Data? }
+
+  /// HMAC-SHA-256(secret, SHA-256("WebAuthn PRF" ‖ 0x00 ‖ input)); nil for a passkey made without PRF.
+  public static func prf(_ p: PasskeySecret, _ inputs: PrfInputs, userVerified: Bool = true) -> PrfOutputs? {
+    guard let h = p.hmac, let secret = Data(base64url: userVerified ? h.uv : h.noUv), secret.count == 32 else { return nil }
+    let key = SymmetricKey(data: secret)
+    func one(_ input: Data) -> Data {
+      let salt = Data(SHA256.hash(data: Data("WebAuthn PRF".utf8) + Data([0]) + input))
+      return Data(HMAC<SHA256>.authenticationCode(for: salt, using: key))
+    }
+    return PrfOutputs(first: one(inputs.first), second: inputs.second.map(one))
+  }
+
   public struct Created {
     public let credentialId: Data
     public let attestationObject: Data
@@ -612,10 +632,11 @@ public enum OpwWebAuthn {
   }
 
   /// authenticatorMakeCredential with "none" attestation; backup-eligible + backed-up like other synced providers.
-  /// `alg`: from pickAlgorithm.
-  public static func create(rpId: String, userName: String, userHandle: Data, alg: Int = ES256) throws -> Created {
+  /// `alg`: from pickAlgorithm. `prf`: the site asked for the PRF extension, so the passkey gets its secrets.
+  public static func create(rpId: String, userName: String, userHandle: Data, alg: Int = ES256, prf: Bool = false) throws -> Created {
     let credId = randomBytes(16)
     var secret = PasskeySecret(credentialId: credId.base64url, rpId: rpId, userHandle: userHandle.base64url, userName: userName, signCount: 0)
+    if prf { secret.hmac = PasskeyHmac(uv: randomBytes(32).base64url, noUv: randomBytes(32).base64url) }
     let cose: Data
     // what the vault stores (packages/core PasskeyData.privateKeyJwk)
     let jwk: [String: String]

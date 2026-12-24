@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 import type { SearchBarCommands } from "react-native-screens";
 import { itemState, matchesQuery, sortItems, t } from "@openpassword/core";
-import { useVault } from "@/lib/vault";
+import { shownCollection, shownItems, useVault } from "@/lib/vault";
 import { ItemRow } from "@/components/item-row";
 import { Empty, I } from "@/ui/kit";
 import { useColors } from "@/ui/theme";
@@ -13,16 +13,19 @@ export default function Search() {
   const itemsMap = useVault((s) => s.items);
   const vaults = useVault((s) => s.vaults);
   const recent = useVault((s) => s.local.recent);
+  const collections = useVault((s) => s.collections);
+  const local = useVault((s) => s.local);
+  const collection = shownCollection({ collections, local });
   const [q, setQ] = useState("");
   const results = useMemo(() => {
-    const active = Object.values(itemsMap).filter((i) => itemState(i) === "active");
+    const active = shownItems(itemsMap, collection).filter((i) => itemState(i) === "active" && !i.template);
     if (!q.trim()) {
       // opened here lately (ids in the order of opening), or what changed last on a new device
-      const opened = recent.map((id) => itemsMap[id]).filter((i) => i && itemState(i) === "active");
+      const opened = recent.map((id) => itemsMap[id]).filter((i) => i && active.includes(i));
       return opened.length ? opened : sortItems(active, "updatedAt", "desc").slice(0, 15);
     }
     return sortItems(active.filter((i) => matchesQuery(i, q, (id) => vaults.find((v) => v.id === id)?.name)), "title", "asc");
-  }, [itemsMap, vaults, q, recent]);
+  }, [itemsMap, collection, vaults, q, recent]);
 
   // a search from Siri, Shortcuts or an app shortcut; `at` makes the same words a new search
   const link = useLocalSearchParams<{ q?: string; at?: string }>();

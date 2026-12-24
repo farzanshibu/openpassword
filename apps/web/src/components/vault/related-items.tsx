@@ -101,7 +101,7 @@ function LinkItemPicker({ item, onClose }: { item: Item; onClose: () => void }) 
   const candidates = useMemo(() => {
     const query = q.trim().toLowerCase();
     return Object.values(items)
-      .filter((i) => i.id !== item.id && !i.trashedAt && !linked.has(i.id))
+      .filter((i) => i.id !== item.id && !i.trashedAt && !i.template && !linked.has(i.id))
       .filter((i) => !query || i.title.toLowerCase().includes(query) || getUsername(i).toLowerCase().includes(query))
       .sort((a, b) => a.title.localeCompare(b.title))
       .slice(0, 50);

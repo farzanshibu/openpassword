@@ -18,6 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Page } from "playwright";
+import { unattended } from "./unattended.ts";
 import {
   ApiClient,
   CATEGORIES,
@@ -40,7 +41,7 @@ const arg = (n: string) => (process.argv.includes(`--${n}`) ? process.argv[proce
 const BASE = arg("server") ?? "http://127.0.0.1:3000";
 const DATA = arg("data") ?? path.join(process.cwd(), ".data");
 const SHOTS = arg("shots");
-const DIST = path.resolve(arg("dist") ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "../dist"));
+const DIST = unattended(path.resolve(arg("dist") ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "../dist")));
 let passed = 0;
 const step = async (name: string, fn: () => Promise<void>) => {
   await fn();
@@ -125,11 +126,18 @@ const shop = await login("Shop", "alice", "correct-Horse-battery-7", at("shop", 
     type: "passkey",
     label: "passkey",
     value: "",
-    passkey: { credentialId: "Y3JlZA", rpId: "shop.localhost", rpName: "Shop", userHandle: "dQ", userName: "alice", userDisplayName: "Alice", privateKeyJwk: { kty: "EC", crv: "P-256", d: "the-private-part" }, publicKeyCose: "", signCount: 0, createdAt: 1 },
+    passkey: { credentialId: "Y3JlZA", rpId: "shop.localhost", rpName: "Shop", userHandle: "dQ", userName: "alice", userDisplayName: "Alice", privateKeyJwk: { kty: "EC", crv: "P-256", d: "the-private-part" }, publicKeyCose: "", signCount: 0, createdAt: 1, hmac: { uv: "dXYtc2VjcmV0", noUv: "bm8tdXYtc2VjcmV0" } },
   });
 });
 await login("Leaky", "bob", LEAKED, "https://leaky.example");
 await login("Archive me", "carol", "carols-Password-1234", "https://old.example");
+const template = newItem("SERVER", work.record.id);
+template.template = true;
+template.title = "Rack server";
+template.tags = ["Infrastructure"];
+template.sections[0].fields[0].value = "rack.example";
+template.websites = [newWebsite(at("shop", "/login"))];
+await put(template);
 await login("Zebra", "zoe", "zoes-Password-1234", "https://zebra.example");
 
 /** what the server has, decrypted */
@@ -271,6 +279,7 @@ try {
     assert.equal(i.history.length, 1);
     assert.equal(getPassword(i.history[0].snapshot), "correct-Horse-battery-7");
     assert.equal(allFields(i).find((f) => f.id === "pk1")!.passkey!.privateKeyJwk.d, "the-private-part");
+    assert.deepEqual(allFields(i).find((f) => f.id === "pk1")!.passkey!.hmac, { uv: "dXYtc2VjcmV0", noUv: "bm8tdXYtc2VjcmV0" });
     assert.equal(i.locations![0].name, "Head office");
     // saving again without a change adds nothing
     await p.keyboard.press(`${MOD}+e`);
@@ -366,7 +375,21 @@ try {
   });
 
   await step("one-time password: scanned from the page's QR code; typed keys are checked", async () => {
-    const page = await open(at("qr", "/qr"));
+    // another website's code isn't offered for this login
+    const elsewhere = await open(at("qr", "/qr"));
+    const other = await popup(elsewhere);
+    await choose(other, "Shop");
+    await other.keyboard.press(`${MOD}+e`);
+    await other.getByRole("button", { name: "add more" }).click();
+    await other.getByRole("menuitem", { name: "One-Time Password" }).click();
+    await field(other, "one-time password").waitFor();
+    assert.equal(await other.getByRole("button", { name: "Scan the QR code on the page" }).count(), 0);
+    await other.getByRole("button", { name: "Cancel" }).click();
+    await other.getByRole("button", { name: "Discard" }).click();
+    await other.locator("#editor").waitFor({ state: "detached" });
+    await other.close();
+    await elsewhere.close();
+    const page = await open(at("shop", "/qr"));
     const tab = await tabId(page);
     await page.bringToFront();
     const opened = context.waitForEvent("page");
@@ -566,6 +589,22 @@ try {
     await shot(q, "shortcuts");
     await q.keyboard.press("Escape");
     await q.close();
+  });
+
+  await step("a template is only a starting point for new items", async () => {
+    const page = await open(at("shop", "/login"));
+    const p = await popup(page);
+    await p.getByText("Zebra").first().waitFor();
+    assert.equal(await p.locator(".row", { hasText: "Rack server" }).count(), 0, "not in the list");
+    await p.locator("#new-item").click();
+    await p.locator(`#templates [data-template="${template.id}"]`).click();
+    await p.getByLabel("Title", { exact: true }).fill("Server 12");
+    await save(p);
+    const made = (await find("Server 12"))!;
+    assert.deepEqual([made.category, made.vaultId, made.template, made.tags, allFields(made)[0].value], ["SERVER", work.record.id, undefined, ["Infrastructure"], "rack.example"]);
+    assert.equal((await find("Rack server"))!.version, 1);
+    await p.close();
+    await page.close();
   });
 
   await step("offline: read-only, and it says so", async () => {

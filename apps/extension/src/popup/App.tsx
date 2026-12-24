@@ -1,6 +1,6 @@
-import { matchesQuery, vaultCan, type CategoryId, type Item } from "@openpassword/core";
+import { activeTemplates, isTemplate, matchesQuery, vaultCan, type CategoryId, type Item } from "@openpassword/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ItemDraft } from "../shared/itemdraft.ts";
+import { templateDraft, type ItemDraft } from "../shared/itemdraft.ts";
 import { send, type AccountSummary, type FormsFound, type ItemAction, type PublicState, type SocialEntry, type VaultSummary } from "../shared/messages.ts";
 import { SignIn, TwoFactor, Unlock } from "./auth.tsx";
 import { AccountMenu } from "./accounts.tsx";
@@ -46,9 +46,13 @@ export function App() {
   /** show only this account's items (null: every unlocked account's) */
   const [only, setOnly] = useState<string | null>(null);
   const data = useMemo(() => {
-    if (!loaded || !only || !loaded.vaults.some((v) => v.accountId === only)) return loaded;
+    if (!loaded) return null;
+    // templates only show when making a new item: not in lists, search, tags or suggestions
+    const all = { ...loaded, items: loaded.items.filter((i) => !isTemplate(i)), templates: activeTemplates(loaded.items) };
+    if (!only || !loaded.vaults.some((v) => v.accountId === only)) return all;
     const vaults = loaded.vaults.filter((v) => v.accountId === only);
-    return { ...loaded, vaults, items: loaded.items.filter((i) => vaults.some((v) => v.id === i.vaultId)) };
+    const here = (i: Item) => vaults.some((v) => v.id === i.vaultId);
+    return { ...all, vaults, items: all.items.filter(here), templates: all.templates.filter(here) };
   }, [loaded, only]);
   /** the sign-in form for another account, or a locked account to unlock while others are open */
   const [adding, setAdding] = useState(false);
@@ -527,6 +531,12 @@ export function App() {
     setEditing("pick");
   };
   const startNew = (category: CategoryId) => setEditing(newDraft(category, vaults, state.settings.defaultVaultId, tab));
+  const startFrom = (template: Item) => {
+    // in the template's own vault when that's allowed, like the web app (and so in its account)
+    const own = vaults.find((v) => v.id === template.vaultId && vaultCan(v, "create_items") && canChange(accountOf(template)));
+    const vault = own ?? saveVaultOf(vaults, state.settings.defaultVaultId);
+    setEditing(vault ? templateDraft(template, vault) : null);
+  };
   const edit = (it: Item | undefined) => {
     if (it && vaultCan(vaults.find((v) => v.id === it.vaultId), "edit_items") && canChange(accountOf(it))) setEditing(leftDrafts.find((d) => d.item.id === it.id) ?? editDraft(it, accountOf(it)));
   };
@@ -536,7 +546,9 @@ export function App() {
       <div className="app">
         <CategoryPicker
           items={sorted}
+          templates={data?.templates ?? []}
           onPick={startNew}
+          onTemplate={startFrom}
           onBack={() => setEditing(null)}
           onSaveLogin={
             website

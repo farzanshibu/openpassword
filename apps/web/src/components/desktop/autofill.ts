@@ -10,6 +10,7 @@ import {
   getUsername,
   importAesKey,
   isAkpJwk,
+  isTemplate,
   newId,
   newItem,
   newWebsite,
@@ -70,6 +71,8 @@ interface IndexPasskey {
   /** P-256, or an ML-DSA seed (core/mldsa.ts), which the extension can use on macOS 26 and later */
   privateKeyJwk: { kty: "EC"; crv: "P-256"; x: string; y: string; d: string } | { kty: "AKP"; alg: string; pub: string; priv: string };
   signCount: number;
+  /** WebAuthn PRF secrets, for the passkeys that have them (PasskeyData.hmac) */
+  hmac?: { uv: string; noUv: string };
 }
 
 /** K for the unlocked account (null: AutoFill isn't on, or locked). */
@@ -97,7 +100,7 @@ export function buildIndex(items: Item[], vaults: Pick<Vault, "id" | "travelSafe
   const byId = new Map(vaults.map((v) => [v.id, v]));
   for (const it of items) {
     const v = byId.get(it.vaultId);
-    if (it.trashedAt || it.archivedAt || !v || (travelMode && !v.travelSafe)) continue;
+    if (it.trashedAt || it.archivedAt || isTemplate(it) || !v || (travelMode && !v.travelSafe)) continue;
     const fillOnly = !vaultCan(v, "view_and_copy_passwords");
     if (it.category === "LOGIN" || it.category === "PASSWORD") {
       const username = getUsername(it);
@@ -123,6 +126,7 @@ export function buildIndex(items: Item[], vaults: Pick<Vault, "id" | "travelSafe
         userDisplayName: p.userDisplayName,
         privateKeyJwk: key,
         signCount: p.signCount ?? 0,
+        ...(p.hmac ? { hmac: { uv: p.hmac.uv, noUv: p.hmac.noUv } } : {}),
       });
     }
   }
@@ -301,6 +305,7 @@ async function savePasskey(entry: PendingPasskey) {
     (i) =>
       i.category === "LOGIN" &&
       !i.trashedAt &&
+      !isTemplate(i) &&
       visible(i.vaultId) &&
       can(i.vaultId, "edit_items") &&
       i.websites.some((w) => {

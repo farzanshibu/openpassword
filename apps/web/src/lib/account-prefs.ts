@@ -105,7 +105,7 @@ export const clearUses = () => setAccountPrefs(() => ({ uses: {} }));
 
 /** The items opened or used last on this device, that are still in use. */
 export const recentItems = (uses: ItemUses, items: Record<string, Item>): Item[] =>
-  recentIds(uses).map((id) => items[id]).filter((i) => i && !i.trashedAt && !i.archivedAt).slice(0, RECENT_LIMIT);
+  recentIds(uses).map((id) => items[id]).filter((i) => i && !i.trashedAt && !i.archivedAt && !i.template).slice(0, RECENT_LIMIT);
 
 // ───────────────────────────── default vault ─────────────────────────────
 

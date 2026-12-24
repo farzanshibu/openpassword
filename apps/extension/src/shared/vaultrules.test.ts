@@ -70,6 +70,7 @@ function login(): Item {
       publicKeyCose: "pub",
       signCount: 0,
       createdAt: 1,
+      hmac: { uv: "PRIVATE-UV", noUv: "PRIVATE-NOUV" },
     },
   });
   i.history = [{ version: 1, savedAt: 1, snapshot: { ...i } } as unknown as Item["history"][number]];
@@ -81,6 +82,7 @@ test("the popup never gets history or passkey private keys", () => {
   assert.deepEqual(p.history, []);
   const pk = p.sections[0].fields.find((f) => f.type === "passkey")!;
   assert.deepEqual(pk.passkey?.privateKeyJwk, {});
+  assert.ok(!JSON.stringify(p).includes("PRIVATE"), "nor its PRF secrets");
   assert.equal(pk.passkey?.rpId, "example.com");
   assert.equal(p.sections[0].fields.find((f) => f.purpose === "PASSWORD")?.value, "hunter2-very-secret");
 });

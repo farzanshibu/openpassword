@@ -658,5 +658,17 @@
     "one": "Se verrouille après {count} minute d’inactivité au maximum.",
     "other": "Se verrouille après {count} minutes d’inactivité au maximum."
   },
-  "Waiting for the desktop app…": "En attente de l’app de bureau…"
+  "Waiting for the desktop app…": "En attente de l’app de bureau…",
+  "Templates": "Modèles",
+  "Categories": "Catégories",
+  "Suggest emails and usernames": "Suggérer des e-mails et des noms d’utilisateur",
+  "In sign-up forms, and email fields that aren't for signing in": "Dans les formulaires d’inscription et les champs d’e-mail qui ne servent pas à se connecter",
+  "Offer to save API keys": "Proposer d’enregistrer les clés d’API",
+  "When GitHub, OpenAI, Stripe, AWS and others show you a new one": "Quand GitHub, OpenAI, Stripe, AWS et d’autres vous en montrent une nouvelle",
+  "Save API key in OpenPassword?": "Enregistrer la clé d’API dans OpenPassword ?",
+  "OpenPassword save API key prompt": "Invite d’OpenPassword pour enregistrer une clé d’API",
+  "OpenPassword is locked. Unlock it to save this API key.": "OpenPassword est verrouillé. Déverrouillez-le pour enregistrer cette clé d’API.",
+  "{name} API key": "Clé d’API {name}",
+  "credential": "jeton d’accès",
+  "This page is {host}, which isn't a website of this item. Open its own website to scan the QR code.": "Cette page est {host}, qui n’est pas un site web de cet élément. Ouvrez son propre site web pour scanner le code QR."
 }

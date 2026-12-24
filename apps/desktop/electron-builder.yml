@@ -23,6 +23,10 @@ toolsets:
 protocols:
   - name: OpenPassword setup code
     schemes: [openpassword]
+  # macOS lists the apps that open these under "Set Up Codes In"; Linux offers them for such links. (Not on Windows: there
+  # the app registers its own scheme only, main.ts.)
+  - name: One-time password setup
+    schemes: [otpauth, apple-otpauth, otpauth-apple]
 electronFuses:
   runAsNode: false
   enableCookieEncryption: true

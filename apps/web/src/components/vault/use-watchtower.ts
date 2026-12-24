@@ -55,7 +55,7 @@ export function useWatchtower(enabled = true): WatchtowerReport | null {
   }, [enabled]);
   useEffect(() => {
     if (!enabled) return;
-    if (wt.pwned) checkPwned(Object.values(items).filter((i) => !i.trashedAt).map(getPassword));
+    if (wt.pwned) checkPwned(Object.values(items).filter((i) => !i.trashedAt && !i.template).map(getPassword));
     if (wt.breaches && !breachCache) {
       api.breaches().then((b) => {
         breachCache = b;

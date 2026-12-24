@@ -7,6 +7,7 @@ import {
   can,
   canEdit,
   canShare,
+  creatableVaults,
   deleteItemForever,
   noteOpened,
   reportUsage,
@@ -53,6 +54,7 @@ export default function ItemDetail() {
   const canHistory = secrets && can(item.vaultId, "view_item_history");
   const sharable = canShare(item.vaultId);
   const st = itemState(item);
+  const canCreate = !offline && creatableVaults().length > 0;
 
   async function run(fn: () => Promise<unknown>, done?: string, back = false) {
     try {
@@ -81,7 +83,7 @@ export default function ItemDetail() {
             ? undefined
             : () => (
                 <View style={{ flexDirection: "row" }}>
-                  {editable ? (
+                  {editable && !item.template ? (
                     <IconButton
                       icon={item.favorite ? I.star : I.starOutline}
                       label={item.favorite ? t("Remove from Favorites") : t("Add to Favorites")}
@@ -108,6 +110,7 @@ export default function ItemDetail() {
         </View>
         {offline ? <Banner kind="warning" icon={I.offline} text={t("Offline: read-only.")} /> : null}
         {!offline && !secrets ? <Banner icon={I.lock} text={t("You can fill this item's passwords, but this vault doesn't let you view or copy them.")} /> : null}
+        {item.template && st !== "trashed" ? <Banner icon={I.template} text={t("This is a template. New items made from it start with these fields and anything filled in here.")} /> : null}
         {st === "archived" ? <Banner text={t("This item is archived. It isn't suggested for autofill.")} icon={I.archive} /> : null}
         {st === "trashed" ? <Banner kind="warning" text={t("This item is in Recently Deleted.")} icon={I.trash} /> : null}
 
@@ -144,6 +147,14 @@ export default function ItemDetail() {
             ))}
           </Section>
         ))}
+
+        {item.template && !item.sections.every((s) => s.fields.every((f) => !isEmptyField(f))) ? (
+          <Section title={t("Fields")}>
+            <Text testID="template-fields" style={{ color: c.text, fontSize: 15, lineHeight: 22, padding: 14 }}>
+              {item.sections.flatMap((s) => s.fields.filter(isEmptyField).map((f) => builtIn(f.label) || t("Untitled"))).join(" · ")}
+            </Text>
+          </Section>
+        ) : null}
 
         {item.websites.some((w) => w.url) ? (
           <Section title={t("Websites")}>
@@ -241,19 +252,23 @@ export default function ItemDetail() {
 
         <ShareHistory item={item} />
 
-        {watch && st === "active" ? (
+        {watch && st === "active" && !item.template ? (
           <Section footer={t("A copy of this item, with its passwords and codes, is kept encrypted on your watch.")}>
             <ToggleRow icon={I.watch} title={Platform.OS === "ios" ? t("Show on Apple Watch") : t("Show on Watch")} value={onWatch} onChange={(on) => void saveLocal({ watchItems: on ? [...watchItems, item.id] : watchItems.filter((x) => x !== item.id) }).then(syncWatch)} />
           </Section>
         ) : null}
 
         <Section>
+          {item.template && st === "active" && canCreate ? <Row testID="use-template" icon={I.add} title={t("New Item from Template")} onPress={() => router.push({ pathname: "/edit", params: { template: item.id } })} /> : null}
           {secrets && wifiQrText(item) ? <Row icon={I.qrShow} title={t("Show QR Code to Join Wi-Fi")} onPress={() => router.push({ pathname: "/wifi-qr", params: { id: item.id } })} testID="wifi-qr-open" /> : null}
-          {sharable && st === "active" ? (
+          {sharable && st === "active" && !item.template ? (
             <Row icon={I.share} title={t("Share…")} onPress={() => router.push({ pathname: "/share", params: { id: item.id } })} />
           ) : null}
+          {!item.template && st !== "trashed" && !offline && can(item.vaultId, "create_items") ? (
+            <Row testID="save-as-template" icon={I.template} title={t("Save as Template…")} onPress={() => router.push({ pathname: "/edit", params: { layoutOf: item.id } })} />
+          ) : null}
           {/* "{verb}" (always empty) keeps this action apart from the noun "Archive", which other languages word differently */}
-          {canArchive && st === "active" ? <Row icon={I.archive} title={t("Archive{verb}", { verb: "" })} onPress={() => run(() => archiveItem(item.id), t("Archived"), true)} /> : null}
+          {canArchive && st === "active" && !item.template ? <Row icon={I.archive} title={t("Archive{verb}", { verb: "" })} onPress={() => run(() => archiveItem(item.id), t("Archived"), true)} /> : null}
           {canArchive && st === "archived" ? (
             <Row icon={I.restore} title={t("Unarchive")} onPress={() => run(() => unarchiveItem(item.id), t("Moved out of Archive"))} />
           ) : null}

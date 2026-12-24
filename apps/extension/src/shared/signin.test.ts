@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NOT_OTP_RE, hasSecretKey, pickSubmit, relatedOriginListed, signInStep } from "./signin.ts";
+import { NOT_OTP_RE, OTP_RE, USER_RE, hasSecretKey, isPin, notPassword, notUsername, pickSubmit, relatedOriginListed, signInStep, usernameIsSuggestion } from "./signin.ts";
 import { registrableDomain } from "./psl.ts";
 
 const b = (...labels: string[]) => labels.map((l) => ({ label: l.replace(/^\*/, ""), submit: l.startsWith("*") }));
@@ -54,4 +54,50 @@ test("related origins: listed ones only, five site names at most", () => {
   assert.ok(ok(six, "https://e.com"));
   assert.ok(!ok(six, "https://f.com"));
   assert.ok(ok([...six, "https://a.org"], "https://a.org"), "a name already counted");
+});
+
+test("the submit button in other languages, and never a passkey, badge, fingerprint or newsletter button", () => {
+  for (const [wrong, right] of [
+    ["*Mit Passkey anmelden", "Anmelden"],
+    ["*Weiter mit Google", "Weiter mit Passwort"],
+    ["*Security badge", "Log in"],
+    ["*Sign in with your fingerprint", "Sign in"],
+    ["*Se connecter autrement", "Se connecter"],
+    ["*Accedi con Google", "Accedi"],
+    ["*Newsletter abonnieren", "Abschicken"],
+    ["*Subscribe", "Nastavi"],
+    ["*パスキーでログイン", "ログイン"],
+    ["*新規登録", "次へ"],
+    ["*שכחת סיסמה?", "התחברות"],
+    ["*Passwort vergessen?", "Weiter"],
+    ["*Password dimenticata?", "Avanti"],
+  ])
+    assert.equal(pick(wrong, right), right);
+  assert.equal(pick("*パスキーでログイン"), null);
+  // an icon button's other names
+  assert.equal(pickSubmit([{ label: "Sign in", also: "Sign in with a passkey", submit: true }, { label: "Log in", submit: false }]), 1);
+  assert.equal(pickSubmit([{ label: "", also: "fingerprint login", submit: true }]), -1);
+});
+
+test("sign-in pages in German, Italian, Hebrew and Japanese", () => {
+  for (const s of ["Anmeldung", "Accedi all'area riservata", "התחברות", "כניסה לחשבון", "会員ログイン"]) assert.equal(signInStep({ autocomplete: "", form: s, buttons: "", path: "/" }), "yes", s);
+  for (const s of ["Bestätigungscode", "Sicherheitscode", "Einmalpasswort", "Codice di verifica", "Codice di sicurezza", "קוד אימות", "קוד חד פעמי", "認証コード", "確認コード", "ワンタイムパスワード", "Engangskode", "Code de vérification", "Código de verificación", "验证码", "인증번호"]) assert.match(s, OTP_RE);
+  for (const s of ["Benutzername", "Kundennummer", "Nome utente", "שם משתמש", "ユーザー名", "メールアドレス", "Access number", "Bruker-ID", "Fødselsnummer", "Personnummer", "Anvandarnamn"]) assert.match(s, USER_RE);
+  for (const s of ["PIN", "Search", "Company"]) assert.doesNotMatch(s, USER_RE);
+});
+
+test("text fields that aren't usernames, password fields that aren't passwords", () => {
+  for (const s of ["Client ID", "client_id", "clientId", "Application ID", "Newsletter e-mail", "From", "From:", "from_email", "To", "Cc", "Sender", "senderEmail", "Reply-to address", "Recipients", "Vendor email", "supplier-contact", "Lead name", "Contact email", "contactPerson"]) assert.ok(notUsername([s]), s);
+  for (const s of ["Email", "Username", "Enter your email to continue", "Account number", "Member ID", "Customer ID", "user", "Phone, email or username"]) assert.ok(!notUsername([s]), s);
+  for (const s of ["CVV", "cvc", "cardSecurity", "card-verification-value", "client_secret", "Client secret", "SSN"]) assert.ok(notPassword([s]), s);
+  for (const s of ["Password", "Passwort", "PIN", "Passphrase", "current-password"]) assert.ok(!notPassword([s]), s);
+  assert.ok(isPin(["PIN"]) && isPin(["pinCode"]) && !isPin(["Shipping"]) && !isPin(["opinion"]));
+});
+
+test("saved usernames: only a suggestion outside sign-ins (the “Suggest emails and usernames” setting)", () => {
+  const s = usernameIsSuggestion;
+  assert.equal(s({ passwords: 1, newPassword: false, step: "maybe" }), false, "a sign-in form");
+  assert.equal(s({ passwords: 0, newPassword: false, step: "yes" }), false, "its first step");
+  assert.equal(s({ passwords: 2, newPassword: true, step: "yes" }), true, "a sign-up form");
+  assert.equal(s({ passwords: 0, newPassword: false, step: "maybe" }), true, "an email field somewhere");
 });

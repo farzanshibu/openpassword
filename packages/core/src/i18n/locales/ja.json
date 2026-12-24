@@ -227,7 +227,7 @@
   "The file \"{name}\" isn't included in this CXF file, so it wasn't imported.": "ファイル「{name}」はこの CXF ファイルに含まれていないため、インポートされませんでした。",
   "The one-time password \"{label}\" isn't a TOTP secret and was left out.": "ワンタイムパスワード「{label}」は TOTP シークレットではないため、除外しました。",
   "The passkey for {rpId} couldn't be exported.": "{rpId} のパスキーをエクスポートできませんでした。",
-  "The passkey for {rpId} has WebAuthn extension data (hmac-secret, large blob…) that OpenPassword doesn't support; it was left out.": "{rpId} のパスキーには、OpenPassword が対応していない WebAuthn 拡張データ（hmac-secret、large blob など）があるため、除外しました。",
+  "The passkey for {rpId} has WebAuthn extension data (large blob, payments…) that OpenPassword doesn't support; it was left out.": "{rpId} のパスキーには、OpenPassword が対応していない WebAuthn 拡張データ（large blob、支払いなど）があるため、除外しました。",
   "The passkey for {rpId} uses a key type OpenPassword doesn't support (only ES256 and ML-DSA).": "{rpId} のパスキーは、OpenPassword が対応していない鍵の種類を使用しています（ES256, ML-DSA のみ対応）。",
   "The public key of {name} changed, so nothing was shared with it.": "{name} の公開鍵が変更されたため、何も共有されませんでした。",
   "The server couldn't prove it knows your account. Don't continue signing in.": "サーバーはあなたのアカウントを知っていることを証明できませんでした。サインインを続けないでください。",
@@ -452,5 +452,12 @@
   "This password-protected Bitwarden export uses a key setting OpenPassword can't read. In Bitwarden, export again and choose the File format “.json” (not “.json (Encrypted)”).": "このパスワード保護されたBitwardenのエクスポートは、OpenPasswordが読み取れない鍵設定を使用しています。Bitwardenでもう一度エクスポートし、ファイル形式に「.json」（「.json (Encrypted)」ではなく）を選んでください。",
   "Duplicate Items": "重複アイテム",
   "These logins have the same website, username and password as another one. Keep one and delete the rest.": "これらのログインは、別のログインとウェブサイト、ユーザー名、パスワードが同じです。1 つを残して他を削除してください。",
-  "These items have expired or will expire soon.": "これらのアイテムは期限切れか、まもなく期限切れになります。"
+  "These items have expired or will expire soon.": "これらのアイテムは期限切れか、まもなく期限切れになります。",
+  "Text snippet": "定型文",
+  "shortcut": "ショートカット",
+  "Use at least 3 characters, like ;sig": "「;sig」のように3文字以上にしてください",
+  "Use at most 32 characters.": "32文字以内にしてください。",
+  "Use letters without accents, digits and signs, and no spaces.": "半角の英数字と記号のみを使い、スペースは入れないでください。",
+  "Start with a sign like ; or / so that ordinary words don't set it off.": "普通の単語で作動しないように、; や / などの記号で始めてください。",
+  "Add a letter or digit after the sign.": "記号の後に英字か数字を加えてください。"
 }

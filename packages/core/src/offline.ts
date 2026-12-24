@@ -13,6 +13,7 @@
  */
 import { deriveKeys, unlockKeyset, type Keyset, type UnlockedKeyset } from "./crypto.ts";
 import { KeyRing, applySync, type SyncState } from "./session.ts";
+import type { CollectionRecord } from "./collections.ts";
 import type { AccountInfo, ItemRecord, Policies, SyncResponse, UserInfo, VaultRecord } from "./types.ts";
 import { t } from "./i18n/index.ts";
 
@@ -25,6 +26,8 @@ export interface OfflineRecords {
   /** live items only (tombstones are applied, not kept) */
   items: ItemRecord[];
   travelMode: boolean;
+  /** my collections (encrypted with my account key); absent in copies from servers and apps without them */
+  collections?: CollectionRecord[];
 }
 
 export interface OfflineCopy extends OfflineRecords {
@@ -57,12 +60,14 @@ export function mergeSyncRecords(prev: OfflineRecords | null, r: SyncResponse, f
   }
   const vaultIds = new Set(r.vaults.map((v) => v.id));
   for (const [id, it] of items) if (!vaultIds.has(it.vaultId)) items.delete(id);
-  return { serverTime: r.serverTime, vaults: r.vaults, items: [...items.values()], travelMode: r.travelMode };
+  const collections = r.collections ?? prev?.collections;
+  return { serverTime: r.serverTime, vaults: r.vaults, items: [...items.values()], travelMode: r.travelMode, ...(collections ? { collections } : {}) };
 }
 
 /** True when a sync response changes what an offline copy holds (so it's worth writing again). */
 export function syncChangesRecords(prev: OfflineRecords | null, r: SyncResponse, full: boolean): boolean {
   if (!prev || full || r.items.length > 0 || r.travelMode !== prev.travelMode) return true;
+  if (r.collections && JSON.stringify(r.collections) !== JSON.stringify(prev.collections ?? [])) return true;
   return JSON.stringify(r.vaults) !== JSON.stringify(prev.vaults);
 }
 

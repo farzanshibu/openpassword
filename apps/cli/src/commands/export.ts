@@ -1,5 +1,5 @@
 /** export — the encrypted OpenPassword export (.opwex), CXF, CSV or JSON */
-import { ENCRYPTED_EXTENSION, createEncryptedExport, decryptFile, exportCsv, exportCxf, exportFileRefs, plainJsonExport, vaultCan, type ExportData, type ExportVault, type FileRef, type Item } from "@openpassword/core";
+import { ENCRYPTED_EXTENSION, createEncryptedExport, decryptFile, exportCsv, exportCxf, exportFileRefs, isTemplate, plainJsonExport, vaultCan, type ExportData, type ExportVault, type FileRef, type Item } from "@openpassword/core";
 import type { Invocation } from "../args.ts";
 import { CliError, EXIT, usageError } from "../errors.ts";
 import { parseFileMode, writeOutputFile } from "../files.ts";
@@ -56,7 +56,9 @@ export async function exportCmd(inv: Invocation) {
   // only vaults where I have the Export items permission
   const allowed = ctx.vaults.filter((v) => vaultCan(v, "export_items") && (!vault || v.id === vault.id));
   const ids = new Set(allowed.map((v) => v.id));
-  const items = Object.values(ctx.items).filter((i) => !i.trashedAt && ids.has(i.vaultId));
+  // other apps have no templates: they would come back as ordinary items
+  const templates = format === "openpassword" || format === "json";
+  const items = Object.values(ctx.items).filter((i) => !i.trashedAt && ids.has(i.vaultId) && (templates || !isTemplate(i)));
   const vaults: ExportVault[] = allowed.map(({ id, name, description, icon, color, type }) => ({ id, name, description, icon, color, type }));
   const binary = format === "openpassword";
   if (!outFile && process.stdout.isTTY) throw usageError(binary ? "The encrypted export is a binary file: write it with --out-file (or pipe it)." : "Write the export to a file with --out-file (or pipe it).");

@@ -459,6 +459,8 @@ type ItemFilter struct {
 	// IncludeArchived and IncludeDeleted add archived items and items in Recently Deleted.
 	IncludeArchived bool
 	IncludeDeleted  bool
+	// Templates lists item templates (starting points for new items) instead of items.
+	Templates bool
 	// Search matches part of the title, websites, tags and subtitle (case-insensitive).
 	Search string
 }
@@ -527,6 +529,7 @@ func (c *Client) Items(ctx context.Context, f ItemFilter) ([]ItemSummary, error)
 		switch {
 		case vault != nil && i.VaultID != vault.ID,
 			i.trashed() && !f.IncludeDeleted,
+			i.Template != f.Templates,
 			i.archived() && !f.IncludeArchived,
 			len(cats) > 0 && !slices.Contains(cats, i.Category),
 			len(f.Tags) > 0 && !slices.ContainsFunc(f.Tags, func(t string) bool { return itemHasTag(i, t) }),
@@ -710,13 +713,7 @@ func (c *Client) Environment(ctx context.Context, environment, vault string) (*E
 	if err != nil {
 		return nil, err
 	}
-	var v *Vault
-	if vault != "" {
-		if v, err = d.findVault(vault); err != nil {
-			return nil, err
-		}
-	}
-	it, err := d.findEnvironment(environment, v)
+	it, err := c.environmentFor(d, environment, vault)
 	if err != nil {
 		return nil, err
 	}
@@ -726,6 +723,167 @@ func (c *Client) Environment(ctx context.Context, environment, vault string) (*E
 	}
 	c.usage.record(it, "fill", "other")
 	return env, nil
+}
+
+// CreateEnvironment creates an environment. Its name must be free in the vault.
+func (c *Client) CreateEnvironment(ctx context.Context, in NewEnvironment) (*Environment, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := checkVariables(in.Variables); err != nil {
+		return nil, err
+	}
+	d, err := c.fresh(ctx)
+	if err != nil {
+		return nil, err
+	}
+	vault, err := d.defaultVault(in.Vault)
+	if err != nil {
+		return nil, err
+	}
+	if !vault.Can(PermCreateItems) {
+		return nil, newError(CodeForbidden, "You can't add items to %q (needs \"Create items\").", vault.Name)
+	}
+	name := jsTrim(in.Name)
+	if name == "" {
+		return nil, newError(CodeInvalid, "The environment needs a name.")
+	}
+	if err := d.requireFreeName(vault, name, ""); err != nil {
+		return nil, err
+	}
+	it := newItem(category("ENVIRONMENT"), vault.ID, c.user.ID)
+	if err := setVariables(it, in.Variables, false); err != nil {
+		return nil, err
+	}
+	it.Title, it.Notes, it.Tags = name, in.Notes, append([]string{}, in.Tags...)
+	saved, err := c.put(ctx, it, 0)
+	if err != nil {
+		return nil, err
+	}
+	return c.data.ownEnvironment(saved), nil
+}
+
+// changeEnvironment applies edit to an environment. The previous version goes into its history; when it changed
+// elsewhere at the same time, edit runs again on the newer version.
+func (c *Client) changeEnvironment(ctx context.Context, environment, vault string, edit func(d *dataset, next *Item) error) (*Environment, error) {
+	d, err := c.fresh(ctx)
+	if err != nil {
+		return nil, err
+	}
+	target, err := c.environmentFor(d, environment, vault)
+	if err != nil {
+		return nil, err
+	}
+	saved, err := c.change(ctx, target.ID, func(cur *Item) (*Item, error) {
+		// the result has every value: refuse before saving, not after
+		if _, err := c.data.environment(cur); err != nil {
+			return nil, err
+		}
+		next := cur.clone()
+		if err := edit(c.data, next); err != nil {
+			return nil, err
+		}
+		return withHistory(cur, next, c.user.ID)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return c.data.ownEnvironment(saved), nil
+}
+
+func (c *Client) environmentFor(d *dataset, environment, vault string) (*Item, error) {
+	var v *Vault
+	if vault != "" {
+		var err error
+		if v, err = d.findVault(vault); err != nil {
+			return nil, err
+		}
+	}
+	return d.findEnvironment(environment, v)
+}
+
+// RenameEnvironment gives an environment (name or id; vault may be empty) another name, which must be free in its
+// vault.
+func (c *Client) RenameEnvironment(ctx context.Context, environment, vault, newName string) (*Environment, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	name := jsTrim(newName)
+	if name == "" {
+		return nil, newError(CodeInvalid, "The environment needs a name.")
+	}
+	return c.changeEnvironment(ctx, environment, vault, func(d *dataset, next *Item) error {
+		v, err := d.findVault(next.VaultID)
+		if err != nil {
+			return err
+		}
+		next.Title = name
+		return d.requireFreeName(v, name, next.ID)
+	})
+}
+
+// SetVariables sets variables of an environment (name or id; vault may be empty). The others stay as they are.
+func (c *Client) SetVariables(ctx context.Context, environment, vault string, variables ...VariableInput) (*Environment, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.changeEnvironment(ctx, environment, vault, func(_ *dataset, next *Item) error { return setVariables(next, variables, false) })
+}
+
+// ReplaceVariables is SetVariables that also removes every variable not given.
+func (c *Client) ReplaceVariables(ctx context.Context, environment, vault string, variables ...VariableInput) (*Environment, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.changeEnvironment(ctx, environment, vault, func(_ *dataset, next *Item) error { return setVariables(next, variables, true) })
+}
+
+// UnsetVariables removes variables from an environment. All of them must exist, or nothing is changed.
+func (c *Client) UnsetVariables(ctx context.Context, environment, vault string, names ...string) (*Environment, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.changeEnvironment(ctx, environment, vault, func(_ *dataset, next *Item) error {
+		have := environmentVariables(next)
+		var missing []string
+		for _, n := range names {
+			if !slices.ContainsFunc(have, func(v Variable) bool { return v.Name == n }) {
+				missing = append(missing, n)
+			}
+		}
+		if len(missing) > 0 {
+			return newError(CodeNotFound, "%q has no variable %s.", next.Title, strings.Join(missing, ", "))
+		}
+		removeVariables(next, names)
+		return nil
+	})
+}
+
+// DeleteEnvironment moves an environment to Recently Deleted (the server deletes it for good after 30 days).
+func (c *Client) DeleteEnvironment(ctx context.Context, environment, vault string) error {
+	id, err := c.environmentID(ctx, environment, vault)
+	if err != nil {
+		return err
+	}
+	return c.DeleteItem(ctx, id, "")
+}
+
+// DeleteEnvironmentPermanently deletes an environment for good.
+func (c *Client) DeleteEnvironmentPermanently(ctx context.Context, environment, vault string) error {
+	id, err := c.environmentID(ctx, environment, vault)
+	if err != nil {
+		return err
+	}
+	return c.DeleteItemPermanently(ctx, id, "")
+}
+
+func (c *Client) environmentID(ctx context.Context, environment, vault string) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	d, err := c.fresh(ctx)
+	if err != nil {
+		return "", err
+	}
+	it, err := c.environmentFor(d, environment, vault)
+	if err != nil {
+		return "", err
+	}
+	return it.ID, nil
 }
 
 // ───────────────────────────── changing items ─────────────────────────────

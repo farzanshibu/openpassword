@@ -144,8 +144,20 @@ agent couldn't use them.
 ## Approvals and the activity log
 
 Every signature needs your OK, naming the program asking and what for: Touch ID on Macs that have it, else a dialog.
-By default an approval lasts for that program in that app until OpenPassword locks. *Ask for approval* can limit that to 1, 4
-or 8 hours (a lock still ends it sooner), or ask *Every time*. On Windows the program can't be identified, so every request asks.
+*Ask for approval* decides what is remembered. An approval is always for one key and ends when OpenPassword locks; *Remember approvals*
+can end it after 1, 4 or 8 hours already.
+
+- **Once per app** (default): it covers that program in that app.
+- **Once for all apps**: it covers every program on this computer, so any program running as you can use the key without asking
+  until OpenPassword locks.
+- **Every time**: each signature asks.
+
+On Windows the program can't be identified, so every request asks.
+
+**Agent forwarding.** With `ssh -A`, whoever controls the server you're connected to can ask your agent too. *Once for all apps* doesn't
+cover them: such a request says "asked by a server you're connected to" and is approved for that `ssh` alone, as with *Once per
+app*. The same goes for programs that may pass on other computers' requests without saying so (OpenSSH before 8.9, `socat`, virtual machines,
+containers). Forward the agent only to servers you trust, or use `ProxyJump` instead.
 
 The program name comes from the system (`lsof`, `ss`), and it's only as trustworthy as the programs running as you:
 malware running under your account can name itself `ssh`. The approval is the control — refuse requests you didn't

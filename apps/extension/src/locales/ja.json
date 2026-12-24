@@ -651,5 +651,17 @@
   "Locks after at most {count} minutes of inactivity.": {
     "other": "最長 {count} 分間操作がないとロックされます。"
   },
-  "Waiting for the desktop app…": "デスクトップアプリを待っています…"
+  "Waiting for the desktop app…": "デスクトップアプリを待っています…",
+  "Templates": "テンプレート",
+  "Categories": "カテゴリ",
+  "Suggest emails and usernames": "メールアドレスとユーザー名を提案",
+  "In sign-up forms, and email fields that aren't for signing in": "登録フォームや、サインイン用ではないメール欄で",
+  "Offer to save API keys": "API キーの保存を提案",
+  "When GitHub, OpenAI, Stripe, AWS and others show you a new one": "GitHub、OpenAI、Stripe、AWS などで新しいキーが表示されたとき",
+  "Save API key in OpenPassword?": "API キーを OpenPassword に保存しますか？",
+  "OpenPassword save API key prompt": "OpenPassword の API キー保存の確認",
+  "OpenPassword is locked. Unlock it to save this API key.": "OpenPassword はロックされています。この API キーを保存するにはロックを解除してください。",
+  "{name} API key": "{name} API キー",
+  "credential": "認証情報",
+  "This page is {host}, which isn't a website of this item. Open its own website to scan the QR code.": "このページは {host} で、このアイテムのウェブサイトではありません。QR コードを読み取るには、アイテムのウェブサイトを開いてください。"
 }

@@ -27,6 +27,12 @@ h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacin
 select.compact { width: auto; max-width: 48%; height: 30px; font-size: 13px; flex: none; }
 .check { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; font-size: 12.5px; line-height: 1.45; color: var(--fg2); }
 .check input { width: 15px; height: 15px; margin: 1px 0 0; flex: none; accent-color: var(--accent); box-shadow: none; }
+.choices { display: grid; gap: 2px; }
+.choice { display: flex; gap: 10px; padding: 8px 10px; margin: 0 -10px; border-radius: 9px; }
+.choice:hover { background: var(--bg-hover); }
+.choice input { width: 16px; height: 16px; margin: 2px 0 0; flex: none; accent-color: var(--accent); box-shadow: none; }
+.choice .t, .choice .d { display: block; }
+.choice .d { margin: 1px 0 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
 .chip { padding: 2px 8px; border-radius: 999px; font-size: 11.5px; background: color-mix(in srgb, var(--fg3) 14%, transparent); color: var(--fg2); }
 .chip.ok { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }

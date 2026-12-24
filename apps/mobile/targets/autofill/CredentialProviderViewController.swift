@@ -17,6 +17,7 @@
 //                            (nothing to save) or one it generated for this form (saved silently)
 // Later events of the same form (sessionID) replace earlier ones in the queue.
 import AuthenticationServices
+import CryptoKit
 import LocalAuthentication
 import SwiftUI
 
@@ -499,7 +500,9 @@ final class AutofillModel: ObservableObject {
     if let pk = req as? ASPasskeyCredentialRequest, let ident = req.credentialIdentity as? ASPasskeyCredentialIdentity {
       let cid = ident.credentialID.base64url
       if let p = allPasskeys(rp: ident.relyingPartyIdentifier).first(where: { $0.secret.credentialId == cid }) {
-        assert(p.secret, clientDataHash: pk.clientDataHash)
+        var inputs: OpwWebAuthn.PrfInputs?
+        if #available(iOS 18.0, *), case .assertion(let ext) = pk.extensionInput { inputs = Self.prfInputs(ext.prf, credentialID: ident.credentialID) }
+        assert(p.secret, clientDataHash: pk.clientDataHash, prf: inputs)
       } else { phase = .failed(L("This passkey is no longer in OpenPassword.")) }
       return
     }
@@ -608,11 +611,24 @@ final class AutofillModel: ObservableObject {
     return allPasskeys(rp: params.relyingPartyIdentifier).filter { allowed.isEmpty || allowed.contains($0.secret.credentialId) }
   }
 
-  func assert(_ p: PasskeySecret, clientDataHash: Data) {
+  /// The site's PRF inputs for this passkey: its own entry, else the ones for any passkey. The system passes them as
+  /// the site gave them (not hashed yet).
+  @available(iOS 18.0, *)
+  static func prfInputs(_ prf: ASAuthorizationPublicKeyCredentialPRFAssertionInput?, credentialID: Data) -> OpwWebAuthn.PrfInputs? {
+    guard let v = prf?.perCredentialInputValues?[credentialID] ?? prf?.inputValues else { return nil }
+    return OpwWebAuthn.PrfInputs(first: v.saltInput1, second: v.saltInput2)
+  }
+
+  /// `prf`: only when the site asked for it. A passkey made without PRF gives no result.
+  func assert(_ p: PasskeySecret, clientDataHash: Data, prf: OpwWebAuthn.PrfInputs? = nil) {
     do {
       let a = try OpwWebAuthn.assert(p, clientDataHash: clientDataHash)
       guard let uh = Data(base64url: p.userHandle), let cid = Data(base64url: p.credentialId) else { throw OpwError.crypto("bad passkey") }
-      vc?.complete(assertion: ASPasskeyAssertionCredential(userHandle: uh, relyingParty: p.rpId, signature: a.signature, clientDataHash: clientDataHash, authenticatorData: a.authenticatorData, credentialID: cid))
+      let credential = ASPasskeyAssertionCredential(userHandle: uh, relyingParty: p.rpId, signature: a.signature, clientDataHash: clientDataHash, authenticatorData: a.authenticatorData, credentialID: cid)
+      if #available(iOS 18.0, *), let prf, let out = OpwWebAuthn.prf(p, prf) {
+        credential.extensionOutput = ASPasskeyAssertionCredentialExtensionOutput(prf: .init(first: SymmetricKey(data: out.first), second: out.second.map { SymmetricKey(data: $0) }))
+      }
+      vc?.complete(assertion: credential)
     } catch {
       phase = .failed(error.localizedDescription)
     }
@@ -620,7 +636,9 @@ final class AutofillModel: ObservableObject {
 
   func choosePasskey(_ p: PasskeyCandidate) {
     guard case .passwords(_, let params?) = mode else { return }
-    assert(p.secret, clientDataHash: params.clientDataHash)
+    var inputs: OpwWebAuthn.PrfInputs?
+    if #available(iOS 18.0, *), let cid = Data(base64url: p.secret.credentialId) { inputs = Self.prfInputs(params.extensionInput?.prf, credentialID: cid) }
+    assert(p.secret, clientDataHash: params.clientDataHash, prf: inputs)
   }
 
   // MARK: registration
@@ -649,9 +667,16 @@ final class AutofillModel: ObservableObject {
       return
     }
     phase = .working
+    // the PRF extension: secrets for the new passkey when the site asks, and results when it already gives inputs
+    var wantsPrf = false
+    var prfInputs: OpwWebAuthn.PrfInputs?
+    if #available(iOS 18.0, *), case .registration(let ext) = req.extensionInput, let prf = ext.prf {
+      wantsPrf = true
+      prfInputs = prf.inputValues.map { OpwWebAuthn.PrfInputs(first: $0.saltInput1, second: $0.saltInput2) }
+    }
     let created: OpwWebAuthn.Created
     do {
-      created = try OpwWebAuthn.create(rpId: ident.relyingPartyIdentifier, userName: ident.userName, userHandle: ident.userHandle, alg: alg)
+      created = try OpwWebAuthn.create(rpId: ident.relyingPartyIdentifier, userName: ident.userName, userHandle: ident.userHandle, alg: alg, prf: wantsPrf)
     } catch {
       phase = .failed(error.localizedDescription)
       return
@@ -660,18 +685,24 @@ final class AutofillModel: ObservableObject {
     let origin = "https://\(ident.relyingPartyIdentifier)"
     let s = created.secret
     // the passkey as the vault stores it (packages/core PasskeyData)
-    let passkey: [String: Any] = [
+    var passkey: [String: Any] = [
       "credentialId": s.credentialId, "rpId": s.rpId, "rpName": ident.relyingPartyIdentifier, "userHandle": s.userHandle,
       "userName": s.userName, "userDisplayName": "",
       "privateKeyJwk": created.privateKeyJwk,
       "publicKeyCose": created.publicKeyCose.base64url, "signCount": 0, "createdAt": now,
     ]
+    if let h = s.hmac { passkey["hmac"] = ["uv": h.uv, "noUv": h.noUv] }
     do {
       try OpwIndex.queueInbound(["type": "passkey", "accountId": accountId, "origin": origin, "passkey": passkey])
       try OpwIndex.addPending(PendingPasskey(accountId: accountId, rpId: s.rpId, rpName: s.rpId, origin: origin, secret: s, userDisplayName: "", publicKeyCose: created.publicKeyCose.base64url, createdAt: now))
       let identity = ASPasskeyCredentialIdentity(relyingPartyIdentifier: s.rpId, userName: s.userName, credentialID: created.credentialId, userHandle: ident.userHandle, recordIdentifier: "\(accountId)|pending|pk|\(s.credentialId)")
       ASCredentialIdentityStore.shared.saveCredentialIdentities([identity], completion: nil)
-      vc?.complete(registration: ASPasskeyRegistrationCredential(relyingParty: s.rpId, clientDataHash: req.clientDataHash, credentialID: created.credentialId, attestationObject: created.attestationObject))
+      let credential = ASPasskeyRegistrationCredential(relyingParty: s.rpId, clientDataHash: req.clientDataHash, credentialID: created.credentialId, attestationObject: created.attestationObject)
+      if #available(iOS 18.0, *), wantsPrf {
+        let out = prfInputs.flatMap { OpwWebAuthn.prf(s, $0) }
+        credential.extensionOutput = ASPasskeyRegistrationCredentialExtensionOutput(prf: out.map { .init(first: SymmetricKey(data: $0.first), second: $0.second.map { SymmetricKey(data: $0) }) } ?? .supported)
+      }
+      vc?.complete(registration: credential)
     } catch {
       phase = .failed(error.localizedDescription)
     }

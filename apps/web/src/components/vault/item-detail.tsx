@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { AlertTriangle, ArrowLeft, Archive, CloudUpload, Copy, ExternalLink, FolderInput, Link2, MoreHorizontal, RotateCcw, Share2, Star, Trash2, X, ShieldAlert } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Archive, CloudUpload, Copy, ExternalLink, FolderInput, LayoutTemplate, Link2, MoreHorizontal, RotateCcw, Share2, Star, Trash2, X, ShieldAlert } from "lucide-react";
 import { CATEGORY_MAP, WATCHTOWER_META, formatSshAddress, getPassword, itemExpiry, parseSshAddress, isEmptyField, normalizeUrl, primaryUrl, type Item, type WatchtowerKind, type Website, tn, categoryName, getLocale, templateText } from "@openpassword/core";
 import { Button, IconButton, InfoTip } from "@/components/ui";
 import { confirmDialog } from "@/components/ui/modal";
@@ -244,6 +244,25 @@ function ServerRow({ website: w }: { website: Website }) {
   );
 }
 
+/** The fields of a template that are still empty, which items don't show. */
+function TemplateFields({ item }: { item: Item }) {
+  return item.sections.map((s) => {
+    const empty = s.fields.filter((f) => isEmptyField(f) && !(item.category === "ENVIRONMENT" && isVariableField(f)));
+    if (!empty.length) return null;
+    return (
+      <Card key={s.id} title={s.title ? templateText(s.title) : undefined}>
+        <ul data-template-fields className="flex flex-wrap gap-1.5 px-4 py-3">
+          {empty.map((f) => (
+            <li key={f.id} className="rounded-md px-2 py-0.5 text-[12.5px] text-fg2 ring-1 ring-line-strong">
+              {templateText(f.label) || t("Untitled")}
+            </li>
+          ))}
+        </ul>
+      </Card>
+    );
+  });
+}
+
 function ItemView({ item }: { item: Item }) {
   const vault = useVault((s) => s.vaults.find((v) => v.id === item.vaultId));
   const waiting = useVault((s) => !!s.unsynced[item.id]);
@@ -292,6 +311,12 @@ function ItemView({ item }: { item: Item }) {
           <div className="text-fg2">{t("Archived items don't appear in All Items or search suggestions.")}</div>
         </Banner>
       )}
+      {item.template && !item.trashedAt && (
+        <Banner tone="info" icon={<LayoutTemplate size={17} />} actions={<Button size="sm" variant="primary" onClick={() => ui.openFromTemplate(item)}>{t("New Item from Template")}</Button>}>
+          <div className="font-semibold">{t("This is a template")}</div>
+          <div className="text-fg2">{t("New items made from it start with these fields and anything filled in here.")}</div>
+        </Banner>
+      )}
       <WatchtowerBanners item={item} />
 
       <div className="flex items-center gap-4">
@@ -322,13 +347,13 @@ function ItemView({ item }: { item: Item }) {
             )}
           </div>
         </div>
-        <IconButton
+        {!item.template && <IconButton
           label={item.favorite ? t("Remove from Favorites") : t("Add to Favorites")}
           disabled={!editable || !!item.trashedAt}
           onClick={() => setFavorite([item.id], !item.favorite).catch(toastError)}
         >
           <Star key={item.favorite ? "on" : "off"} className={item.favorite ? "animate-star" : undefined} size={18} fill={item.favorite ? "#f76b15" : "none"} color={item.favorite ? "#f76b15" : "currentColor"} />
-        </IconButton>
+        </IconButton>}
       </div>
 
       {environment && <EnvironmentVariables key={item.id} item={item} />}
@@ -384,6 +409,8 @@ function ItemView({ item }: { item: Item }) {
         </Card>
       ))}
 
+      {item.template && <TemplateFields item={item} />}
+
       {item.notes && (
         <Card>
           <div className="px-4 py-2.5">
@@ -412,7 +439,7 @@ function ItemView({ item }: { item: Item }) {
         </section>
       )}
 
-      <RelatedItemsCard item={item} />
+      {!item.template && <RelatedItemsCard item={item} />}
 
       <SharedLinks item={item} />
 
@@ -507,7 +534,7 @@ export function ItemDetail() {
         <div className="flex-1" />
         {!item.trashedAt && (
           <>
-            {canShareLinks(item.vaultId) && (
+            {canShareLinks(item.vaultId) && !item.template && (
               <IconButton label={t("Share")} onClick={() => ui.set({ shareItemId: item.id })}>
                 <Share2 size={17} />
               </IconButton>

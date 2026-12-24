@@ -1,8 +1,9 @@
 import { rich } from "./i18n.ts";
-import { t, tn } from "@openpassword/core/i18n/index";
+import { msg, t, tn } from "@openpassword/core/i18n/index";
 import type { DesktopSettings } from "../shared/settings.ts";
 import type { SshActivity } from "../shared/ssh-activity.ts";
 import { hostConfigSnippet, isHostPattern } from "../shared/ssh-config.ts";
+import type { SnippetInfo } from "../shared/snippets.ts";
 
 interface PrefsView {
   settings: DesktopSettings;
@@ -24,9 +25,11 @@ interface PrefsView {
     places: { name: string; folder: string; added: boolean; ready: boolean; error: string | null }[];
     browsers: { id: string; name: string; exe: string; at: number }[];
   };
+  snippets: { supported: boolean; state: SnippetState; list: SnippetInfo[] };
   vault: string;
   homeDir: string;
 }
+type SnippetState = "off" | "locked" | "server" | "none" | "permission" | "missing" | "failed" | "starting" | "on";
 
 interface SshKeyList {
   keys: { itemId: string; title: string; vault?: string; publicKey: string }[];
@@ -76,6 +79,9 @@ interface PrefsApi {
   allowExtension(id: string): Promise<void>;
   disallowExtension(id: string): Promise<void>;
   forgetBrowser(id: string): Promise<void>;
+  addSnippetApp(): Promise<void>;
+  removeSnippetApp(id: string): Promise<void>;
+  openSnippet(itemId: string): Promise<void>;
   onChanged(fn: () => void): void;
 }
 declare global {
@@ -115,11 +121,16 @@ async function update(patch: Partial<DesktopSettings>) {
   }
 }
 
-for (const key of ["launchAtLogin", "startInTray", "fillPressEnter", "quickAccessWebsite", "sshAgent", "sshHostConfig", "cliUnlock", "browserUnlock", "autoUpdate"] as const) {
+for (const key of ["launchAtLogin", "startInTray", "fillPressEnter", "quickAccessWebsite", "sshAgent", "sshHostConfig", "cliUnlock", "browserUnlock", "snippets", "snippetsShared", "autoUpdate"] as const) {
   $(key).addEventListener("click", () => view && void update({ [key]: !view.settings[key] }));
 }
 for (const key of ["expiryNotifications", "sshApproval", "sshTerminal"] as const) {
   $<HTMLSelectElement>(key).addEventListener("change", (e) => void update({ [key]: (e.target as HTMLSelectElement).value }));
+}
+/** the time chosen before "Every time", to come back to */
+let approvalTime: DesktopSettings["sshApproval"] = "app";
+for (const r of document.querySelectorAll<HTMLInputElement>("input[name=approval]")) {
+  r.addEventListener("change", () => void update(r.value === "always" ? { sshApproval: "always" } : { sshApproval: approvalTime, sshApprovalAllApps: r.value === "all" }));
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
   b.addEventListener("click", () => void api.copy($(b.dataset.copy!).textContent ?? "").then(() => toast(t("Copied"))));
@@ -158,6 +169,8 @@ $<HTMLFormElement>("host-form").addEventListener("submit", async (e) => {
     err.hidden = false;
   }
 });
+$("snippets-allow").addEventListener("click", () => void api.openAccessibilitySettings());
+$("snippets-add-app").addEventListener("click", () => void api.addSnippetApp().then(load, (e) => toast(errorText(e))));
 $("browser-add").addEventListener("click", () => void api.addBrowser().then(load, (e) => toast(errorText(e))));
 $<HTMLFormElement>("browser-id-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -382,6 +395,44 @@ function renderBrowsers(b: PrefsView["browser"]) {
   );
 }
 
+// ── text snippets ──
+
+const SNIPPET_STATE: Record<SnippetState, string> = {
+  off: "",
+  locked: msg("Waiting until OpenPassword is unlocked."),
+  server: msg("Your OpenPassword server needs an update for this."),
+  none: msg("No shortcut works yet. Add one to an item with Edit → add text snippet."),
+  permission: msg("Allow OpenPassword in System Settings → Privacy & Security → Accessibility, so that it can notice shortcuts and type."),
+  missing: msg("This build of OpenPassword doesn't include text snippets."),
+  failed: msg("Text snippets stopped working. Turn them off and on again."),
+  starting: msg("Starting…"),
+  on: msg("On"),
+};
+const SNIPPET_PROBLEM: Record<NonNullable<SnippetInfo["problem"]>, string> = {
+  shared: msg("In a shared vault: include them above to use it."),
+  empty: msg("The item has no text for it."),
+  "fill-only": msg("You can only fill this value, not type it."),
+  clash: msg("Another shortcut starts or ends the same way, or it isn't a valid one. Change one of them."),
+};
+
+function renderSnippets(v: PrefsView) {
+  const { supported, state, list } = v.snippets;
+  const on = v.settings.snippets && supported;
+  setSwitch("snippets", on, !supported);
+  setSwitch("snippetsShared", v.settings.snippetsShared);
+  const status = $("snippets-status");
+  status.className = state === "on" ? "d ok" : ["server", "permission", "missing", "failed"].includes(state) ? "d err" : "d";
+  status.textContent = supported ? t(SNIPPET_STATE[state]) : t("Only on macOS for now: on Windows and Linux, OpenPassword can't tell reliably when you're typing in a password field.");
+  $("snippets-allow").hidden = state !== "permission";
+  $("snippets-on").hidden = !on;
+  $("snippets-list").replaceChildren(
+    ...(list.length
+      ? list.map((s) => entry(s.shortcut, s.problem ? t(SNIPPET_PROBLEM[s.problem]) : [s.title || t("Untitled"), s.label, s.vault].filter(Boolean).join(" · "), s.problem ? "d err" : "d", t("Show Item"), () => api.openSnippet(s.itemId)))
+      : [el("p", { className: "d" }, t("None yet."))]),
+  );
+  $("snippets-apps").replaceChildren(...v.settings.snippetApps.map((a) => entry(a.name, a.id, "d", t("Remove"), () => api.removeSnippetApp(a.id))));
+}
+
 // ── SSH servers ──
 
 async function renderHosts() {
@@ -510,7 +561,11 @@ function render() {
   setSwitch("startInTray", s.startInTray);
   setSwitch("fillPressEnter", s.fillPressEnter);
   $<HTMLSelectElement>("expiryNotifications").value = s.expiryNotifications;
-  $<HTMLSelectElement>("sshApproval").value = s.sshApproval;
+  if (s.sshApproval !== "always") approvalTime = s.sshApproval;
+  $<HTMLSelectElement>("sshApproval").value = approvalTime;
+  $("approval-time").hidden = s.sshApproval === "always";
+  const approval = s.sshApproval === "always" ? "always" : s.sshApprovalAllApps ? "all" : "app";
+  for (const r of document.querySelectorAll<HTMLInputElement>("input[name=approval]")) r.checked = r.value === approval;
   $("website-row").hidden = !mac();
   setSwitch("quickAccessWebsite", s.quickAccessWebsite);
   renderShortcut();
@@ -548,6 +603,7 @@ function render() {
     : (view.cli.error ?? (view.cli.running ? t("Running at {path}", { path: tilde(view.cli.socketPath) }) : ""));
 
   renderBrowsers(view.browser);
+  renderSnippets(view);
 
   setSwitch("autoUpdate", s.autoUpdate);
   const feed = $<HTMLInputElement>("feed");

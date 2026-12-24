@@ -32,13 +32,15 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const q = $<HTMLInputElement>("q");
 const list = $<HTMLUListElement>("list");
 const detail = $("detail");
-const views = ["results", "empty", "locked", "unavailable", "new"] as const;
+const views = ["results", "empty", "locked", "loading", "unavailable", "new"] as const;
 type View = (typeof views)[number];
 
 let info: QuickAccessInfo = { platform: "darwin", shortcut: "", fillPressEnter: false };
 let items: QuickAccessItem[] = [];
 let sel = 0;
-let view: View = "results";
+let view: View = "loading";
+/** it's taking long: maybe the server can't be reached, which the app's own window explains */
+let slow: ReturnType<typeof setTimeout> | null = null;
 let searchSeq = 0;
 let lastQuery = "";
 /** the person moved the selection since the window opened: only then does a refresh keep it */
@@ -121,6 +123,11 @@ const signInLabel = (m: QuickAccessSignIn) => `${t("Sign in with {provider}", { 
 function setView(v: View) {
   view = v;
   for (const name of views) $(`view-${name}`).hidden = name !== v;
+  if (v !== "loading") {
+    if (slow) clearTimeout(slow);
+    slow = null;
+    $("loading-open").hidden = true;
+  } else slow ??= setTimeout(() => ($("loading-open").hidden = false), 5000);
   renderHints();
 }
 
@@ -260,6 +267,7 @@ async function refresh() {
     if (!r.biometric) $<HTMLInputElement>("unlock-pw").focus();
     return;
   }
+  if (r.state === "loading") return setView("loading");
   if (r.state === "unavailable") {
     setView("unavailable");
     $("unavailable-text").textContent = r.message;
@@ -406,6 +414,7 @@ $("new-form").addEventListener("submit", async (e) => {
 
 $("open-app").addEventListener("click", () => void api.openApp());
 $("unavailable-open").addEventListener("click", () => void api.openApp());
+$("loading-open").addEventListener("click", () => void api.openApp());
 $("permission-open").addEventListener("click", () => void api.openAccessibilitySettings());
 
 window.addEventListener("keydown", (e) => {

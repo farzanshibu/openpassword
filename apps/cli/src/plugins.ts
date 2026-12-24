@@ -18,6 +18,8 @@ export interface PluginVar {
   description: string;
   /** the variable gets the path of a private temporary file with this name, holding the field's value or attachment */
   file?: string;
+  /** with `file`: the variable gets the folder the file is in, not the file's own path */
+  folder?: boolean;
 }
 
 export interface PluginDef {
@@ -29,7 +31,19 @@ export interface PluginDef {
   category: CategoryId;
   vars: PluginVar[];
   /** the tool can be pointed at another server than the item's: then it doesn't get the item's credentials (otherTarget) */
-  target?: { env: string; flags: string[]; contextFlags?: string[]; optsEnv?: string };
+  target?: {
+    env: string;
+    /** flags that name a server */
+    flags: string[];
+    /** flags that pick a saved setup of the tool, with a server of its own */
+    contextFlags?: string[];
+    /** a variable with more flags */
+    optsEnv?: string;
+    /** subcommands that take a server as an argument (src login <url>) */
+    commands?: string[];
+    /** port when none is given (default: 443, or 80 for http) */
+    port?: string;
+  };
   /** shown by plugin list/inspect */
   note?: string;
   /** the definition file of a user's own plugin (custom-plugins.ts) */
@@ -211,6 +225,45 @@ export const PLUGINS: PluginDef[] = [
     category: "DATABASE",
     vars: [tok("SNOWSQL_PWD", "Password", ["password"]), opt("SNOWSQL_ACCOUNT", ["account", "account identifier"], "Account"), opt("SNOWSQL_USER", USER, "User")],
   },
+  {
+    id: "cockroach",
+    name: "CockroachDB (cockroach sql)",
+    executables: ["cockroach"],
+    category: "DATABASE",
+    vars: [
+      req("COCKROACH_HOST", ["server", "host", "hostname"], "Server"),
+      opt("COCKROACH_PORT", ["port"], "Port"),
+      opt("COCKROACH_DATABASE", ["database", "database name"], "Database"),
+      req("COCKROACH_USER", USER, "User"),
+      tok("PGPASSWORD", "Password", ["password"]),
+    ],
+    target: { env: "COCKROACH_HOST", flags: ["host", "url"], port: "26257" },
+  },
+  // the variable's name is lower case
+  api("duckdb", "DuckDB (MotherDuck)", ["duckdb"], [tok("motherduck_token", "MotherDuck access token")]),
+  api("localxpose", "LocalXpose", ["loclx"], [tok("ACCESS_TOKEN", "Access token")]),
+  api("octopus", "Octopus Deploy CLI", ["octopus"], [tok("OCTOPUS_API_KEY", "API key", KEY), host("OCTOPUS_URL", "Server URL", false), opt("OCTOPUS_SPACE", ["space", "space id"], "Space")], undefined, { env: "OCTOPUS_URL", flags: ["server"] }),
+  api("octo", "Octopus Deploy (older octo CLI)", ["octo"], [tok("OCTOPUS_CLI_API_KEY", "API key", KEY), host("OCTOPUS_CLI_SERVER", "Server URL", false)], undefined, { env: "OCTOPUS_CLI_SERVER", flags: ["server"] }),
+  api("openbao", "OpenBao", ["bao"], [tok("BAO_TOKEN", "Token"), host("BAO_ADDR"), opt("BAO_NAMESPACE", ["namespace"], "Namespace")], undefined, { env: "BAO_ADDR", flags: ["address"] }),
+  api("postman", "Postman CLI", ["postman"], [tok("POSTMAN_API_KEY", "API key", KEY)]),
+  api("spacelift", "Spacelift (spacectl)", ["spacectl"], [
+    host("SPACELIFT_API_KEY_ENDPOINT", "Account URL (https://<account>.app.spacelift.io)", false),
+    req("SPACELIFT_API_KEY_ID", ["api key id", "key id", "username"], "API key ID"),
+    tok("SPACELIFT_API_KEY_SECRET", "API key secret", ["api key secret", "secret", "secret key", "credential", "password"]),
+  ]),
+  api("stackhero", "Stackhero CLI", ["stackhero"], [tok("STACKHERO_TOKEN", "Access token")]),
+  api("grok", "xAI Grok CLI", ["grok"], [tok("XAI_API_KEY", "API key", KEY)]),
+  api("localstack", "LocalStack CLI", ["localstack"], [tok("LOCALSTACK_AUTH_TOKEN", "Auth token", ["auth token", ...TOKEN])]),
+  api("sourcegraph", "Sourcegraph CLI (src)", ["src"], [tok("SRC_ACCESS_TOKEN", "Access token"), host("SRC_ENDPOINT", "Sourcegraph URL", false)], undefined, { env: "SRC_ENDPOINT", flags: ["endpoint"], contextFlags: ["config"], commands: ["login"] }),
+  api("gitea", "Gitea CLI (tea)", ["tea"], [tok("GITEA_TOKEN", "Access token"), host("GITEA_INSTANCE_URL", "Gitea URL", false)]),
+  api("argo", "Argo Workflows", ["argo"], [tok("ARGO_TOKEN", 'Token, starting with "Bearer "'), host("ARGO_SERVER", "Server (host:port)", false)], undefined, { env: "ARGO_SERVER", flags: ["argo-server", "s"], contextFlags: ["context", "cluster", "kubeconfig"] }),
+  api("akamai", "Akamai CLI", ["akamai"], [
+    { env: "AKAMAI_EDGERC", labels: ["edgerc", ".edgerc", "credentials file", "credentials"], secret: true, file: "edgerc", description: "API credentials (the .edgerc file)" },
+    opt("AKAMAI_EDGERC_SECTION", ["section", "edgerc section"], "Section of the file"),
+  ], "Attach your .edgerc file to the item. It's written to a private temporary file that is removed when the command ends."),
+  api("exercism", "Exercism CLI", ["exercism"], [
+    { env: "EXERCISM_CONFIG_HOME", labels: ["user.json", "config", "credentials"], secret: true, file: "user.json", folder: true, description: "Configuration (the user.json file)" },
+  ], "Attach the user.json file that \"exercism configure\" wrote (its folder is shown by \"exercism troubleshoot\"). It's written to a private temporary folder that is removed when the command ends. macOS and Linux."),
 ];
 
 export const pluginById = (id: string, list: PluginDef[] = PLUGINS) => list.find((p) => p.id === id.toLowerCase());
@@ -221,22 +274,23 @@ export function pluginForCommand(cmd: string, list: PluginDef[] = PLUGINS): Plug
   return list.find((p) => p.executables.includes(base)) ?? pluginById(base, list);
 }
 
-/** Values given to a flag: --server X, --server=X, and Go's -server forms. */
+/** Values given to a flag: --server X, --server=X, Go's -server forms, and -sX for a single letter. */
 function flagValues(args: string[], names: string[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < args.length && args[i] !== "--"; i++) {
     const m = /^--?([^=]+)(?:=(.*))?$/s.exec(args[i]);
     if (m && names.includes(m[1])) out.push(m[2] ?? args[i + 1] ?? "");
+    else if (/^-[a-z]./i.test(args[i]) && names.includes(args[i][1])) out.push(args[i].slice(2));
   }
   return out;
 }
 
-function sameServer(saved: string, given: string): boolean {
+function sameServer(saved: string, given: string, port?: string): boolean {
   const parse = (s: string) => {
     const x = s.trim().replace(/^["']|["']$/g, "");
     try {
       const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(x) ? x : `https://${x}`);
-      return { host: u.hostname.toLowerCase(), port: u.port || (u.protocol === "http:" ? "80" : "443"), plain: u.protocol === "http:" };
+      return { host: u.hostname.toLowerCase(), port: u.port || (port ?? (u.protocol === "http:" ? "80" : "443")), plain: u.protocol === "http:" };
     } catch {
       return null;
     }
@@ -255,7 +309,8 @@ export function otherTarget(plugin: PluginDef, args: string[], saved: string | u
   if (!t) return null;
   const all = [...(t.optsEnv ? (env[t.optsEnv] ?? "").split(/\s+/).filter(Boolean) : []), ...args];
   const given = flagValues(all, t.flags);
-  const other = given.find((g) => !saved || !sameServer(saved, g));
+  if (t.commands?.some((c) => args.includes(c))) given.push(...args.filter((a) => /^https?:\/\//i.test(a)));
+  const other = given.find((g) => !saved || !sameServer(saved, g, t.port));
   if (other !== undefined) return saved ? `this command is for ${other}, and the item's credentials are for ${saved}` : `this command is for ${other}, and the item doesn't say which server its credentials are for`;
   const context = given.length ? undefined : flagValues(all, t.contextFlags ?? [])[0];
   return context === undefined ? null : `this command uses the saved context "${context}"`;

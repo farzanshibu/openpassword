@@ -15,6 +15,8 @@ import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
 import java.security.spec.ECParameterSpec
 import java.security.spec.ECPrivateKeySpec
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * WebAuthn authenticator (ES256 and ML-DSA), byte-for-byte the same layout as packages/core/src/passkey.ts, so passkeys
@@ -99,6 +101,27 @@ object OpwWebAuthn {
     return o.toString().replace("\\/", "/").toByteArray()
   }
 
+  // ── PRF extension (WebAuthn L3 §10.1.4), the same as passkeyPrf in packages/core/src/passkey.ts ──
+
+  /**
+   * {first, second?} for the site's inputs (base64url): HMAC-SHA-256(secret, SHA-256("WebAuthn PRF" ‖ 0x00 ‖ input)).
+   * `hmac` is the passkey's {uv, noUv}; null (a passkey made without PRF) gives null.
+   */
+  fun prf(hmac: JSONObject?, inputs: JSONObject, userVerified: Boolean = true): JSONObject? {
+    val secret = hmac?.optString(if (userVerified) "uv" else "noUv")?.ifEmpty { null } ?: return null
+    fun one(input: String) = Mac.getInstance("HmacSHA256").run {
+      init(SecretKeySpec(OpwStore.unb64url(secret), "HmacSHA256"))
+      OpwStore.b64url(doFinal(sha256("WebAuthn PRF".toByteArray() + 0 + OpwStore.unb64url(input))))
+    }
+    val out = JSONObject().put("first", one(inputs.getString("first")))
+    if (inputs.has("second") && !inputs.isNull("second")) out.put("second", one(inputs.getString("second")))
+    return out
+  }
+
+  private fun prfRequest(request: JSONObject): JSONObject? = request.optJSONObject("extensions")?.optJSONObject("prf")
+
+  private fun newSecret() = OpwStore.b64url(ByteArray(32).also { SecureRandom().nextBytes(it) })
+
   class Created(val responseJson: String, val passkey: JSONObject, val secret: JSONObject, val credentialId: String)
 
   /**
@@ -133,6 +156,14 @@ object OpwWebAuthn {
       jwk = JSONObject().put("kty", "EC").put("crv", "P-256").put("x", OpwStore.b64url(x)).put("y", OpwStore.b64url(y)).put("d", d)
       keyParts = JSONObject().put("d", d).put("x", OpwStore.b64url(x)).put("y", OpwStore.b64url(y))
     }
+    // the site asks for PRF: the passkey gets its secrets, and results already when it gives inputs
+    val prf = prfRequest(request)
+    val hmac = prf?.let { JSONObject().put("uv", newSecret()).put("noUv", newSecret()) }
+    val extensions = JSONObject().put("credProps", JSONObject().put("rk", true))
+    if (prf != null) {
+      val results = prf.optJSONObject("eval")?.let { prf(hmac, it) }
+      extensions.put("prf", JSONObject().put("enabled", true).apply { if (results != null) put("results", results) })
+    }
     val credId = ByteArray(16).also { SecureRandom().nextBytes(it) }
     val attested = ByteArrayOutputStream().apply {
       write(AAGUID); write(credId.size shr 8); write(credId.size and 0xff); write(credId); write(coseKey)
@@ -152,7 +183,7 @@ object OpwWebAuthn {
         .put("transports", JSONArray(listOf("internal", "hybrid")))
         .put("publicKey", OpwStore.b64url(spki))
         .put("publicKeyAlgorithm", alg))
-      .put("clientExtensionResults", JSONObject().put("credProps", JSONObject().put("rk", true)))
+      .put("clientExtensionResults", extensions)
     val userHandle = user.getString("id") // already base64url in the JSON form
     val now = System.currentTimeMillis()
     // packages/core PasskeyData
@@ -162,11 +193,15 @@ object OpwWebAuthn {
       .put("privateKeyJwk", jwk)
       .put("publicKeyCose", OpwStore.b64url(coseKey)).put("signCount", 0).put("createdAt", now)
     val secret = keyParts.put("credentialId", credB64).put("rpId", rpId).put("userHandle", userHandle).put("userName", user.optString("name")).put("signCount", 0)
+    if (hmac != null) {
+      passkey.put("hmac", hmac)
+      secret.put("hmac", hmac)
+    }
     @Suppress("UNUSED_VARIABLE") val unused = clientDataHash
     return Created(response.toString(), passkey, secret, credB64)
   }
 
-  /** authenticatorGetAssertion with a stored passkey secret {credentialId, rpId, userHandle, d | alg + seed, signCount}. */
+  /** authenticatorGetAssertion with a stored passkey secret {credentialId, rpId, userHandle, d | alg + seed, signCount, hmac?}. */
   fun assert(secret: JSONObject, request: JSONObject, origin: String, clientDataHash: ByteArray?, androidPackage: String?): String {
     val rpId = secret.getString("rpId")
     val ad = authData(rpId, UP or UV or BE or BS, secret.optInt("signCount", 0))
@@ -181,6 +216,13 @@ object OpwWebAuthn {
       sign() // DER, as WebAuthn wants
     }
     val id = secret.getString("credentialId")
+    // PRF, when the site asked: this passkey's own inputs, else the ones for any passkey
+    val extensions = JSONObject()
+    prfRequest(request)?.let { asked ->
+      val inputs = asked.optJSONObject("evalByCredential")?.optJSONObject(id) ?: asked.optJSONObject("eval")
+      val results = inputs?.let { prf(secret.optJSONObject("hmac"), it) }
+      extensions.put("prf", JSONObject().apply { if (results != null) put("results", results) })
+    }
     return JSONObject()
       .put("id", id).put("rawId", id).put("type", "public-key").put("authenticatorAttachment", "platform")
       .put("response", JSONObject()
@@ -188,7 +230,7 @@ object OpwWebAuthn {
         .put("authenticatorData", OpwStore.b64url(ad))
         .put("signature", OpwStore.b64url(sig))
         .put("userHandle", secret.getString("userHandle")))
-      .put("clientExtensionResults", JSONObject())
+      .put("clientExtensionResults", extensions)
       .toString()
   }
 }

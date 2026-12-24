@@ -177,6 +177,31 @@ class Account(unittest.TestCase):
                 except OpenPasswordError as e:
                     self.assertEqual((e.code, e.message), (case["readable"]["code"], case["readable"]["message"]))
 
+    def test_environment_changes(self) -> None:
+        """Against what core's setEnvironmentVariables and removeEnvironmentVariables do."""
+        from openpassword import _items
+        from openpassword.errors import InvalidError
+
+        f = load("environments.json")
+        known = {x["id"] for i in f["items"].values() for s in i["sections"] for x in s["fields"]}
+        for case in f["cases"]:
+            with self.subTest(case=case):
+                item = copy.deepcopy(f["items"][case["item"]])
+                try:
+                    if case["op"] == "set":
+                        _items.set_environment_variables(item, [(v["name"], v["value"], v.get("secret")) for v in case["vars"]], case["replace"])
+                    else:
+                        _items.remove_environment_variables(item, case["names"])
+                except InvalidError:
+                    self.assertEqual(case.get("error"), "invalid")
+                    continue
+                self.assertNotIn("error", case)
+                for s in item["sections"]:
+                    for x in s["fields"]:
+                        x["id"] = x["id"] if x["id"] in known else "new"
+                self.assertEqual(item["sections"], case["sections"])
+                self.assertEqual(_items.environment_variables(item), case["variables"])
+
     # ── the public API, on the same data ──
 
     def test_client_reads(self) -> None:
@@ -342,6 +367,71 @@ class Account(unittest.TestCase):
             c._data.items.clear()
             c._data.items.update(before)
             FakeApi.conflicts = 0
+
+    def test_environment_writes(self) -> None:
+        import openpassword as opw
+        from openpassword import _crypto
+
+        c = self.client
+        FakeApi.puts.clear()
+        before = copy.deepcopy(c._data.items)
+        try:
+            made = c.create_environment(" Staging ", vault="Shared", variables={"KEY": "s3cret", "LEVEL": {"value": "info", "secret": False}}, notes="n", tags=["ci"])
+            self.assertEqual((made.name, made.values, [v.secret for v in made.variables]), ("Staging", {"KEY": "s3cret", "LEVEL": "info"}, [True, False]))
+            self.assertNotIn("s3cret", repr(made))
+            item_id, body = FakeApi.puts[-1]
+            stored = _crypto.decrypt_json(c._ring.vault_keys[body["vaultId"]], body["enc"], item_id)
+            self.assertEqual((stored["category"], stored["title"], stored["tags"], body["baseVersion"]), ("ENVIRONMENT", "Staging", ["ci"], 0))
+
+            FakeApi.conflicts = 1
+            got = c.set_variables("staging", {"KEY": "two", "NEW": "3"})
+            self.assertEqual(got.values, {"KEY": "two", "LEVEL": "info", "NEW": "3"})
+            history = c.get_item(made.id).to_dict()["history"]
+            self.assertEqual([len(history), history[0]["snapshot"]["sections"][0]["fields"][0]["value"]], [1, "s3cret"])
+            self.assertEqual(c.unset_variables("Staging", ["LEVEL", "NEW"]).values, {"KEY": "two"})
+            self.assertEqual(c.set_variables("Staging", {"ONLY": "1"}, replace=True).values, {"ONLY": "1"})
+            self.assertEqual(c.rename_environment("Staging", "STAGING").name, "STAGING")
+            self.assertEqual(c.rename_environment("staging", "QA", vault="Shared").name, "QA")
+
+            sent = len(FakeApi.puts)
+            for kind, call in (
+                (opw.InvalidError, lambda: c.rename_environment("QA", "production")),
+                (opw.InvalidError, lambda: c.rename_environment("QA", " ")),
+                (opw.InvalidError, lambda: c.create_environment("PRODUCTION", vault="Shared")),
+                (opw.InvalidError, lambda: c.set_variables("QA", {"not a name": "x"})),
+                (opw.NotFoundError, lambda: c.unset_variables("QA", ["ONLY", "NOPE"])),
+                (opw.NotFoundError, lambda: c.set_variables("GitHub", {"A": "1"})),
+                (opw.ForbiddenError, lambda: c.create_environment("x", vault="FillOnly")),
+                (opw.ForbiddenError, lambda: c.set_variables("Hidden env", {"A": "1"})),
+                (TypeError, lambda: c.set_variables("QA", {"A": 1})),  # type: ignore[dict-item]
+            ):
+                self.assertRaises(kind, call)
+            self.assertEqual(len(FakeApi.puts), sent, "nothing is sent")
+
+            c.delete_environment("QA")
+            self.assertEqual(FakeApi.puts[-1][1]["state"], "trashed")
+            self.assertRaises(opw.NotFoundError, lambda: c.get_environment("QA"))
+        finally:
+            c._data.items.clear()
+            c._data.items.update(before)
+            FakeApi.conflicts = 0
+
+    def test_templates_are_left_out(self) -> None:
+        import openpassword as opw
+
+        c = self.client
+        gh, env = c.get_item("GitHub"), c.get_environment("Production")
+        for i in (gh.id, env.id):
+            c._data.items[i]["template"] = True
+        try:
+            self.assertNotIn("GitHub", [s.title for s in c.list_items()])
+            self.assertEqual([s.title for s in c.list_items(templates=True)], ["GitHub", "Production"])
+            self.assertNotIn("Production", [e.name for e in c.list_environments()])
+            self.assertRaises(opw.NotFoundError, lambda: c.get_item("GitHub"))
+            self.assertEqual(c.get_item(gh.id).title, "GitHub")
+        finally:
+            for i in (gh.id, env.id):
+                del c._data.items[i]["template"]
 
 
 @unittest.skipUnless(HAVE_CRYPTOGRAPHY, "needs the cryptography package")

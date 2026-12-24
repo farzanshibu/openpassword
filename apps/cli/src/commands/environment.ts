@@ -1,9 +1,9 @@
 /**
- * opw environment list|get|create|delete|rename|set|unset|import|export|mount|push — named variables for programs,
+ * opw environment list|get|create|delete|rename|set|unset|import|export|mount|push|secret — named variables for programs,
  * kept as items of category ENVIRONMENT (core's environments.ts). See docs/environments.md.
  */
 import { environmentVariables, formatDotenv, isEnvName, newItem, removeEnvironmentVariables, setEnvironmentVariables, vaultCan, withHistory, type EnvVariable, type Item, type VariableInput } from "@openpassword/core";
-import { findEnvironment, listEnvironments, readableVariables } from "@openpassword/sdk/environments";
+import { findEnvironment, listEnvironments, readableVariable, readableVariables, renameEnvironmentVariable, requireFreeEnvironmentName } from "@openpassword/sdk/environments";
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -50,19 +50,20 @@ const environmentJson = (ctx: Ctx, item: Item, vars: EnvVariable[], reveal: bool
   notes: item.notes,
 });
 
-function uniqueName(ctx: Ctx, vaultId: string, name: string, selfId?: string) {
-  const vault = ctx.vaults.find((v) => v.id === vaultId)!;
-  if (listEnvironments(ctx, vault).some((i) => i.id !== selfId && i.title.toLowerCase() === name.toLowerCase())) {
-    throw usageError(`There's already an environment "${name}" in "${vault.name}".`);
-  }
-}
-
 function requireCreate(ctx: Ctx, vaultId: string) {
   const vault = ctx.vaults.find((v) => v.id === vaultId)!;
   if (!vaultCan(vault, "create_items")) throw new CliError(`You can't add items to "${vault.name}" (needs "Create items").`, { exit: EXIT.CONFLICT, code: "forbidden" });
 }
 
 const save = (ctx: Ctx, id: string, edit: (current: Item) => Item) => ctx.updateItem(id, (cur) => withHistory(cur, { ...edit(cur), updatedBy: ctx.user.id }, ctx.user.id));
+
+/** The variable a KEY or KEY=VALUE argument is about. Never echoed when it isn't a name: it may be a pasted secret. */
+function assignedName(arg: string): string {
+  const eq = arg.indexOf("=");
+  const name = eq === -1 ? arg : arg.slice(0, eq);
+  if (!isEnvName(name)) throw usageError("That isn't NAME=VALUE or a variable name.", BAD_NAME);
+  return name;
+}
 
 /**
  * KEY=VALUE arguments. A bare KEY takes its value from stdin (or a hidden prompt), so it stays out of shell history
@@ -106,16 +107,32 @@ export async function environmentListCmd(inv: Invocation) {
   out(table(["ID", "NAME", "VAULT", "VARIABLES", "EDITED"], list.map((i) => [i.id, i.title, vaultName(ctx, i.vaultId), String(environmentVariables(i).length), relTime(i.updatedAt)])));
 }
 
+export const ENV_OUTPUT_FORMATS = ["human", "json", "dotenv"];
+const wantsDotenv = (inv: Invocation) => flagStr(inv, "format") === "dotenv" && !inv.flags.json;
+
+/** .env lines; hidden secrets are left as a comment, so the output never claims an empty value. */
+const dotenvText = (vars: EnvVariable[], reveal: boolean) =>
+  vars.map((v) => (!v.secret || reveal ? formatDotenv([v]) : `# ${v.name} is hidden (add --reveal)\n`)).join("");
+
 /** One line per value: control characters escaped, so a value can't move the cursor or add rows. */
 const oneLine = (s: string) => (/[\x00-\x1f\x7f-\x9f]/.test(s) ? JSON.stringify(s) : s);
+
+/** The variables for `get` and `secret list`. With --reveal, the .env form is an export and needs the same permission. */
+async function shownVariables(ctx: Ctx, inv: Invocation, item: Item): Promise<EnvVariable[]> {
+  const reveal = !!inv.flags.reveal;
+  if (reveal && wantsDotenv(inv)) await exportAllowed(ctx, item);
+  const vars = reveal ? readableVariables(ctx, item) : environmentVariables(item);
+  ctx.used(item, reveal ? "reveal" : "open", reveal ? "other" : undefined);
+  return vars;
+}
 
 export async function environmentGetCmd(inv: Invocation) {
   const ctx = await openCtx(inv);
   const item = lookup(ctx, inv, inv.args[0]);
   const reveal = !!inv.flags.reveal;
-  const vars = reveal ? readableVariables(ctx, item) : environmentVariables(item);
-  ctx.used(item, reveal ? "reveal" : "open", reveal ? "other" : undefined);
+  const vars = await shownVariables(ctx, inv, item);
   if (isJson()) return outJson(environmentJson(ctx, item, vars, reveal));
+  if (wantsDotenv(inv)) return outRaw(dotenvText(vars, reveal));
   info(dim(`${item.title} · ${vaultName(ctx, item.vaultId)} · ${item.id}`));
   if (!vars.length) return info('No variables. Add one with "opw environment set".');
   out(table(["NAME", "VALUE"], vars.map((v) => [v.name, v.secret && !reveal ? paint("gray", "[concealed]") : oneLine(v.value)])));
@@ -130,7 +147,7 @@ export async function environmentCreateCmd(inv: Invocation) {
   if (!name) throw usageError("The environment needs a name.");
   const vault = defaultVault(ctx, flagStr(inv, "vault"), "use --vault");
   requireCreate(ctx, vault.id);
-  uniqueName(ctx, vault.id, name);
+  requireFreeEnvironmentName(ctx, vault, name);
   ctx.requireOnline();
   const item = setEnvironmentVariables(newItem("ENVIRONMENT", vault.id, ctx.user.id), await readAssignments(inv.args.slice(1), secrecy(inv)));
   item.title = name;
@@ -147,8 +164,10 @@ export async function environmentRenameCmd(inv: Invocation) {
   const item = lookup(ctx, inv, inv.args[0]);
   const name = inv.args[1].trim();
   if (!name) throw usageError("The environment needs a name.");
-  uniqueName(ctx, item.vaultId, name, item.id);
-  const saved = await save(ctx, item.id, (cur) => ({ ...cur, title: name }));
+  const saved = await save(ctx, item.id, (cur) => {
+    requireFreeEnvironmentName(ctx, findVault(ctx, cur.vaultId), name, cur.id);
+    return { ...cur, title: name };
+  });
   if (isJson()) return outJson(summaryJson(ctx, saved));
   info(`Renamed "${item.title}" to "${saved.title}".`);
 }
@@ -188,6 +207,84 @@ export async function environmentUnsetCmd(inv: Invocation) {
   const saved = await save(ctx, item.id, (cur) => removeEnvironmentVariables(cur, names));
   if (isJson()) return outJson(environmentJson(ctx, saved, environmentVariables(saved), false));
   info(`Removed ${names.join(", ")} from "${saved.title}".`);
+}
+
+// ───────────────────────────── secret list, get, create, edit, delete ─────────────────────────────
+
+const variableJson = (v: EnvVariable, reveal: boolean) => ({ name: v.name, value: !v.secret || reveal ? v.value : null, secret: v.secret });
+const variable = (item: Item, name: string) => environmentVariables(item).find((v) => v.name === name)!;
+
+export async function environmentSecretListCmd(inv: Invocation) {
+  const ctx = await openCtx(inv);
+  const item = lookup(ctx, inv, inv.args[0]);
+  const reveal = !!inv.flags.reveal;
+  const vars = await shownVariables(ctx, inv, item);
+  if (isJson()) return outJson(vars.map((v) => variableJson(v, reveal)));
+  if (wantsDotenv(inv)) return outRaw(dotenvText(vars, reveal));
+  if (!vars.length) return info('No variables. Add one with "opw environment secret create".');
+  out(table(["NAME", "TYPE", "VALUE"], vars.map((v) => [v.name, v.secret ? "secret" : "plain", v.secret && !reveal ? paint("gray", "[concealed]") : oneLine(v.value)])));
+}
+
+/** Prints one value: asking for a variable by name is asking for its value (like `opw read`). */
+export async function environmentSecretGetCmd(inv: Invocation) {
+  const ctx = await openCtx(inv);
+  const item = lookup(ctx, inv, inv.args[0]);
+  const v = readableVariable(ctx, item, inv.args[1]);
+  ctx.used(item, "reveal", "other");
+  if (isJson()) return outJson(variableJson(v, true));
+  if (wantsDotenv(inv)) return outRaw(formatDotenv([v]));
+  await outRaw(v.value + (inv.flags["no-newline"] ? "" : "\n"));
+}
+
+export async function environmentSecretCreateCmd(inv: Invocation) {
+  const secret = secrecy(inv);
+  const ctx = await openCtx(inv);
+  const item = lookup(ctx, inv, inv.args[0]);
+  ctx.requireOnline();
+  const name = assignedName(inv.args[1]);
+  const mustBeNew = (i: Item) => {
+    if (variable(i, name)) throw new CliError(`"${i.title}" already has a variable ${name}.`, { exit: EXIT.CONFLICT, code: "exists", hint: `Change it with "opw environment secret edit".` });
+  };
+  // before asking for the value
+  mustBeNew(item);
+  const vars = await readAssignments([inv.args[1]], secret);
+  const saved = await save(ctx, item.id, (cur) => {
+    mustBeNew(cur);
+    return setEnvironmentVariables(cur, vars);
+  });
+  if (isJson()) return outJson(variableJson(variable(saved, name), false));
+  info(`Added ${name} to "${saved.title}".`);
+}
+
+export async function environmentSecretEditCmd(inv: Invocation) {
+  const secret = secrecy(inv);
+  const newName = flagStr(inv, "name")?.trim();
+  if (newName !== undefined && !isEnvName(newName)) throw usageError("The new name isn't a variable name.", BAD_NAME);
+  const name = assignedName(inv.args[1]);
+  const given = inv.args[1].includes("=");
+  if (given && inv.flags.value) throw usageError("--value asks for the value: give the name alone.");
+  const ctx = await openCtx(inv);
+  const item = lookup(ctx, inv, inv.args[0]);
+  ctx.requireOnline();
+  const exists = (i: Item) => {
+    if (!variable(i, name)) throw new CliError(`"${i.title}" has no variable ${name}.`, { exit: EXIT.NOT_FOUND, code: "not_found", hint: `Add it with "opw environment secret create".` });
+  };
+  const finalName = newName ?? name;
+  const edit = (cur: Item, value: string | undefined) => {
+    exists(cur);
+    const next = finalName === name ? cur : renameEnvironmentVariable(cur, name, finalName);
+    if (value === undefined && secret === undefined) return next;
+    // showing a secret value to everyone who can open the environment takes the right to see it
+    const kept = value === undefined && secret === false ? readableVariable(ctx, cur, name) : variable(cur, name);
+    return setEnvironmentVariables(next, [{ name: finalName, value: value ?? kept.value, secret }]);
+  };
+  // refuse what can't work before asking for the value
+  edit(item, undefined);
+  const withValue = given || !!inv.flags.value || (newName === undefined && secret === undefined);
+  const value = withValue ? (await readAssignments([inv.args[1]], secret))[0].value : undefined;
+  const saved = await save(ctx, item.id, (cur) => edit(cur, value));
+  if (isJson()) return outJson(variableJson(variable(saved, finalName), false));
+  info(`Changed ${name}${finalName === name ? "" : ` (now ${finalName})`} in "${saved.title}".`);
 }
 
 export async function environmentImportCmd(inv: Invocation) {

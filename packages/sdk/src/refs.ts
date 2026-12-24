@@ -15,7 +15,7 @@
  *
  * Shared by the CLI (read, inject, run, plugins) and the SDK client, so both resolve references the same way.
  */
-import { SSH_KEY_FORMATS, allFields, convertSshKey, fieldByPurpose, inspectSshKey, isConcealedField, parseOtp, primaryUrl, socialProvider, totp, vaultCan, type Field, type Item, type Section, type SshKeyFormat } from "@openpassword/core";
+import { SSH_KEY_FORMATS, allFields, convertSshKey, fieldByPurpose, inspectSshKey, isConcealedField, isTemplate, parseOtp, primaryUrl, socialProvider, totp, vaultCan, type Field, type Item, type Section, type SshKeyFormat } from "@openpassword/core";
 import { OpenPasswordError, invalid, notFound } from "./errors.ts";
 import { findItem, findVault, type Data } from "./lookup.ts";
 
@@ -190,8 +190,8 @@ const encSeg = (s: string) => s.replace(/%/g, "%25").replace(/\//g, "%2F").repla
 export function fieldReference(d: Data, item: Item, section: Section, field: Field): string {
   const vault = d.vaults.find((v) => v.id === item.vaultId);
   const vaultSeg = vault && d.vaults.filter((v) => v.name.toLowerCase() === vault.name.toLowerCase()).length === 1 && vault.name.trim() ? vault.name : item.vaultId;
-  const sameTitle = Object.values(d.items).filter((i) => i.vaultId === item.vaultId && !i.trashedAt && i.title.toLowerCase() === item.title.toLowerCase());
-  const itemSeg = sameTitle.length === 1 && item.title.trim() && item.title !== item.id ? item.title : item.id;
+  const sameTitle = Object.values(d.items).filter((i) => i.vaultId === item.vaultId && !i.trashedAt && !isTemplate(i) && i.title.toLowerCase() === item.title.toLowerCase());
+  const itemSeg = sameTitle.length === 1 && !isTemplate(item) && item.title.trim() && item.title !== item.id ? item.title : item.id;
   const label = field.label.trim();
   const main = item.sections[0];
   const labelUniqueIn = (fs: Field[]) => label && fs.filter((f) => f.label.toLowerCase() === label.toLowerCase()).length === 1;

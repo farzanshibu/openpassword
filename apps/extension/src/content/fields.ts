@@ -1,12 +1,9 @@
 /** Login form detection and filling (values set through the native setter so frameworks notice). */
 
-import { CAPTCHA_RE, NOT_OTP_RE, signInStep } from "../shared/signin.ts";
+import { CAPTCHA_RE, NOT_OTP_RE, OTP_RE, SKIP_RE, USER_RE, isPin, notPassword, notUsername, signInStep, usernameIsSuggestion } from "../shared/signin.ts";
 
 export type FieldKind = "username" | "password" | "new-password" | "otp";
 
-const USER_RE = /user|login|e-?mail|mail|account|ident|nick|member|uid|phone|signin|sign_in|logon|handle/i;
-const OTP_RE = /one[-_ ]?time|\botp\b|otp[-_]?code|totp|2fa|mfa|two[-_ ]?factor|verification[-_ ]?code|verify[-_ ]?code|security[-_ ]?code|auth(entication|enticator)?[-_ ]?code|passcode|sms[-_ ]?code|mfa[-_ ]?code|^code$|[-_]code$/i;
-const SKIP_RE = /search|query|newsletter|subscri|client[-_ ]?(?:id|secret)|\bq\b|coupon|promo|captcha|zip|postal|card|cvc|cvv|address|city|first[-_ ]?name|last[-_ ]?name/i;
 const TEXTLIKE = new Set(["text", "email", "tel", "", "number"]);
 
 const IGNORE = "[data-1p-ignore], [data-op-ignore], [data-opw-ignore]";
@@ -25,8 +22,32 @@ export function isVisible(el: HTMLElement): boolean {
   if (!el.isConnected) return false;
   const r = el.getBoundingClientRect();
   if (r.width < 4 || r.height < 4) return false;
+  // pushed out of the page ("left: -9999px"); a field scrolled out of view can still be scrolled to
+  if (r.right + scrollX <= 0 || r.bottom + scrollY < -1000) return false;
   const cs = getComputedStyle(el);
-  return cs.visibility !== "hidden" && cs.display !== "none" && Number(cs.opacity) > 0.05;
+  if (cs.visibility === "hidden" || cs.display === "none" || Number(cs.opacity) <= 0.05) return false;
+  // inside something see-through, or folded to nothing
+  if (el.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false || el.closest("[inert]")) return false;
+  for (let n = el.parentElement, i = 0; n && i < 12; n = n.parentElement, i++) {
+    if (n.clientWidth >= 2 && n.clientHeight >= 2) continue;
+    const p = getComputedStyle(n);
+    if (p.display !== "contents" && p.display !== "inline" && /hidden|clip/.test(p.overflow)) return false;
+  }
+  return frameShown(el);
+}
+
+/** A page of the same site in a hidden frame (some keep a copy of the sign-in form there) isn't there for the person. */
+function frameShown(el: HTMLElement): boolean {
+  const win = el.ownerDocument.defaultView;
+  if (!win || win === win.top) return true;
+  if (win.innerWidth < 4 || win.innerHeight < 4) return false;
+  try {
+    // null when the page around it is another origin's: nothing to ask
+    const frame = win.frameElement as HTMLElement | null;
+    return !frame || isVisible(frame);
+  } catch {
+    return true;
+  }
 }
 
 function labelText(el: HTMLInputElement): string {
@@ -42,7 +63,39 @@ function hints(el: HTMLInputElement): string {
 }
 
 const ac = (el: HTMLInputElement) => (el.getAttribute("autocomplete") ?? "").toLowerCase();
-const usable = (el: HTMLInputElement) => !el.disabled && !el.readOnly && isVisible(el) && !ignored(el) && !CAPTCHA_RE.test(`${el.name} ${el.id} ${el.placeholder}`);
+/** fields that were writable at some point (a site may lock them again when they lose the focus) */
+const wasWritable = new WeakSet<HTMLInputElement>();
+
+/**
+ * Can something be typed here? Some sites keep sign-in fields read-only until they're focused, against autofill: an
+ * empty read-only password field, and the text field before it, count too (unlock() makes them writable).
+ */
+export function writable(el: HTMLInputElement): boolean {
+  if (el.disabled) return false;
+  if (!el.readOnly) {
+    if (el.type === "password") wasWritable.add(el);
+    return true;
+  }
+  if (wasWritable.has(el)) return true;
+  if (el.value) return false;
+  if (el.type === "password" || /readonly/i.test(`${el.getAttribute("onfocus") ?? ""} ${el.getAttribute("onclick") ?? ""}`)) return true;
+  return TEXTLIKE.has(el.type) && inputsIn(scopeOf(el)).some((i) => i.type === "password" && i.readOnly && !i.disabled && !i.value);
+}
+
+/** Gives a read-only field the focus, so its page makes it writable. False when it stays read-only. */
+export async function unlock(el: HTMLInputElement): Promise<boolean> {
+  if (!el.readOnly) return true;
+  el.focus({ preventScroll: true });
+  for (const nudge of [() => {}, () => el.dispatchEvent(new FocusEvent("focus")), () => el.click()]) {
+    nudge();
+    for (let i = 0; i < 3 && el.readOnly; i++) await new Promise((r) => setTimeout(r, 30));
+    if (!el.readOnly) return true;
+  }
+  return false;
+}
+
+const texts = (el: HTMLInputElement): string[] => [el.name, el.id, el.placeholder, el.getAttribute("aria-label") ?? "", labelText(el).trim()].filter(Boolean);
+const usable = (el: HTMLInputElement) => writable(el) && isVisible(el) && !ignored(el) && !CAPTCHA_RE.test(`${el.name} ${el.id} ${el.placeholder}`);
 
 function looksLikeOtp(el: HTMLInputElement): boolean {
   if (ac(el).includes("one-time-code")) return true;
@@ -51,16 +104,24 @@ function looksLikeOtp(el: HTMLInputElement): boolean {
   const h = parts.join(" ");
   if (NOT_OTP_RE.test(h)) return false;
   const max = el.maxLength > 0 ? el.maxLength : 99;
-  return max <= 10 || el.inputMode === "numeric" || el.type === "number" || el.type === "tel" || /code/i.test(h);
+  return max <= 10 || el.inputMode === "numeric" || el.type === "number" || el.type === "tel" || /code|kod|c[oó]d|コード|קוד|码|碼|번호/i.test(h);
 }
 
-/** single-digit OTP boxes (≥ 4 adjacent inputs with maxlength 1) */
+const DIGIT_RE = /(?:digit|character|char|otp|code|token|box|ziffer|cifra|chiffre)[-_ ]?[[(]?\d{1,2}\b|\bdigit\b/i;
+/** one box of a code entered digit by digit: takes one character, or is named and sized like it */
+const digitBox = (i: HTMLInputElement) =>
+  TEXTLIKE.has(i.type) && (i.maxLength === 1 || (i.maxLength !== 0 && [i.name, i.id, i.getAttribute("aria-label") ?? ""].some((x) => DIGIT_RE.test(x)) && i.getBoundingClientRect().width <= 90)) && usable(i);
+
+/** the boxes of a one-time code entered digit by digit: 4 to 8 of them together */
 function otpGroup(el: HTMLInputElement): HTMLInputElement[] | null {
-  if (el.maxLength !== 1) return null;
-  const parent = el.parentElement?.parentElement ?? el.parentElement;
-  if (!parent) return null;
-  const group = Array.from(parent.querySelectorAll<HTMLInputElement>("input")).filter((i) => i.maxLength === 1 && TEXTLIKE.has(i.type) && usable(i));
-  return group.length >= 4 && group.length <= 8 ? group : null;
+  if (!digitBox(el)) return null;
+  let n: HTMLElement | null = el.parentElement;
+  for (let i = 0; n && i < 5; i++, n = n.parentElement) {
+    const group = Array.from(n.querySelectorAll<HTMLInputElement>("input")).filter(digitBox);
+    if (group.length >= 4) return group.length <= 8 ? group : null;
+    if (n === el.form) break;
+  }
+  return null;
 }
 
 function scopeOf(el: HTMLElement): ParentNode {
@@ -74,11 +135,20 @@ function scopeOf(el: HTMLElement): ParentNode {
 const inputsIn = (scope: ParentNode) => Array.from(scope.querySelectorAll<HTMLInputElement>("input"));
 
 export function passwordFields(scope: ParentNode = document): HTMLInputElement[] {
-  return inputsIn(scope).filter((i) => i.type === "password" && usable(i) && !looksLikeOtp(i));
+  const all = inputsIn(scope).filter((i) => i.type === "password" && usable(i) && !looksLikeOtp(i) && !notPassword(texts(i)));
+  return all.filter((i) => !isPin(texts(i)) || pinSignsIn(i, all));
+}
+
+/** A PIN is what a bank's sign-in may ask for beside a user number; elsewhere (activating a card, a payment) it isn't a password. */
+function pinSignsIn(pin: HTMLInputElement, passwords: HTMLInputElement[]): boolean {
+  if (/\bpassword\b|current-password/.test(ac(pin))) return true;
+  const inputs = inputsIn(scopeOf(pin));
+  if (passwords.some((p) => p !== pin && inputs.includes(p) && !isPin(texts(p))) || inputs.some((i) => i !== pin && usable(i) && looksLikeOtp(i))) return false;
+  return inputs.slice(0, inputs.indexOf(pin)).some(isUsernameCandidate) || stepOf(pin) === "yes";
 }
 
 function isUsernameCandidate(i: HTMLInputElement): boolean {
-  return TEXTLIKE.has(i.type) && i.type !== "number" && usable(i) && !looksLikeOtp(i) && !SKIP_RE.test(i.name + " " + i.id + " " + (i.getAttribute("autocomplete") ?? ""));
+  return TEXTLIKE.has(i.type) && i.type !== "number" && (/\busername\b/.test(ac(i)) || (!SKIP_RE.test(`${i.name} ${i.id} ${ac(i)}`) && !notUsername(texts(i)))) && !looksLikeOtp(i) && usable(i);
 }
 
 /** The username/email field that belongs to a password field (the closest one before it). */
@@ -108,8 +178,11 @@ export function stepOf(el: HTMLInputElement): "yes" | "maybe" | "no" {
 
 /** A username step without a password field (e.g. "Enter your email" first). */
 export function standaloneUsername(scope: ParentNode = document): HTMLInputElement | null {
-  const cands = inputsIn(scope).filter((i) => isUsernameCandidate(i) && stepOf(i) !== "no");
-  return cands.find((i) => /username|email|webauthn/.test(ac(i)) || i.type === "email") ?? cands.find((i) => USER_RE.test(hints(i))) ?? null;
+  // (what a field is called first: whether it can be seen and what form it's in take much longer to find out)
+  const all = inputsIn(scope).filter((i) => TEXTLIKE.has(i.type));
+  const explicit = (i: HTMLInputElement) => /username|email|webauthn/.test(ac(i)) || i.type === "email";
+  const fits = (i: HTMLInputElement) => isUsernameCandidate(i) && stepOf(i) !== "no";
+  return all.find((i) => explicit(i) && fits(i)) ?? all.find((i) => USER_RE.test(hints(i)) && fits(i)) ?? null;
 }
 
 export function otpFields(scope: ParentNode = document): HTMLInputElement[] {
@@ -121,17 +194,24 @@ export function otpFields(scope: ParentNode = document): HTMLInputElement[] {
 }
 
 export function classify(el: Element | null): FieldKind | null {
-  if (!(el instanceof HTMLInputElement) || el.disabled || el.readOnly || ignored(el)) return null;
+  if (!(el instanceof HTMLInputElement) || !writable(el) || ignored(el)) return null;
   if (CAPTCHA_RE.test(`${el.name} ${el.id} ${el.placeholder}`)) return null;
   const type = el.type.toLowerCase();
   if (looksLikeOtp(el) || otpGroup(el)) return type === "password" || TEXTLIKE.has(type) ? "otp" : null;
+  if (type === "password" && (notPassword(texts(el)) || (isPin(texts(el)) && !passwordFields(scopeOf(el)).includes(el)))) return null;
   if (type === "password") return ac(el).includes("new-password") ? "new-password" : "password";
   if (!TEXTLIKE.has(type) || type === "number") return null;
-  if (/username|email|webauthn/.test(ac(el))) return "username";
-  if (SKIP_RE.test(el.name + " " + el.id + " " + ac(el))) return null;
+  if (/username|webauthn/.test(ac(el))) return "username";
+  if (SKIP_RE.test(el.name + " " + el.id + " " + ac(el)) || notUsername(texts(el))) return null;
   const pws = passwordFields(scopeOf(el));
   if (pws.length) return pws.some((p) => usernameFor(p) === el) ? "username" : null;
-  return (type === "email" || USER_RE.test(hints(el))) && stepOf(el) !== "no" ? "username" : null;
+  return (type === "email" || /email/.test(ac(el)) || USER_RE.test(hints(el))) && stepOf(el) !== "no" ? "username" : null;
+}
+
+/** a username field that isn't for signing in: an email field elsewhere, or a sign-up (the "Suggest emails and usernames" setting) */
+export function isUsernameSuggestion(el: HTMLInputElement): boolean {
+  const pws = passwordFields(scopeOf(el));
+  return usernameIsSuggestion({ passwords: pws.length, newPassword: pws.some((p) => isNewPasswordField(p)), step: stepOf(el) });
 }
 
 /** new-password field, or a password field in a form with several (sign-up / change password) */

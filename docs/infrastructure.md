@@ -102,7 +102,7 @@ item, err = c.UpdateItem(ctx, item.ID, "", native.ItemPatch{Fields: []native.Fie
 | Network | Connect, TLS or loopback | the OpenPassword server; ciphertext, SRP values and metadata cross it, never plaintext |
 | Per-consumer limits | access tokens (vaults, read-only) | the service account's own vault access |
 | Reading | `Secret(s)`, `SecretBytes`, `Vaults`, `Items`, `Item`, `Environment(s)` | the same; `Item` is the decrypted item as the apps store it, history included |
-| Writing | `CreateItem`, `UpdateItem`, `DeleteItem` | the same, plus `EditItem` (a function), `ArchiveItem`, `RestoreItem`, `DeleteItemPermanently`, file attachments |
+| Writing | `CreateItem`, `UpdateItem`, `DeleteItem` | the same, plus `EditItem` (a function), `ArchiveItem`, `RestoreItem`, `DeleteItemPermanently`, file attachments, and environments (`CreateEnvironment`, `RenameEnvironment`, `SetVariables`, `UnsetVariables`, `DeleteEnvironment`) |
 
 - Secret references, lookups by name and the vault permission *View and copy passwords* work as in `opw` and the
   TypeScript SDK (the README lists the small differences); errors carry the same codes (`native.IsNotFound`, `IsAmbiguous`, `IsForbidden`,

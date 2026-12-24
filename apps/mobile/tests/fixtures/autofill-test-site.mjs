@@ -93,6 +93,9 @@ const forms = {
 const b64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"");
 const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")), c => c.charCodeAt(0));
 const out = document.getElementById("out");
+// the PRF extension: passkeyPrf(hmac, { first: "b3B3LXByZi10ZXN0" }) in packages/core must give the same
+const prf = { eval: { first: new TextEncoder().encode("opw-prf-test") } };
+const prfLine = (c) => { const p = c.getClientExtensionResults().prf; return "\\nprf: " + (p?.results?.first ? b64u(p.results.first) : JSON.stringify(p ?? null)); };
 const show = (s) => { out.textContent = s; document.title = s.split("\\n")[0]; };
 document.getElementById("register").onclick = async () => {
   try {
@@ -101,21 +104,21 @@ document.getElementById("register").onclick = async () => {
       rp: { id: location.hostname, name: "OpenPassword Test Site" },
       user: { id: new TextEncoder().encode(document.getElementById("user").value), name: document.getElementById("user").value, displayName: "Passkey Tester" },
       challenge: unb64u(o.challenge), pubKeyCredParams: [{ type: "public-key", alg: -7 }],
-      authenticatorSelection: { residentKey: "required", userVerification: "required" }, attestation: "none" } });
+      authenticatorSelection: { residentKey: "required", userVerification: "required" }, attestation: "none", extensions: { prf } } });
     const r = await fetch("/webauthn/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
       id: cred.id, clientDataJSON: b64u(cred.response.clientDataJSON), attestationObject: b64u(cred.response.attestationObject) }) });
-    show(await r.text());
+    show((await r.text()) + prfLine(cred));
   } catch (e) { show("REGISTER ERROR " + e.name + ": " + e.message); }
 };
 document.getElementById("login").onclick = async () => {
   try {
     const o = await (await fetch("/webauthn/options")).json();
     const allowCredentials = (o.allow || []).map((id) => ({ type: "public-key", id: unb64u(id) }));
-    const a = await navigator.credentials.get({ publicKey: { challenge: unb64u(o.challenge), rpId: location.hostname, userVerification: "required", allowCredentials } });
+    const a = await navigator.credentials.get({ publicKey: { challenge: unb64u(o.challenge), rpId: location.hostname, userVerification: "required", allowCredentials, extensions: { prf } } });
     const r = await fetch("/webauthn/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
       id: a.id, clientDataJSON: b64u(a.response.clientDataJSON), authenticatorData: b64u(a.response.authenticatorData),
       signature: b64u(a.response.signature), userHandle: a.response.userHandle ? b64u(a.response.userHandle) : null }) });
-    show(await r.text());
+    show((await r.text()) + prfLine(a));
   } catch (e) { show("LOGIN ERROR " + e.name + ": " + e.message); }
 };
 </script>`),

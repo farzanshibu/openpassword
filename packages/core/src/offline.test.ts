@@ -89,3 +89,17 @@ test("setup codes round-trip and reject bad input", async () => {
   assert.equal(parseSetupCode("https://vault.example.com"), null);
   assert.equal(parseSetupCode("not a code"), null);
 });
+
+test("collections stay in the offline copy, and a change to one is written", () => {
+  const rec = (version: number) => ({ id: "c1", enc: { iv: "i", ct: `v${version}` }, version, updatedAt: version }) as never;
+  const sync = (collections?: never[]): SyncResponse => ({ serverTime: 1, vaults: [], items: [], travelMode: false, recoveryPublicKey: null, ...(collections ? { collections } : {}) });
+  const first = mergeSyncRecords(null, sync([rec(1)]), true);
+  assert.deepEqual(first.collections, [rec(1)]);
+  assert.equal(syncChangesRecords(first, sync([rec(1)]), false), false);
+  assert.equal(syncChangesRecords(first, sync([rec(2)]), false), true);
+  assert.equal(syncChangesRecords(first, sync([]), false), true);
+  assert.deepEqual(mergeSyncRecords(first, sync([]), false).collections, []);
+  // a server that doesn't send them
+  assert.equal(syncChangesRecords(first, sync(), false), false);
+  assert.deepEqual(mergeSyncRecords(first, sync(), false).collections, [rec(1)]);
+});

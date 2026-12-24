@@ -42,7 +42,10 @@ export function popupItem(i: Item, reveal: boolean): Item {
   const field = (f: Field): Field => {
     let out = f;
     if (!reveal && isConcealedField(f)) out = { ...out, value: f.value ? HIDDEN_VALUE : "" };
-    if (out.passkey) out = { ...out, passkey: { ...out.passkey, privateKeyJwk: {} } };
+    if (out.passkey) {
+      const { hmac: _hmac, ...passkey } = out.passkey; // the PRF secrets are as secret as the key
+      out = { ...out, passkey: { ...passkey, privateKeyJwk: {} } };
+    }
     return out;
   };
   return { ...i, history: [], sections: i.sections.map((s) => ({ ...s, fields: s.fields.map(field) })) };

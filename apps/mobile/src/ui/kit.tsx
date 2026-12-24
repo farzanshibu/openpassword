@@ -93,6 +93,8 @@ export const I = {
   watch: { ios: "applewatch", android: "watch" },
   bell: { ios: "bell.fill", android: "notifications" },
   qrShow: { ios: "qrcode", android: "qr_code" },
+  layers: { ios: "square.stack.3d.up.fill", android: "layers" },
+  template: { ios: "doc.badge.plus", android: "note_add" },
   people: { ios: "person.2.fill", android: "group" },
 } satisfies Record<string, SymbolPair>;
 

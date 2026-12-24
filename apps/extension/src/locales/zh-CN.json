@@ -651,5 +651,17 @@
   "Locks after at most {count} minutes of inactivity.": {
     "other": "闲置最多 {count} 分钟后锁定。"
   },
-  "Waiting for the desktop app…": "正在等待桌面应用…"
+  "Waiting for the desktop app…": "正在等待桌面应用…",
+  "Templates": "模板",
+  "Categories": "类别",
+  "Suggest emails and usernames": "建议邮箱和用户名",
+  "In sign-up forms, and email fields that aren't for signing in": "在注册表单和非登录用途的邮箱字段中",
+  "Offer to save API keys": "提示保存 API 密钥",
+  "When GitHub, OpenAI, Stripe, AWS and others show you a new one": "当 GitHub、OpenAI、Stripe、AWS 等向你显示新密钥时",
+  "Save API key in OpenPassword?": "将 API 密钥保存到 OpenPassword？",
+  "OpenPassword save API key prompt": "OpenPassword 保存 API 密钥提示",
+  "OpenPassword is locked. Unlock it to save this API key.": "OpenPassword 已锁定。解锁后即可保存此 API 密钥。",
+  "{name} API key": "{name} API 密钥",
+  "credential": "凭据",
+  "This page is {host}, which isn't a website of this item. Open its own website to scan the QR code.": "此页面是 {host}，不是该项目的网站。请打开该项目自己的网站来扫描二维码。"
 }

@@ -561,5 +561,32 @@
   "Check that location services are on and try again.": "位置情報サービスがオンになっていることを確認して、もう一度お試しください。",
   "No maps app found": "マップアプリが見つかりません",
   "This code can't be added": "このコードは追加できません",
-  "OpenPassword supports time-based one-time passwords. This link is for another kind, or it's damaged.": "OpenPassword は時刻ベースのワンタイムパスワードに対応しています。このリンクは別の種類か、破損しています。"
+  "OpenPassword supports time-based one-time passwords. This link is for another kind, or it's damaged.": "OpenPassword は時刻ベースのワンタイムパスワードに対応しています。このリンクは別の種類か、破損しています。",
+  "Collection": "コレクション",
+  "Color": "色",
+  "Color {number}": "色 {number}",
+  "Edit {name}": "{name}を編集",
+  "Fields": "フィールド",
+  "Collections only change what the app shows. They're end-to-end encrypted and sync to your other devices; nobody else sees them.": "コレクションはアプリの表示を変えるだけです。エンドツーエンドで暗号化されて他のデバイスに同期され、他の人には見えません。",
+  "This is a template. New items made from it start with these fields and anything filled in here.": "これはテンプレートです。ここから作成したアイテムは、これらのフィールドとここに入力した内容から始まります。",
+  "{count} vaults": {
+    "other": "{count}個の保管庫"
+  },
+  "Templates": "テンプレート",
+  "New Template": "新規テンプレート",
+  "New Item from Template": "テンプレートから新規アイテム",
+  "Save as Template…": "テンプレートとして保存…",
+  "All Vaults": "すべての保管庫",
+  "Collections": "コレクション",
+  "Delete “{name}”?": "「{name}」を削除しますか？",
+  "Only the collection is deleted. Its vaults and their items stay as they are.": "削除されるのはコレクションだけです。保管庫とそのアイテムはそのまま残ります。",
+  "Edit Collection": "コレクションを編集",
+  "New Collection": "新規コレクション",
+  "Name": "名前",
+  "Work, Family…": "仕事、家族…",
+  "Vaults you get access to later join this collection automatically.": "後でアクセス権を得た保管庫は、このコレクションに自動的に追加されます。",
+  "Include new vaults": "新しい保管庫を含める",
+  "Delete Collection": "コレクションを削除",
+  "New Collection…": "新規コレクション…",
+  "This collection was changed on another device. Close and try again.": "このコレクションは別のデバイスで変更されました。閉じてから、もう一度お試しください。"
 }

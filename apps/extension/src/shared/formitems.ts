@@ -3,7 +3,7 @@
  * of @openpassword/core's categories (labels such as "cardholder name", "expiry date" (YYYY-MM), "address"), so
  * items saved here look exactly like items made in the web, desktop and mobile apps.
  */
-import { allFields, cardLast4, detectCardType, itemState, newId, type Field, type Item, type Section } from "@openpassword/core";
+import { allFields, cardLast4, detectCardType, isTemplate, itemState, newId, type Field, type Item, type Section } from "@openpassword/core";
 import { digits, emptyIdentity, fullName, parseExpiry, type CardData, type IdentityData } from "./formfields.ts";
 import { normText, sameCountry, sameRegion } from "./geo.ts";
 import { msg } from "@openpassword/core/i18n/index";
@@ -55,8 +55,8 @@ export function cardTypeName(s: string): string {
   return "";
 }
 
-export const isCard = (i: Item) => i.category === "CREDIT_CARD" && itemState(i) === "active";
-export const isIdentity = (i: Item) => i.category === "IDENTITY" && itemState(i) === "active";
+export const isCard = (i: Item) => i.category === "CREDIT_CARD" && itemState(i) === "active" && !isTemplate(i);
+export const isIdentity = (i: Item) => i.category === "IDENTITY" && itemState(i) === "active" && !isTemplate(i);
 
 /** "Visa •••• 1111 · 07/29" */
 export function cardSubtitle(item: Item): string {

@@ -405,6 +405,40 @@ describe("SSH agent", { skip }, () => {
     await prefs.selectOption("#sshApproval", "app");
   });
 
+  test("once for all apps: one approval for a key covers every program here, for that key only", { skip: !has("sshd") && !process.env.SSHD && "no sshd" }, async () => {
+    const prefs = await settingsPage();
+    const asked = async () => (await hook<{ client: string; key: string }[]>(app, "sshApprovals")).map((x) => `${x.client}: ${x.key}`);
+    const sign = (key: string) => assert.equal(run("ssh-keygen", ["-Y", "sign", "-n", "file", "-f", `${key}.pub`, path.join(work, "allowed_signers")], { input: "y\n" }).status, 0);
+    const signIn = () => {
+      const r = run("ssh", ["-p", sshdPort, "-o", `IdentityAgent=${sock}`, "-o", "IdentitiesOnly=yes", "-i", `${keys.rsa}.pub`, "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "BatchMode=yes", "-o", "LogLevel=ERROR", "-F", "/dev/null", `${os.userInfo().username}@127.0.0.1`, "true"]);
+      assert.equal(r.status, 0, r.stderr);
+    };
+    const choose = async (v: string) => {
+      await prefs.check(`input[name=approval][value=${v}]`);
+      await prefs.waitForFunction((x) => document.querySelector<HTMLInputElement>(`input[name=approval][value=${x}]`)!.checked, v);
+      await sleep(300);
+      return (await asked()).length;
+    };
+    let n = await choose("all");
+    sign(keys.rsa);
+    signIn();
+    assert.deepEqual((await asked()).slice(n), ["ssh-keygen: Old server (RSA)"], "ssh didn't have to ask");
+    sign(keys.ecdsa);
+    assert.deepEqual((await asked()).slice(n + 1), ["ssh-keygen: Work (ECDSA)"], "another key does");
+    // back to once per app: what was approved for all is forgotten
+    n = await choose("app");
+    signIn();
+    sign(keys.rsa);
+    signIn();
+    assert.deepEqual((await asked()).slice(n), ["ssh: Old server (RSA)", "ssh-keygen: Old server (RSA)"]);
+    n = await choose("always");
+    assert.equal(await prefs.isVisible("#approval-time"), false);
+    sign(keys.rsa);
+    sign(keys.rsa);
+    assert.equal((await asked()).length, n + 2);
+    await choose("app");
+  });
+
   test("expiry notifications: off by default, without titles unless chosen, once", async () => {
     const prefs = await settingsPage();
     const shown = () => hook<{ title: string; body: string }[]>(app, "expiryNotices");

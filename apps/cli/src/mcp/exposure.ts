@@ -3,6 +3,7 @@
  * --environment), and vault names made safe to hand to a model.
  */
 import type { Field, Item, Section, Vault } from "@openpassword/core";
+import { isTemplate } from "@openpassword/core";
 import { findEnvironment, listEnvironments } from "@openpassword/sdk/environments";
 import { OpenPasswordError } from "@openpassword/sdk/errors";
 import { fieldReference, REF_SCHEME } from "@openpassword/sdk/refs";
@@ -27,7 +28,7 @@ export function findLimitedEnvironment(d: Data, q: string): Item {
  */
 export function exposed(d: Data, limits: Limits): Data {
   let vaults = d.vaults;
-  let items = Object.values(d.items).filter((i) => !i.trashedAt);
+  let items = Object.values(d.items).filter((i) => !i.trashedAt && !isTemplate(i));
   if (limits.vaults.length) {
     const ids = new Set(limits.vaults.map((q) => findVault(d, q).id));
     vaults = vaults.filter((v) => ids.has(v.id));

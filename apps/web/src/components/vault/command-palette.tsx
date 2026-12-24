@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, KeyRound, Keyboard, LayoutGrid, Lock, Moon, Plus, Settings, ShieldCheck, Star, Sun, Trash2, UserCog, Variable, type LucideIcon } from "lucide-react";
+import { Archive, KeyRound, Keyboard, LayoutGrid, Lock, Moon, Plus, Settings, ShieldCheck, Star, Sun, Trash2, UserCog, Variable, LayoutTemplate, type LucideIcon } from "lucide-react";
 import { CATEGORY_MAP, getUsername, itemSubtitle, matchesQuery, primaryUrl, type Item, categoryName } from "@openpassword/core";
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command";
 import { modKey } from "@/components/ui";
@@ -68,6 +68,7 @@ export function CommandPalette() {
       { id: "generator", label: t("Password Generator"), icon: KeyRound, shortcut: `${modKey()}G`, keywords: ["random", "generate"], run: () => ui.set({ generatorOpen: true }) },
       { id: "all", label: t("All Items"), icon: LayoutGrid, run: () => navigate({ view: { kind: "all" }, itemId: null, category: null }) },
       { id: "favorites", label: t("Favorites"), icon: Star, run: () => navigate({ view: { kind: "favorites" }, itemId: null, category: null }) },
+      { id: "templates", label: t("Templates"), icon: LayoutTemplate, keywords: ["template", "new item", "preset"], run: () => navigate({ view: { kind: "templates" }, itemId: null, category: null }) },
       { id: "environments", label: t("Environments"), icon: Variable, keywords: ["env", "dotenv", "variables", "developer"], run: () => navigate({ view: { kind: "environments" }, itemId: null, category: null }) },
       { id: "watchtower", label: t("Watchtower"), icon: ShieldCheck, keywords: ["security", "weak", "reused", "breach"], run: () => navigate({ view: { kind: "watchtower" }, itemId: null, category: null }) },
       { id: "archive", label: t("Archive"), icon: Archive, run: () => navigate({ view: { kind: "archive" }, itemId: null, category: null }) },
@@ -93,7 +94,7 @@ export function CommandPalette() {
   const uses = useAccountPrefs((p) => p.uses);
   const recent = useMemo(() => (q ? [] : recentItems(uses, items)), [items, q, uses]);
   const found = useMemo(() => {
-    const active = Object.values(items).filter((i) => !i.trashedAt && !i.archivedAt);
+    const active = Object.values(items).filter((i) => !i.trashedAt && !i.archivedAt && !i.template);
     // nothing typed: what was opened last on this device, filled up with favorites and recent changes
     if (!q) return active.filter((i) => i.favorite).concat(active.filter((i) => !i.favorite).sort((a, b) => (b.lastUsedAt ?? b.updatedAt) - (a.lastUsedAt ?? a.updatedAt))).filter((i) => !recent.includes(i)).slice(0, Math.max(0, 8 - recent.length));
     return active

@@ -1,8 +1,8 @@
 import { Stack, router } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, RefreshControl, Text, View } from "react-native";
-import { buildTagTree, CATEGORIES, itemState, vaultCan, type Item, t, tn } from "@openpassword/core";
-import { lock, sync, useVault } from "@/lib/vault";
+import { activeTemplates, buildTagTree, CATEGORIES, itemState, vaultCan, type Item, t, tn } from "@openpassword/core";
+import { lock, shownCollection, shownItems, shownVaults, sync, useVault } from "@/lib/vault";
 import { Avatar, Banner, CategoryIcon, I, Icon, IconButton, Row, Screen, Section, Tile } from "@/ui/kit";
 import { useNearby } from "@/lib/nearby";
 import { ItemRow } from "@/components/item-row";
@@ -12,7 +12,12 @@ import { dateLocale } from "@/lib/i18n";
 export default function Home() {
   const c = useColors();
   const itemsMap = useVault((s) => s.items);
-  const vaults = useVault((s) => s.vaults);
+  const allVaults = useVault((s) => s.vaults);
+  const collections = useVault((s) => s.collections);
+  const local = useVault((s) => s.local);
+  // the chosen collection limits the vaults (and their items) shown here
+  const collection = shownCollection({ collections, local });
+  const vaults = useMemo(() => shownVaults({ vaults: allVaults, collections, local }), [allVaults, collections, local]);
   const account = useVault((s) => s.account);
   const user = useVault((s) => s.user);
   const offline = useVault((s) => s.offline);
@@ -20,11 +25,13 @@ export default function Home() {
   const travel = useVault((s) => s.travelMode);
   const lastSyncedAt = useVault((s) => s.lastSyncedAt);
   const [refreshing, setRefreshing] = useState(false);
-  const nearby = useNearby();
-  const canCreate = !offline && vaults.some((v) => vaultCan(v, "create_items"));
+  const near = useNearby();
+  const nearby = collection ? near.filter((n) => vaults.some((v) => v.id === n.item.vaultId)) : near;
+  const canCreate = !offline && allVaults.some((v) => vaultCan(v, "create_items"));
 
-  const items = useMemo(() => Object.values(itemsMap), [itemsMap]);
-  const active = useMemo(() => items.filter((i) => itemState(i) === "active"), [items]);
+  const items = useMemo(() => shownItems(itemsMap, collection), [itemsMap, collection]);
+  const active = useMemo(() => items.filter((i) => itemState(i) === "active" && !i.template), [items]);
+  const templates = useMemo(() => activeTemplates(items).length, [items]);
   const favorites = useMemo(() => active.filter((i) => i.favorite).sort((a, b) => a.title.localeCompare(b.title)), [active]);
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -112,12 +119,28 @@ export default function Home() {
           <Banner
             icon={I.plane}
             text={
-              vaults.length
+              allVaults.length
                 ? t("Travel Mode is on: only vaults marked safe for travel are on this device.")
                 : t("Travel Mode is on: no vaults are marked safe for travel, so none are on this device.")
             }
             onPress={() => router.push("/settings/travel")}
           />
+        ) : null}
+
+        {allVaults.length > 1 || collections.length ? (
+          <Section>
+            <Row
+              testID="home-collection"
+              title={collection ? collection.name || t("Untitled") : t("All Vaults")}
+              left={
+                <View style={{ marginRight: 12 }}>
+                  <Tile icon={I.layers} color={collection?.color ?? "#3D4B5C"} />
+                </View>
+              }
+              value={collection ? t("Collection") : undefined}
+              onPress={() => router.push("/collections")}
+            />
+          </Section>
         ) : null}
 
         {nearby.length ? (
@@ -234,6 +257,19 @@ export default function Home() {
         ) : null}
 
         <Section>
+          {templates ? (
+            <Row
+              title={t("Templates")}
+              testID="home-templates"
+              left={
+                <View style={{ marginRight: 12 }}>
+                  <Tile icon={I.template} color="#3D4B5C" />
+                </View>
+              }
+              value={String(templates)}
+              onPress={() => router.push({ pathname: "/items", params: { filter: "templates" } })}
+            />
+          ) : null}
           <Row
             title={t("Archive")}
             left={

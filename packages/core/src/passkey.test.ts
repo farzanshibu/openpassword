@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { sha256 } from "./crypto.ts";
 import { concatBytes, fromB64, fromUtf8, toB64Url, toHex } from "./encoding.ts";
@@ -13,7 +14,9 @@ import {
   ecdsaRawToDer,
   isPasskeyOrigin,
   isRpIdValidForOrigin,
+  passkeyPrf,
   passkeyPublicKeySpki,
+  prfInputsFor,
   type CborValue,
 } from "./passkey.ts";
 import type { PasskeyData } from "./types.ts";
@@ -282,4 +285,54 @@ test("assertions from many keys always produce valid DER (covers short r/s)", as
     const signed = concatBytes(a.authenticatorData, await sha256(a.clientDataJSON));
     assert.ok(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, raw, signed));
   }
+});
+
+// ───────────── PRF extension ─────────────
+
+interface PrfVector {
+  uv: string;
+  noUv: string;
+  first: string;
+  second?: string;
+  withUv: { first: string; second?: string };
+  withoutUv: { first: string; second?: string };
+}
+
+test("PRF: known answers shared with the iOS and Android providers", async () => {
+  const vectors = JSON.parse(readFileSync(new URL("../../../apps/mobile/tests/prf-vectors.json", import.meta.url), "utf8")) as PrfVector[];
+  assert.ok(vectors.length >= 4);
+  for (const v of vectors) {
+    const passkey = { hmac: { uv: v.uv, noUv: v.noUv } };
+    const inputs = { first: v.first, ...(v.second !== undefined ? { second: v.second } : {}) };
+    assert.deepEqual(await passkeyPrf(passkey, inputs), v.withUv);
+    assert.deepEqual(await passkeyPrf(passkey, inputs, false), v.withoutUv);
+  }
+});
+
+test("PRF: secrets only for passkeys whose site asked, results only for eval, the same at sign-in", async () => {
+  const o = { rp: { id: "example.com" }, user: { id: "dXNlcg", name: "taylor" }, challenge: "AAAA", origin: "https://example.com" };
+  const plain = await createPasskey(o);
+  assert.equal(plain.passkey.hmac, undefined);
+  assert.equal("prf" in plain, false);
+  assert.equal(await passkeyPrf(plain.passkey, { first: "AAAA" }), null);
+
+  const asked = await createPasskey({ ...o, prf: {} });
+  assert.deepEqual(asked.prf, { enabled: true });
+  assert.equal(fromB64(asked.passkey.hmac!.uv).length, 32);
+  assert.notEqual(asked.passkey.hmac!.uv, asked.passkey.hmac!.noUv);
+  assert.equal(asked.authenticatorData[32] & AUTH_FLAGS.ED, 0, "no extension output in the authenticator data");
+
+  const evaluated = await createPasskey({ ...o, prf: { eval: { first: "AAAA", second: "" } } });
+  assert.equal(evaluated.prf!.enabled, true);
+  assert.deepEqual(evaluated.prf!.results, await passkeyPrf(evaluated.passkey, { first: "AAAA", second: "" }));
+  assert.equal(fromB64(evaluated.prf!.results!.second!).length, 32, "an empty input is a valid one");
+});
+
+test("PRF: evalByCredential wins over eval for its own passkey", () => {
+  const prf = { eval: { first: "AA" }, evalByCredential: { "-_8": { first: "BB" } } };
+  assert.deepEqual(prfInputsFor(prf, "-_8"), { first: "BB" });
+  assert.deepEqual(prfInputsFor(prf, "+/8="), { first: "BB" });
+  assert.deepEqual(prfInputsFor(prf, "AQID"), { first: "AA" });
+  assert.equal(prfInputsFor({ evalByCredential: prf.evalByCredential }, "AQID"), null);
+  assert.equal(prfInputsFor({}, "AQID"), null);
 });

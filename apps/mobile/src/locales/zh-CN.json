@@ -561,5 +561,32 @@
   "Check that location services are on and try again.": "请确认定位服务已开启，然后重试。",
   "No maps app found": "未找到地图应用",
   "This code can't be added": "无法添加此验证码",
-  "OpenPassword supports time-based one-time passwords. This link is for another kind, or it's damaged.": "OpenPassword 支持基于时间的一次性密码。此链接属于其他类型，或已损坏。"
+  "OpenPassword supports time-based one-time passwords. This link is for another kind, or it's damaged.": "OpenPassword 支持基于时间的一次性密码。此链接属于其他类型，或已损坏。",
+  "Collection": "集合",
+  "Color": "颜色",
+  "Color {number}": "颜色 {number}",
+  "Edit {name}": "编辑{name}",
+  "Fields": "字段",
+  "Collections only change what the app shows. They're end-to-end encrypted and sync to your other devices; nobody else sees them.": "集合只影响应用的显示内容。它们经端到端加密并同步到你的其他设备；其他人看不到。",
+  "This is a template. New items made from it start with these fields and anything filled in here.": "这是一个模板。用它新建的项目会带有这些字段以及在此填写的内容。",
+  "{count} vaults": {
+    "other": "{count} 个保险库"
+  },
+  "Templates": "模板",
+  "New Template": "新建模板",
+  "New Item from Template": "用模板新建项目",
+  "Save as Template…": "存储为模板…",
+  "All Vaults": "所有保险库",
+  "Collections": "集合",
+  "Delete “{name}”?": "删除“{name}”？",
+  "Only the collection is deleted. Its vaults and their items stay as they are.": "只会删除集合。其中的保险库及项目保持不变。",
+  "Edit Collection": "编辑集合",
+  "New Collection": "新建集合",
+  "Name": "姓名",
+  "Work, Family…": "工作、家庭…",
+  "Vaults you get access to later join this collection automatically.": "之后获得访问权限的保险库会自动加入此集合。",
+  "Include new vaults": "包含新保险库",
+  "Delete Collection": "删除集合",
+  "New Collection…": "新建集合…",
+  "This collection was changed on another device. Close and try again.": "此集合已在其他设备上更改。请关闭后重试。"
 }

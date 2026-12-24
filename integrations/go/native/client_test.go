@@ -12,6 +12,8 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -352,6 +354,181 @@ func TestClientReads(t *testing.T) {
 	}
 	if _, err := c.Vaults(ctx); !IsUnauthorized(err) {
 		t.Fatalf("after Close: %v", err)
+	}
+}
+
+// TestEnvironmentChanges checks setVariables and removeVariables against core (gen/environments.ts).
+func TestEnvironmentChanges(t *testing.T) {
+	raw, err := os.ReadFile("testdata/environments.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		Items map[string]*Item
+		Cases []struct {
+			Item, Op  string
+			Vars      []VariableInput
+			Replace   bool
+			Names     []string
+			Error     string
+			Sections  json.RawMessage
+			Variables []Variable
+		}
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		t.Fatal(err)
+	}
+	known := map[string]bool{}
+	for _, it := range f.Items {
+		for _, fl := range it.Fields() {
+			known[fl.ID] = true
+		}
+	}
+	for i, c := range f.Cases {
+		it := f.Items[c.Item].clone()
+		if c.Op == "set" {
+			err := setVariables(it, c.Vars, c.Replace)
+			if (err != nil) != (c.Error != "") {
+				t.Fatalf("case %d: %v, want %q", i, err, c.Error)
+			}
+			if err != nil {
+				continue
+			}
+		} else {
+			removeVariables(it, c.Names)
+		}
+		for s := range it.Sections {
+			for n := range it.Sections[s].Fields {
+				if fl := &it.Sections[s].Fields[n]; !known[fl.ID] {
+					fl.ID = "new"
+				}
+			}
+		}
+		got, _ := json.Marshal(it.Sections)
+		var a, b any
+		if json.Unmarshal(got, &a) != nil || json.Unmarshal(c.Sections, &b) != nil || !reflect.DeepEqual(a, b) {
+			t.Errorf("case %d:\n got %s\nwant %s", i, got, c.Sections)
+		}
+		if vars := environmentVariables(it); !reflect.DeepEqual(vars, c.Variables) {
+			t.Errorf("case %d: variables %+v, want %+v", i, vars, c.Variables)
+		}
+	}
+}
+
+func TestClientEnvironmentWrites(t *testing.T) {
+	f := newFakeServer(t)
+	ctx := context.Background()
+	c, err := SignInWithToken(ctx, f.serviceToken(), WithCacheTTL(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close(ctx)
+	plain := false
+	check := func(env *Environment, err error, want map[string]string) {
+		t.Helper()
+		if err != nil || !reflect.DeepEqual(env.Values, want) {
+			t.Fatalf("%+v %v, want %v", env, err, want)
+		}
+	}
+	env, err := c.CreateEnvironment(ctx, NewEnvironment{Name: " Staging ", Vault: "Eng", Notes: "n", Tags: []string{"ci"},
+		Variables: []VariableInput{{Name: "KEY", Value: "s1"}, {Name: "LEVEL", Value: "info", Secret: &plain}}})
+	check(env, err, map[string]string{"KEY": "s1", "LEVEL": "info"})
+	if env.Name != "Staging" || !env.Variables[0].Secret || env.Variables[1].Secret {
+		t.Fatalf("created %+v", env)
+	}
+	put := f.lastPut()
+	ring, _, _ := account(t, f.v)
+	key, _ := ring.vaultKey(f.vault(put.VaultID))
+	var stored Item
+	if err := decryptJSON(key, put.Enc, env.ID, &stored); err != nil || stored.Category != "ENVIRONMENT" || stored.Title != "Staging" || put.BaseVersion != 0 {
+		t.Fatalf("stored %+v %v", stored, err)
+	}
+
+	// changed on another device: the change is applied again, on the newer version
+	f.changeBehindTheClientsBack(env.ID, func(it *Item) { it.Notes = "from elsewhere" })
+	env, err = c.SetVariables(ctx, "staging", "", VariableInput{Name: "KEY", Value: "s2"}, VariableInput{Name: "NEW", Value: "3"})
+	check(env, err, map[string]string{"KEY": "s2", "LEVEL": "info", "NEW": "3"})
+	if env.Notes != "from elsewhere" {
+		t.Fatalf("notes %q", env.Notes)
+	}
+	it, err := c.Item(ctx, env.ID, "")
+	if err != nil || len(it.History) != 1 || !strings.Contains(string(it.History[0].Snapshot), "s1") {
+		t.Fatalf("history %+v %v", it, err)
+	}
+	env, err = c.UnsetVariables(ctx, "Staging", "Eng", "LEVEL", "NEW")
+	check(env, err, map[string]string{"KEY": "s2"})
+	env, err = c.ReplaceVariables(ctx, "Staging", "", VariableInput{Name: "ONLY", Value: "1"})
+	check(env, err, map[string]string{"ONLY": "1"})
+	if env, err = c.RenameEnvironment(ctx, "Staging", "", "STAGING"); err != nil || env.Name != "STAGING" {
+		t.Fatalf("its own name: %v", err)
+	}
+	if env, err = c.RenameEnvironment(ctx, "staging", "", "QA"); err != nil || env.Name != "QA" {
+		t.Fatalf("rename: %v", err)
+	}
+
+	sent := len(f.puts)
+	refused := func(what, code string, err error) {
+		t.Helper()
+		if ErrorCode(err) != code {
+			t.Errorf("%s: %v, want %s", what, err, code)
+		}
+	}
+	_, err = c.RenameEnvironment(ctx, "QA", "", "production")
+	refused("a name in use", CodeInvalid, err)
+	_, err = c.RenameEnvironment(ctx, "QA", "", " ")
+	refused("no name", CodeInvalid, err)
+	_, err = c.CreateEnvironment(ctx, NewEnvironment{Name: "PRODUCTION", Vault: "Eng"})
+	refused("creating a name in use", CodeInvalid, err)
+	_, err = c.CreateEnvironment(ctx, NewEnvironment{Name: "x", Vault: "Fill Only"})
+	refused("no Create items", CodeForbidden, err)
+	_, err = c.SetVariables(ctx, "QA", "", VariableInput{Name: "not a name", Value: "x"})
+	refused("a bad name", CodeInvalid, err)
+	_, err = c.UnsetVariables(ctx, "QA", "", "ONLY", "NOPE")
+	refused("a missing variable", CodeNotFound, err)
+	_, err = c.SetVariables(ctx, "GitHub", "", VariableInput{Name: "A", Value: "1"})
+	refused("not an environment", CodeNotFound, err)
+	if len(f.puts) != sent {
+		t.Fatal("a refused change was sent")
+	}
+
+	if err := c.DeleteEnvironment(ctx, "QA", "Eng"); err != nil || f.lastPut().State != "trashed" {
+		t.Fatalf("delete: %v", err)
+	}
+	_, err = c.Environment(ctx, "QA", "")
+	refused("deleted", CodeNotFound, err)
+}
+
+func TestTemplatesAreLeftOut(t *testing.T) {
+	f := newFakeServer(t)
+	ctx := context.Background()
+	gh, prod := f.v.Account.IDs["github"], f.v.Account.IDs["production"]
+	for _, id := range []string{gh, prod} {
+		f.changeBehindTheClientsBack(id, func(it *Item) { it.Template = true })
+	}
+	c, err := SignInWithToken(ctx, f.serviceToken(), WithCacheTTL(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close(ctx)
+	has := func(list []ItemSummary, id string) bool {
+		return slices.ContainsFunc(list, func(s ItemSummary) bool { return s.ID == id })
+	}
+	items, err := c.Items(ctx, ItemFilter{})
+	if err != nil || has(items, gh) {
+		t.Fatalf("listed: %v", err)
+	}
+	if items, err = c.Items(ctx, ItemFilter{Templates: true}); err != nil || len(items) != 2 || !has(items, gh) {
+		t.Fatalf("templates %+v %v", items, err)
+	}
+	if envs, err := c.Environments(ctx, "Eng"); err != nil || len(envs) != 0 {
+		t.Fatalf("environments %+v %v", envs, err)
+	}
+	if _, err := c.Item(ctx, "GitHub", "Personal"); !IsNotFound(err) {
+		t.Fatalf("by name: %v", err)
+	}
+	it, err := c.EditItem(ctx, gh, "", func(it *Item) error { it.Notes = "x"; return nil })
+	if err != nil || !it.Template {
+		t.Fatalf("edited by id: %+v %v", it, err)
 	}
 }
 

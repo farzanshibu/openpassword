@@ -94,7 +94,8 @@ def find_item(
     by_id = d.items.get(q)
     if by_id and in_scope(by_id):
         return by_id
-    visible = [i for i in d.items.values() if in_scope(i) and (include_trashed or not i.get("trashedAt"))]
+    # item templates are found by id only
+    visible = [i for i in d.items.values() if in_scope(i) and i.get("template") is not True and (include_trashed or not i.get("trashedAt"))]
     tiers = [
         [i for i in visible if not i.get("trashedAt") and not i.get("archivedAt")],
         [i for i in visible if (not i.get("trashedAt") and i.get("archivedAt")) or (include_trashed and i.get("trashedAt"))],
@@ -142,13 +143,23 @@ def _env_sort_key(i: Mapping[str, Any]) -> tuple[Any, ...]:
 
 
 def list_environments(d: Data, vault: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
-    """Environments (not archived, not deleted), by name."""
+    """Environments (not archived, not deleted, not templates), by name."""
     envs = [
         i
         for i in d.items.values()
-        if i.get("category") == "ENVIRONMENT" and not i.get("trashedAt") and not i.get("archivedAt") and (vault is None or i["vaultId"] == vault["id"])
+        if i.get("category") == "ENVIRONMENT"
+        and not i.get("trashedAt")
+        and not i.get("archivedAt")
+        and i.get("template") is not True
+        and (vault is None or i["vaultId"] == vault["id"])
     ]
     return sorted(envs, key=_env_sort_key)
+
+
+def require_free_environment_name(d: Data, vault: Mapping[str, Any], name: str, self_id: str | None = None) -> None:
+    """Refuses a name another environment of the vault has (names are compared without case)."""
+    if any(i["id"] != self_id and eq(str(i.get("title", "")), name) for i in list_environments(d, vault)):
+        raise InvalidError(f'There\'s already an environment "{name}" in "{vault["name"]}".')
 
 
 def find_environment(d: Data, q: str, vault: Mapping[str, Any] | None = None) -> dict[str, Any]:

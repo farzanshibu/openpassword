@@ -142,7 +142,7 @@ export function autocompleteSection(ac: string): string {
 
 // ───────────────────────────── keyword rules ─────────────────────────────
 
-const NOT_FORM = /\b(search|query|coupon|promo( code)?|voucher|gift ?card|discount|captcha|referral|newsletter|comments?|message|quantity|qty|loyalty|member(ship)?|library|reward|subject)\b/;
+const NOT_FORM = /\b(search|query|coupon|promo( code)?|voucher|gift ?cards?|discount|captcha|referral|newsletter|comments?|message|quantity|qty|loyalty|member(ship)?|library|rewards?|bonus|club ?card|frequent ?(flyer|traveller|guest)|treue\w*|kundenkarte|fidelidad|(id|identity|insurance|health|medicare|student|sim|access|fuel) ?card|subject)\b|\bfid[eé]lit[eé]|\bfedelt[aà]/;
 const NOT_NAME = /\b(user ?name|login|nick ?name|screen ?name|company|business|organi[sz]ation|file|bank|product|group|team|pet|street|city|domain|site|account|card|holder|event|project|store|shop|item|campaign|list)\b/;
 const NOT_ADDRESS = /\b(e ?mail|ip|web|mac|wallet|bitcoin|btc|eth|crypto|server|url|website)( ?address)?\b|\bemail\b/;
 
@@ -174,7 +174,7 @@ const R = {
   region: /\b(state|province|region|county|prefecture|territory|bundesland|provinz|provincia|r[eé]gion|[eé]tat|estado|address level ?1)\b/,
   postal: /\b(zip( ?code)?|zipcode|postal( ?code)?|postalcode|post ?code|postcode|plz|postleitzahl|code postal|c[oó]digo postal|eircode)\b/,
   country: /\b(country( name| code)?|pays|pa[ií]s|nazione)\b/,
-  bday: /\b(birth ?(date|day)|date of birth|dob|bday|birthdate|birthday|geburts\w*|date de naissance|fecha de nacimiento|data di nascita)\b/,
+  bday: /\b(birth ?(date|day)|date of birth|dob|bday|birthdate|birthday|geburts\w*|date de naissance|fecha de nacimiento|data (di nascita|de nascimento|urodzenia)|geboortedatum|f[øo]dselsda(to|g)|f[öo]delsedatum)\b|生年月日|出生日期/,
   given: /\b(first ?name|given ?name|fname|forename|first|vorname|pr[eé]nom|nombre( de pila)?|nome)\b/,
   middle: /\b(middle ?(name|initial)|mname|initial)\b/,
   family: /\b(last ?name|surname|family ?name|lname|nachname|familienname|apellidos?|nom( de famille)?|cognome|last)\b/,
@@ -232,12 +232,13 @@ function optionsKind(options: OptionDesc[], now = new Date()): OptionsKind {
   const months = new Set(real.map(optionMonth).filter(Boolean));
   if (months.size === 12 && real.length <= 14) return "months";
   const years = real.map(optionYear).filter(Boolean);
-  if (years.length >= 4 && years.length >= real.length - 2) {
+  if (years.length >= 3 && years.length >= real.length - 2) {
     const y = now.getFullYear();
     const max = Math.max(...years);
     const min = Math.min(...years);
-    if (min >= y - 1 && max >= y + 3) return "future-years";
-    if (max <= y) return "past-years";
+    // (a list may start a year or more from now)
+    if (min >= y - 1 && max >= y + 2) return "future-years";
+    if (max <= y && years.length >= 4) return "past-years";
   }
   const days = real.filter((o) => /^\d{1,2}$/.test(o.value.trim() || o.text.trim()) && Number(o.value.trim() || o.text.trim()) <= 31);
   if (days.length >= 28 && real.length <= 33) return "days";
@@ -628,13 +629,42 @@ function formatDate(f: FieldDesc, iso: string, lang: string): string {
   const p = dateParts(iso);
   if (!p) return "";
   if (f.type === "date") return iso;
-  const hint = `${f.placeholder} ${f.label} ${f.ariaLabel}`.toLowerCase();
-  const m = /\b(dd|mm|yyyy)([/.\- ])(dd|mm|yyyy)\2(dd|mm|yyyy)\b/.exec(hint);
+  const shown = [f.placeholder, f.label, f.ariaLabel, f.title].map(dateOrder).find(Boolean);
+  if (shown) return shown.map((x) => (typeof x === "string" ? x : x.part === "y" ? p.y.slice(-x.length) : p[x.part])).join("");
+  const l = lang.toLowerCase();
+  if (!l || /^en-us\b/.test(l)) return `${p.m}/${p.d}/${p.y}`;
+  if (/^(ja|zh)\b/.test(l)) return `${p.y}/${p.m}/${p.d}`;
+  if (/^(sv|lt|hu|ko|en-ca|fr-ca)\b/.test(l)) return `${p.y}-${p.m}-${p.d}`;
+  return `${p.d}/${p.m}/${p.y}`;
+}
+
+type DatePart = { part: "y" | "m" | "d"; length: number };
+
+/**
+ * The order a date field shows: "DD/MM/YYYY", "TT.MM.JJJJ", "jj/mm/aaaa", "gg-mm-aaaa", "yyyymmdd", or an example
+ * with an unmistakable day ("31.12.1990"). Parts and the separators between them.
+ */
+export function dateOrder(text: string): (DatePart | string)[] | null {
+  const s = text.toLowerCase();
+  const m =
+    /(?<![\p{L}\d])([dtjgд]{1,2}|m{1,2}|м{1,2}|[yjaårг]{4}|yy|jj|aa)([^\p{L}\d]{1,3})([dtjgд]{1,2}|m{1,2}|м{1,2})([^\p{L}\d]{1,3})([dtjgд]{1,2}|m{1,2}|м{1,2}|[yjaårг]{4}|yy|jj|aa)(?![\p{L}\d])/u.exec(s) ??
+    /(?<![\p{L}\d])(dd|tt|mm|yyyy|jjjj)()(mm|dd|tt)()(dd|tt|mm|yyyy|jjjj|yy)(?![\p{L}\d])/u.exec(s);
   if (m) {
-    const map: Record<string, string> = { dd: p.d, mm: p.m, yyyy: p.y };
-    return [map[m[1]], map[m[3]], map[m[4]]].join(m[2]);
+    const toks = [m[1], m[3], m[5]];
+    // "jj" is the day in French (jj/mm/aaaa) and the year in German and Dutch (TT.MM.JJ)
+    const day = toks.some((x) => /^[dtgд]/.test(x) && x.length <= 2);
+    const parts = toks.map((x): DatePart => ({ part: /^[mм]/.test(x) ? "m" : x.length === 4 || /^[yaår]/.test(x) || (/^j/.test(x) && day) ? "y" : "d", length: x.length === 4 ? 4 : 2 }));
+    if (new Set(parts.map((x) => x.part)).size === 3) return [parts[0], m[2], parts[1], m[4], parts[2]];
   }
-  return /^en-us\b/i.test(lang) || !lang ? `${p.m}/${p.d}/${p.y}` : `${p.d}/${p.m}/${p.y}`;
+  const ex = /(?<!\d)(\d{4}|\d{1,2})([./\- ]{1,3})(\d{1,2})([./\- ]{1,3})(\d{4}|\d{1,2})(?!\d)/.exec(s);
+  if (!ex) return null;
+  const [a, b, c] = [ex[1], ex[3], ex[5]];
+  const at = (part: DatePart["part"], x = ""): DatePart => ({ part, length: x.length || 2 });
+  if (a.length === 4 && c.length <= 2 && Number(b) <= 12) return [at("y", a), ex[2], at("m"), ex[4], at("d")];
+  if (c.length !== 4) return null;
+  if (Number(a) > 12 && Number(b) <= 12) return [at("d"), ex[2], at("m"), ex[4], at("y", c)];
+  if (Number(b) > 12 && Number(a) <= 12) return [at("m"), ex[2], at("d"), ex[4], at("y", c)];
+  return null;
 }
 
 /** The value for one identity field. `lang` is the page's language (for date order). */

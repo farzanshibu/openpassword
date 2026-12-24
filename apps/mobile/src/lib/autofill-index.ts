@@ -13,6 +13,7 @@ import {
   getUsername,
   hostname,
   isAkpJwk,
+  isTemplate,
   itemState,
   normalizeUrl,
   signInMethods,
@@ -116,7 +117,7 @@ export interface EntrySecret {
   otp?: string;
   card?: CardSecret;
   identity?: IdentitySecret;
-  passkeys?: ({ credentialId: string; rpId: string; userHandle: string; userName: string; signCount: number } & PasskeyKeyParts)[];
+  passkeys?: ({ credentialId: string; rpId: string; userHandle: string; userName: string; signCount: number; /** WebAuthn PRF secrets, on passkeys made with it */ hmac?: PasskeyData["hmac"] } & PasskeyKeyParts)[];
 }
 
 export interface IndexSecrets {
@@ -145,7 +146,7 @@ export function buildIndex(items: Item[], account: { id: string; name: string; e
   const entries: IndexEntry[] = [];
   const secrets: Record<string, EntrySecret> = {};
   for (const it of items) {
-    if (itemState(it) !== "active") continue;
+    if (itemState(it) !== "active" || isTemplate(it)) continue;
     const passkeyFields = allFields(it).filter((f): f is Field & { passkey: PasskeyData } => f.type === "passkey" && !!f.passkey && !!keyParts(f.passkey));
     if (it.category === "LOGIN" || it.category === "PASSWORD" || passkeyFields.length) {
       const urls: IndexUrl[] = [];
@@ -198,6 +199,7 @@ export function buildIndex(items: Item[], account: { id: string; name: string; e
           userName: f.passkey.userName,
           ...keyParts(f.passkey)!,
           signCount: f.passkey.signCount ?? 0,
+          ...(f.passkey.hmac ? { hmac: f.passkey.hmac } : {}),
         }));
       secrets[it.id] = s;
       continue;

@@ -5,6 +5,8 @@
 import {
   allFields,
   assertPasskey,
+  passkeyPrf,
+  prfInputsFor,
   fromB64,
   createPasskey,
   getUsername,
@@ -21,13 +23,15 @@ import {
   type Field,
   type Item,
   type PasskeyData,
+  type PrfValues,
 } from "@openpassword/core";
-import { displayHost, itemMatch, websiteFor } from "../shared/match.ts";
+import { displayHost, itemMatch, passkeyOrder, websiteFor } from "../shared/match.ts";
 import { isPublicSuffix, registrableDomain, rpIdAllowed } from "../shared/psl.ts";
+import type { PrfOptionsJSON } from "../shared/prf.ts";
 import { relatedOriginListed } from "../shared/signin.ts";
 import { ExtError, type CreateOptionsJSON, type CredentialJSON, type GetOptionsJSON, type PasskeyCreateBegin, type PasskeyGetBegin } from "../shared/messages.ts";
-import { noSaveVault, senderOrigin } from "./autofill.ts";
-import { S, accountById, accounts, heldItems, onLock, onSync, phase, saveTarget, type Account, type Held } from "./session.ts";
+import { isAppOrigin, noSaveVault, ranking, senderOrigin } from "./autofill.ts";
+import { S, accountById, accounts, heldItems, lastUsedAll, onLock, onSync, phase, saveTarget, type Account, type Held } from "./session.ts";
 import { t } from "@openpassword/core/i18n/index";
 
 interface CreateRequest {
@@ -46,6 +50,8 @@ interface CreateRequest {
   /** the account it's saved in */
   accountId: string;
   credProps: boolean;
+  /** the site asked for the PRF extension */
+  prf?: { eval?: PrfValues };
   createdAt: number;
 }
 
@@ -58,6 +64,7 @@ interface GetRequest {
   rpId: string;
   challenge: string;
   allow: string[];
+  prf?: PrfOptionsJSON;
   createdAt: number;
 }
 
@@ -84,7 +91,7 @@ onLock(async (acc, last) => {
 function stored(held: Held[] = heldItems()): (Held & { field: Field & { passkey: PasskeyData } })[] {
   const out: (Held & { field: Field & { passkey: PasskeyData } })[] = [];
   for (const { acc, item } of held) {
-    if (item.trashedAt || item.archivedAt) continue;
+    if (item.trashedAt || item.archivedAt || item.template) continue;
     for (const f of allFields(item)) if (f.type === "passkey" && f.passkey) out.push({ acc, item, field: f as Field & { passkey: PasskeyData } });
   }
   return out;
@@ -188,6 +195,8 @@ export async function beginCreate(sender: chrome.runtime.MessageSender, o: Creat
   const caller = checkCaller(sender);
   if (!caller || phase() === "setup" || !S.settings.passkeys) return { status: "fallback" }; // not signed in: leave passkeys to the browser
   const rpId = (o.rp.id || new URL(caller.origin).hostname).toLowerCase();
+  // a passkey for the OpenPassword account itself: in the vault it would only open what is already open
+  if (isAppOrigin(caller.origin)) return { status: "fallback" };
   // the browser refuses it too, with its own error
   if (!(await rpIdOk(rpId, caller.origin))) return { status: "fallback" };
   const alg = pickPasskeyAlgorithm(o.pubKeyCredParams);
@@ -223,6 +232,7 @@ export async function beginCreate(sender: chrome.runtime.MessageSender, o: Creat
     targetItemId: target?.item.id ?? null,
     accountId: acc.id,
     credProps: !!o.extensions?.credProps,
+    prf: o.extensions?.prf,
     createdAt: Date.now(),
   };
   if (!excluded) {
@@ -237,7 +247,7 @@ export async function confirmCreate(sender: chrome.runtime.MessageSender, reques
   const q = takeRequest(sender, requestId, "create");
   const acc = accountById(q.accountId);
   if (!acc?.ring) throw new ExtError(t("OpenPassword is locked."), "NotAllowedError");
-  const c = await createPasskey({ rp: { id: q.rpId, name: q.rpName }, user: q.user, challenge: q.challenge, origin: q.origin, alg: q.alg });
+  const c = await createPasskey({ rp: { id: q.rpId, name: q.rpName }, user: q.user, challenge: q.challenge, origin: q.origin, alg: q.alg, prf: q.prf });
   const field: Field = { id: newId(), type: "passkey", label: "passkey", value: c.passkey.userName || q.rpId, passkey: c.passkey };
   const userId = acc.config.userId ?? undefined;
 
@@ -281,7 +291,7 @@ export async function confirmCreate(sender: chrome.runtime.MessageSender, reques
         publicKeyAlgorithm: c.publicKeyAlgorithm,
         transports: c.transports,
       },
-      clientExtensionResults: q.credProps ? { credProps: { rk: true } } : {},
+      clientExtensionResults: { ...(q.credProps ? { credProps: { rk: true } } : {}), ...(c.prf ? { prf: c.prf } : {}) },
     },
   };
 }
@@ -296,10 +306,11 @@ export async function beginGet(sender: chrome.runtime.MessageSender, o: GetOptio
   if (!(await rpIdOk(rpId, caller.origin))) return { status: "fallback" };
   if (phase() !== "unlocked") return { status: "locked", known: await lockedHas(rpId) };
   const allow = (o.allowCredentials ?? []).map((c) => c.id);
-  const matches = stored().filter((s) => s.field.passkey.rpId.toLowerCase() === rpId && (!allow.length || allow.includes(s.field.passkey.credentialId)));
+  await ranking();
+  const matches = passkeyOrder(stored(), lastUsedAll()).filter((s) => s.field.passkey.rpId.toLowerCase() === rpId && (!allow.length || allow.includes(s.field.passkey.credentialId)));
   // not in an unlocked account, but in a locked one: that one can be unlocked
   if (!matches.length) return (await lockedHas(rpId)) ? { status: "locked", known: true } : { status: "none" };
-  const req: GetRequest = { kind: "get", id: newId(), ...caller, rpId, challenge: o.challenge, allow, createdAt: Date.now() };
+  const req: GetRequest = { kind: "get", id: newId(), ...caller, rpId, challenge: o.challenge, allow, prf: o.extensions?.prf, createdAt: Date.now() };
   requests.set(req.id, req);
   await persist();
   return {
@@ -322,6 +333,9 @@ export async function confirmGet(sender: chrome.runtime.MessageSender, requestId
   const hit = stored().find((s) => s.field.passkey.credentialId === credentialId && s.field.passkey.rpId.toLowerCase() === q.rpId);
   if (!hit) throw new ExtError(t("That passkey is no longer in your vault."), "NotAllowedError");
   const a = await assertPasskey(hit.field.passkey, { challenge: q.challenge, origin: q.origin });
+  // asked for, but a passkey made without PRF has nothing to answer with: an empty result, like a browser's
+  const inputs = q.prf && prfInputsFor(q.prf, credentialId);
+  const results = inputs ? await passkeyPrf(hit.field.passkey, inputs) : null;
   hit.acc.reportUsage(hit.item.id, "fill", "other");
   return {
     credential: {
@@ -335,7 +349,7 @@ export async function confirmGet(sender: chrome.runtime.MessageSender, requestId
         signature: toB64Url(a.signature),
         userHandle: toB64Url(a.userHandle),
       },
-      clientExtensionResults: {},
+      clientExtensionResults: q.prf ? { prf: results ? { results } : {} } : {},
     },
   };
 }

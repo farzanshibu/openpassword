@@ -95,6 +95,37 @@ func TestAgainstServer(t *testing.T) {
 		t.Fatalf("environments %+v", envs)
 	}
 
+	// ── environments: Go writes, the CLI reads, and the other way round ──
+	plain := false
+	made, err := c.CreateEnvironment(ctx, NewEnvironment{Name: "Go env", Vault: "Eng", Notes: "made in Go",
+		Variables: []VariableInput{{Name: "KEY", Value: "go-env-1"}, {Name: "LEVEL", Value: "info", Secret: &plain}}})
+	must(err)
+	if got := cli(t, "environment", "export", "Go env", "--format", "json"); !strings.Contains(got, `"KEY": "go-env-1"`) || !strings.Contains(got, `"LEVEL": "info"`) {
+		t.Fatalf("the CLI sees %s", got)
+	}
+	cli(t, "environment", "set", "Go env", "LEVEL=debug")
+	// the client's copy may be older now: the save conflicts, and is applied again on the newer version
+	set, err := c.SetVariables(ctx, "Go env", "Eng", VariableInput{Name: "MORE", Value: "1"})
+	must(err)
+	if set.Values["LEVEL"] != "debug" || set.Values["MORE"] != "1" || set.Values["KEY"] != "go-env-1" {
+		t.Fatalf("set %+v", set.Values)
+	}
+	if _, err := c.RenameEnvironment(ctx, "Go env", "", "PRODUCTION"); ErrorCode(err) != CodeInvalid {
+		t.Fatalf("a name in use: %v", err)
+	}
+	_, err = c.RenameEnvironment(ctx, "Go env", "", "Go env 2")
+	must(err)
+	_, err = c.UnsetVariables(ctx, "Go env 2", "", "MORE", "LEVEL")
+	must(err)
+	if got := cli(t, "read", "-n", "opw://Eng/Go env 2/KEY"); got != "go-env-1" {
+		t.Fatalf("CLI read %q", got)
+	}
+	must(c.DeleteEnvironment(ctx, "Go env 2", ""))
+	if _, err := c.Environment(ctx, "Go env 2", ""); !IsNotFound(err) {
+		t.Fatalf("deleted: %v", err)
+	}
+	must(c.DeleteItemPermanently(ctx, made.ID, ""))
+
 	// ── writing: Go encrypts, TypeScript decrypts ──
 	title := "Native Go item " + time.Now().Format("150405.000")
 	created, err := c.CreateItem(ctx, NewItem{

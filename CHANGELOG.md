@@ -10,6 +10,55 @@ binaries, desktop installers and extension zips with that section as release not
 
 ## [Unreleased]
 
+### Added
+
+- **Item templates**: "Save as Template…" in an item's menu keeps its sections, field names, websites and tags (nothing
+  you filled in). Templates are at the top of New Item, in the web and desktop apps and on phones. They are encrypted
+  items, so they sync, work offline and are shared through their vault, and they stay out of lists, search, filling
+  and Watchtower. Older apps show a template as a normal item.
+- **Collections on phones**: choose which vaults the app shows, and create, edit and delete collections. They were in
+  the web and desktop apps already. The choice is kept per device and works offline; the web app now also shows your
+  collections when it's unlocked offline.
+- **More shell plugins**: CockroachDB, MotherDuck (DuckDB), LocalXpose, Octopus Deploy, OpenBao, Postman, Spacelift,
+  Stackhero, Grok, LocalStack, Sourcegraph, Gitea, Argo, Akamai and Exercism. If you made a plugin of your own with one
+  of these names, rename it: the built-in one is used.
+- **Environments in the CLI**: `opw environment secret list|get|create|edit|delete` changes one variable at a time, and
+  `--format dotenv` prints an environment as a `.env` file.
+- **Environments in the SDKs**: the native Go and Python SDKs create, rename, change and delete them; the TypeScript SDK
+  renames them.
+- **Google Workspace**: `opw provisioning google sync` invites, updates and suspends people and fills groups from Google,
+  with a dry run, a watch mode and a limit on how many people one run may suspend ([docs/scim.md](docs/scim.md)).
+- **Browser extension: save new API keys.** It offers to save a key that GitHub, GitLab, OpenAI, Anthropic, Stripe, AWS
+  and 11 more services just made for you. A setting turns it off.
+- Extension: a setting to suggest saved emails and usernames only where you sign in, and new items from a template.
+- **Passkeys support PRF**, which some sites use to encrypt data: in the extension, on iOS 18, Android and macOS 15
+  (AutoFill). It works for passkeys made from now on, and is kept on export and import.
+- **SSH agent: "Once for all apps".** One approval lets every app on this computer use a key until OpenPassword locks.
+  Requests from servers you connect to with agent forwarding are still asked about separately.
+- **Text snippets (macOS)**: type a shortcut like `;sig` in any app and it's replaced by text from an item, with the date,
+  time or clipboard filled in. Off by default; [how typing is watched, and what isn't kept](apps/desktop/README.md).
+- **One-time password links** open in the desktop app (macOS "Set Up Codes In", Linux). It asks which login the code is
+  for, and before replacing one.
+
+### Changed
+
+- `opw inject` warns when a value could change the structure of the file it's put in. `--no-warning` or
+  `OPENPASSWORD_INJECT_NO_WARNING=1` turns that off; `--strict` still stops.
+- Quick Access opens at once, also while the vault is loading. Fill doesn't type when the app in front has nowhere to type.
+- Browsers connected to the desktop app stay connected when they update themselves. "Add Browser…" opens where you last
+  looked.
+- Extension: favorite passkeys come first. A QR code is only scanned for an item on that item's own website. Passkeys on
+  your OpenPassword server's own pages are left to the browser.
+
+### Fixed
+
+- Extension: finds sign-in forms better (hidden forms, codes with one box per digit, PINs, read-only fields; more German,
+  Italian, Hebrew, Japanese and Norwegian pages), and no longer puts usernames into sender, vendor or lead contact fields,
+  or credit cards into loyalty card fields.
+- Extension: birth dates follow the format the field shows, and card expiry menus that start in a later year work.
+- Extension: a one-time code isn't sent twice on sites that submit it themselves, the sign-in bar goes away after signing
+  in on single-page sites, and constantly changing pages stay responsive.
+
 ## [0.6.1] - 2026-12-24
 
 ### Security

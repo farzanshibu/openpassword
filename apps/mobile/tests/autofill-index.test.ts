@@ -95,6 +95,16 @@ test("passkeys: ids in meta, private key in secrets; native readers can sign wit
   void fromB64;
 });
 
+test("passkeys with PRF: the secrets are in secrets only, and absent for passkeys without", async () => {
+  const login = newItem("LOGIN", "v1");
+  const o = { rp: { id: "acme.test" }, user: { id: "dXNlcg", name: "alice" }, challenge: "Y2g", origin: "https://acme.test" };
+  const [withPrf, without] = [await createPasskey({ ...o, prf: {} }), await createPasskey(o)];
+  for (const c of [withPrf, without]) login.sections[0].fields.push({ id: newId(), type: "passkey", label: "passkey", value: "alice", passkey: c.passkey });
+  const { meta, secrets } = buildIndex([login], { id: "a", name: "n", email: "e" });
+  assert.deepEqual(secrets.entries[login.id].passkeys!.map((p) => p.hmac), [withPrf.passkey.hmac, undefined]);
+  assert.equal(JSON.stringify(meta).includes(withPrf.passkey.hmac!.uv), false, "not in meta");
+});
+
 test("post-quantum passkeys: algorithm in meta, seed in secrets; unusable keys are left out", async () => {
   const { login } = fixtures();
   const c = await createPasskey({ rp: { id: "acme.test" }, user: { id: "dXNlcg", name: "alice" }, challenge: "Y2g", origin: "https://acme.test", alg: -49 });
@@ -113,4 +123,10 @@ test("sign-in methods: listed on the login entry (reminders), nothing secret", (
   assert.deepEqual(meta.entries[0].signIn, [{ provider: "google", name: "Google", account: "me@gmail.com" }]);
   assert.equal(meta.entries[0].hasPassword, false);
   assert.deepEqual(secrets.entries[it.id], {});
+});
+
+test("templates aren't filled anywhere", () => {
+  const { login, card, ident } = fixtures();
+  const { meta, secrets } = buildIndex([login, card, ident].map((i): Item => ({ ...i, template: true })), { id: "a", name: "n", email: "e" });
+  assert.deepEqual([meta.entries, secrets.entries], [[], {}]);
 });

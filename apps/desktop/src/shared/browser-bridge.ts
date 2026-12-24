@@ -133,9 +133,25 @@ export function readBrowsers(raw: unknown): ConnectedBrowser[] {
 
 /** snaps put the revision in the path: an update isn't another program */
 const place = (exe: string) => exe.replace(/^\/snap\/([^/]+)\/[^/]+\//, "/snap/$1/");
-/** The program connecting now is the one that was approved: same signer (macOS), else same file. */
-export const sameProgram = (was: Pick<ConnectedBrowser, "exe" | "team">, now: { exe: string; team: string | null }): boolean =>
-  was.team ? was.team === now.team : !now.team && place(was.exe) === place(now.exe);
+/** the macOS app a program belongs to: "/Applications/Firefox.app" (the outermost one) */
+export const appBundle = (exe: string): string | null => exe.match(/^(.+?\.app)\/Contents\//)?.[1] ?? null;
+
+/**
+ * The program connecting now is the one that was approved: same signer (macOS), else same file.
+ *
+ * A browser that updated itself while it runs no longer matches the files its signature is checked against, so macOS
+ * can't confirm it until it's restarted (`updatedTeam`: who signed the app that's in its place now). It still counts as
+ * the approved one when it runs from the very app that was approved, and that app is signed by the same people: another
+ * program would have had to change the installed app, which macOS keeps others from doing (App Management).
+ */
+export const sameProgram = (was: Pick<ConnectedBrowser, "exe" | "team">, now: { exe: string; team: string | null; updatedTeam?: string | null }): boolean => {
+  if (!was.team) return !now.team && !now.updatedTeam && place(was.exe) === place(now.exe);
+  if (now.team) return was.team === now.team;
+  return was.team === now.updatedTeam && !!appBundle(was.exe) && appBundle(was.exe) === appBundle(now.exe);
+};
+
+/** For `codesign -R`: signed by this Apple team, with a certificate Apple issued (or by the Mac App Store). */
+export const teamRequirement = (team: string) => `anchor apple generic and (certificate leaf[subject.OU] = "${team}" or certificate leaf[field.1.2.840.113635.100.6.1.9] exists)`;
 
 // ───────────── signatures and the key ─────────────
 
@@ -170,13 +186,21 @@ export interface BrowserPlace {
   kind: "chromium" | "firefox";
   /** the browser's own folder: it's there when the browser is installed */
   folder: string;
+  /** where newer versions keep it */
+  otherFolders?: string[];
   /** where its host manifests go, from the home folder */
   hosts: string;
 }
 
 const MAC = "Library/Application Support";
 const chromium = (name: string, folder: string): BrowserPlace => ({ name, kind: "chromium", folder, hosts: `${folder}/NativeMessagingHosts` });
-/** (Zen, like other Firefox-based browsers, reads Firefox's) */
+/**
+ * Zen, like other Firefox-based browsers, reads Firefox's host manifests: the folder is fixed in Gecko
+ * (toolkit/xre/nsXREDirProvider.cpp, XRE_USER_NATIVE_MANIFESTS), also for profiles in the newer ~/.config folders.
+ *
+ * DuckDuckGo isn't here: it only installs extensions from its own list of password managers, so ours can't run in it
+ * (README → "Unlocking browsers").
+ */
 const PLACES: Record<string, BrowserPlace[]> = {
   darwin: [
     chromium("Google Chrome", `${MAC}/Google/Chrome`),
@@ -196,8 +220,8 @@ const PLACES: Record<string, BrowserPlace[]> = {
     chromium("Brave", ".config/BraveSoftware/Brave-Browser"),
     chromium("Vivaldi", ".config/vivaldi"),
     chromium("Opera", ".config/opera"),
-    { name: "Firefox", kind: "firefox", folder: ".mozilla/firefox", hosts: ".mozilla/native-messaging-hosts" },
-    { name: "Zen", kind: "firefox", folder: ".zen", hosts: ".mozilla/native-messaging-hosts" },
+    { name: "Firefox", kind: "firefox", folder: ".mozilla/firefox", otherFolders: [".config/mozilla/firefox"], hosts: ".mozilla/native-messaging-hosts" },
+    { name: "Zen", kind: "firefox", folder: ".zen", otherFolders: [".config/zen"], hosts: ".mozilla/native-messaging-hosts" },
   ],
 };
 export const browserPlaces = (platform: string): BrowserPlace[] => PLACES[platform] ?? [];

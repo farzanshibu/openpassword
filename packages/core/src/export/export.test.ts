@@ -134,7 +134,7 @@ test("CXF export → import round trip: logins, passkeys, TOTP, cards, SSH, Wi-F
   login.sections[0].fields[1].value = "pw-1";
   login.websites[0].url = "https://site.example";
   login.sections[0].fields.push({ id: "o", type: "otp", label: "one-time password", value: "otpauth://totp/Site:taylor?secret=JBSWY3DPEHPK3PXP&issuer=Site&digits=8" });
-  const pk = (await createPasskey({ rp: { id: "site.example" }, user: { id: "dXNlcg", name: "taylor" }, challenge: "AAAA", origin: "https://site.example" })).passkey;
+  const pk = (await createPasskey({ rp: { id: "site.example" }, user: { id: "dXNlcg", name: "taylor" }, challenge: "AAAA", origin: "https://site.example", prf: {} })).passkey;
   login.sections[0].fields.push({ id: "p", type: "passkey", label: "passkey", value: "taylor", passkey: pk });
   login.sections.push({ id: "s", title: "Extra", fields: [{ id: "x", type: "concealed", label: "recovery", value: "r-1" }] });
   login.notes = "notes here";
@@ -200,6 +200,8 @@ test("CXF export → import round trip: logins, passkeys, TOTP, cards, SSH, Wi-F
   const pk2 = allFields(l).find((f) => f.type === "passkey")!.passkey!;
   assert.equal(pk2.credentialId, pk.credentialId);
   assert.equal(pk2.userHandle, pk.userHandle);
+  assert.deepEqual(cx.credentials[1].fido2Extensions, { hmacCredentials: { algorithm: "hmac-sha256", credWithUV: pk.hmac!.uv, credWithoutUV: pk.hmac!.noUv } });
+  assert.deepEqual(pk2.hmac, pk.hmac, "the PRF secrets survive");
   assert.deepEqual(pk2.privateKeyJwk.d, pk.privateKeyJwk.d);
   assert.equal(allFields(l).find((f) => f.label === "recovery")!.value, "r-1");
   assert.equal(l.notes, "notes here");

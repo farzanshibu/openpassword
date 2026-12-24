@@ -14,6 +14,8 @@ import {
   socialProvider,
   vaultCan,
   generatePassword,
+  itemFromTemplate,
+  makeTemplate,
   newId,
   newItem,
   newLocation,
@@ -55,9 +57,19 @@ const ADDABLE: { type: FieldType; label: string }[] = [
 const AUTOFILL_NEXT: Record<AutofillBehavior, AutofillBehavior> = { default: "exact", exact: "never", never: "default" };
 const AUTOFILL_LABEL: Record<AutofillBehavior, string> = { default: msg("Fill on this site and subdomains"), exact: msg("Fill on this exact host only"), never: msg("Never fill") };
 
+/** New logins start with a generated password. */
+function withPassword(item: Item): Item {
+  const pw = item.sections.flatMap((s) => s.fields).find((f) => f.purpose === "PASSWORD");
+  if (pw && !pw.value) {
+    pw.recipe ??= DEFAULT_GENERATOR;
+    pw.value = generatePassword(pw.recipe);
+  }
+  return item;
+}
+
 export default function Edit() {
   const c = useColors();
-  const params = useLocalSearchParams<{ id?: string; category?: string; draft?: string }>();
+  const params = useLocalSearchParams<{ id?: string; category?: string; draft?: string; template?: string; layoutOf?: string }>();
   const existing = useVault((s) => (params.id ? s.items[params.id] : undefined));
   const vaults = useVault((s) => s.vaults);
   const itemsMap = useVault((s) => s.items);
@@ -68,14 +80,16 @@ export default function Edit() {
     if (existing) return structuredClone(existing);
     const fromSave = params.draft ? takeDraft() : null;
     if (fromSave) return fromSave;
+    const from = params.template ? itemsMap[params.template] : undefined;
+    // "Save as Template": the layout of an item, to name and adjust before it's saved
+    if (params.layoutOf && itemsMap[params.layoutOf]) return makeTemplate(itemsMap[params.layoutOf]);
+    if (from) {
+      const home = writable.find((v) => v.id === from.vaultId) ?? defaultVault() ?? writable[0];
+      return withPassword(itemFromTemplate(from, home?.id ?? ""));
+    }
     const cat = (params.category && params.category in CATEGORY_MAP ? params.category : "LOGIN") as CategoryId;
     const it = newItem(cat, defaultVault()?.id ?? writable[0]?.id ?? "");
-    const pw = it.sections[0].fields.find((f) => f.purpose === "PASSWORD");
-    if (pw) {
-      pw.value = generatePassword(DEFAULT_GENERATOR);
-      pw.recipe = DEFAULT_GENERATOR;
-    }
-    return it;
+    return params.template === "new" ? { ...it, template: true } : withPassword(it);
   });
   const [tags, setTags] = useState(draft.tags.join(", "));
   const [busy, setBusy] = useState(false);
@@ -178,7 +192,7 @@ export default function Edit() {
     <KeyboardAvoidingView style={{ flex: 1 }} enabled={false /* Screen adjusts its insets for the keyboard */}>
       <Stack.Screen
         options={{
-          title: isNew ? t("New {category}", { category: t(def.name) }) : t("Edit"),
+          title: isNew && draft.template ? t("New Template") : isNew ? t("New {category}", { category: t(def.name) }) : t("Edit"),
           headerLeft: () => <Button title={t("Cancel")} kind="plain" onPress={() => router.back()} style={{ paddingVertical: 4, paddingHorizontal: 4, marginRight: 8 }} />,
           headerRight: () => <Button title={t("Save")} kind="plain" busy={busy} onPress={save} testID="edit-save" style={{ paddingVertical: 4, paddingHorizontal: 4 }} />,
         }}

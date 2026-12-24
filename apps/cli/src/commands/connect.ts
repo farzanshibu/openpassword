@@ -16,7 +16,7 @@
  *    proxy in front.
  *  - Request logs (stderr) show method, path and status — never secret values.
  */
-import { environmentValues, environmentVariables, newItem, newWebsite, vaultCan, withHistory, type Item, type Vault } from "@openpassword/core";
+import { environmentValues, environmentVariables, isTemplate, newItem, newWebsite, vaultCan, withHistory, type Item, type Vault } from "@openpassword/core";
 import { findEnvironment, listEnvironments, readableVariables } from "@openpassword/sdk/environments";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import http from "node:http";
@@ -288,7 +288,7 @@ export async function connectServeCmd(inv: Invocation): Promise<number> {
     const items = Object.fromEntries(Object.entries(ctx.items).filter(([, i]) => ids.has(i.vaultId)));
     return findItem({ vaults, items }, q, { includeArchived: true });
   };
-  const vaultBody = (v: Vault) => vaultJson(v, Object.values(ctx.items).filter((i) => i.vaultId === v.id && !i.trashedAt).length);
+  const vaultBody = (v: Vault) => vaultJson(v, Object.values(ctx.items).filter((i) => i.vaultId === v.id && !i.trashedAt && !isTemplate(i)).length);
   const needWrite = (t: Access) => {
     if (!t.write) throw new HttpError(403, "read_only", "This access token is read-only.");
   };
@@ -369,7 +369,7 @@ export async function connectServeCmd(inv: Invocation): Promise<number> {
         const search = url.searchParams.get("search")?.toLowerCase();
         const cats = cat ? cat.split(",").map(parseCategory) : [];
         const items = Object.values(ctx.items)
-          .filter((i) => ids.has(i.vaultId) && !i.trashedAt && !i.archivedAt)
+          .filter((i) => ids.has(i.vaultId) && !i.trashedAt && !i.archivedAt && !isTemplate(i))
           .filter((i) => (!cats.length || cats.includes(i.category)) && (!tag || i.tags.some((x) => x === tag || x.startsWith(tag + "/"))) && (!search || i.title.toLowerCase().includes(search)))
           .sort((a, b) => a.title.localeCompare(b.title));
         return { status: 200, body: items.map((i) => itemSummaryJson(ctx, i)) };

@@ -73,7 +73,7 @@ for new accounts): expect a fraction of a second of CPU.
 | Method | |
 | --- | --- |
 | `Vaults(ctx)`, `Vault(ctx, nameOrID)` | Vaults this account can open, Personal first. `Vault.Can(native.PermViewAndCopyPasswords)` and the other `Perm…` values tell its permissions. |
-| `Items(ctx, ItemFilter)` | Summaries without values, sorted by title. Filter by vault, categories (`"login"`, `"api-credential"`…), tags (nested ones included), favorite, search; archived and deleted items only when asked. |
+| `Items(ctx, ItemFilter)` | Summaries without values, sorted by title. Filter by vault, categories (`"login"`, `"api-credential"`…), tags (nested ones included), favorite, search; archived and deleted items only when asked. Item templates are left out; `Templates: true` lists only those. |
 | `Item(ctx, item, vault)` | The decrypted item, by id, title or website host (`"github.com"`); `vault` (name or id) may be empty. Looks in Recently Deleted too: check `State()`. Returns a copy. |
 | `Secret(ctx, ref)`, `SecretBytes(ctx, ref)` | A secret reference (below). File fields: their content as text (UTF-8), or as bytes. |
 | `Secrets(ctx, map)` | Several references after one sync; fails as a whole, the key in the error. |
@@ -107,6 +107,14 @@ values (passwords, one-time codes, SSH keys, card numbers) need the vault permis
 | `EditItem(ctx, item, vault, fn)` | `fn` changes a copy of the item (not its id or vault). It may run again when the item changed elsewhere meanwhile. |
 | `ArchiveItem`, `DeleteItem`, `RestoreItem` | Archive, Recently Deleted, and back. |
 | `DeleteItemPermanently` | Deletes the item and its attachments for good. |
+| `CreateEnvironment(ctx, NewEnvironment)` | `Name`, `Vault`, `Variables`, `Notes`, `Tags`. The name must be free in its vault. |
+| `RenameEnvironment(ctx, name, vault, newName)` | |
+| `SetVariables(ctx, name, vault, variables…)` | Adds and changes variables; the others stay. `ReplaceVariables` drops them. |
+| `UnsetVariables(ctx, name, vault, names…)` | Fails when one of them isn't there. |
+| `DeleteEnvironment`, `DeleteEnvironmentPermanently` | Recently Deleted, or for good. |
+
+New variables are secret unless `VariableInput.Secret` points to `false`; existing ones stay as they were when it's
+nil. Environments you may not read (*View and copy passwords*) can't be changed, as in the TypeScript SDK.
 
 A `FieldInput` finds a field by label or id (in `Section` when given) and adds it when missing; a new section is
 added too. `Type` is `text`, `concealed` (or `password`), `email`, `url`, `phone`, `date` (YYYY-MM-DD), `monthYear`,

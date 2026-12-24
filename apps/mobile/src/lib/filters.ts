@@ -1,8 +1,9 @@
-import { CATEGORY_MAP, itemHasTag, itemState, type CategoryId, type Item, type Vault, msg, t } from "@openpassword/core";
+import { CATEGORY_MAP, activeTemplates, itemHasTag, itemState, type CategoryId, type Item, type Vault, msg, t } from "@openpassword/core";
 
 /** /items?filter=… : all | favorites | archive | trash | category:LOGIN | vault:<id> | tag:<path> */
 export function filterItems(items: Item[], filter: string): Item[] {
-  const active = (i: Item) => itemState(i) === "active";
+  const active = (i: Item) => itemState(i) === "active" && !i.template;
+  if (filter === "templates") return activeTemplates(items);
   if (filter === "favorites") return items.filter((i) => active(i) && i.favorite);
   if (filter === "archive") return items.filter((i) => itemState(i) === "archived");
   if (filter === "trash") return items.filter((i) => itemState(i) === "trashed");
@@ -18,6 +19,7 @@ export function filterItems(items: Item[], filter: string): Item[] {
 
 export function filterTitle(filter: string, vaults: Vault[]): string {
   if (filter === "favorites") return t("Favorites");
+  if (filter === "templates") return t("Templates");
   if (filter === "archive") return t("Archive");
   if (filter === "trash") return t("Recently Deleted");
   if (filter.startsWith("category:")) return t(CATEGORY_MAP[filter.slice(9) as CategoryId]?.plural ?? msg("Items"));

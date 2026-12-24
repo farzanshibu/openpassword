@@ -11,7 +11,7 @@ import { useWatchtower } from "./use-watchtower";
 import { signInSearchText } from "./social-login";
 import { useCollectionVaultIds } from "./collections";
 
-const isActive = (i: Item) => !i.trashedAt && !i.archivedAt;
+const isActive = (i: Item) => !i.trashedAt && !i.archivedAt && !i.template;
 
 export function filterByView(items: Item[], view: View, alerts?: Record<string, Item[]>): Item[] {
   switch (view.kind) {
@@ -21,6 +21,8 @@ export function filterByView(items: Item[], view: View, alerts?: Record<string, 
       return items.filter((i) => isActive(i) && i.favorite);
     case "environments":
       return items.filter((i) => isActive(i) && i.category === "ENVIRONMENT");
+    case "templates":
+      return items.filter((i) => i.template && !i.trashedAt && !i.archivedAt);
     case "vault":
       return items.filter((i) => isActive(i) && i.vaultId === view.id);
     case "tag":
@@ -52,7 +54,7 @@ export function useVisibleItems() {
     const all = Object.values(items);
     let list: Item[];
     if (query.trim()) {
-      const scope = route.view.kind === "archive" || route.view.kind === "trash" ? filterByView(all, route.view) : all.filter((i) => !i.trashedAt);
+      const scope = ["archive", "trash", "templates"].includes(route.view.kind) ? filterByView(all, route.view) : all.filter((i) => !i.trashedAt && !i.template);
       const q = query.toLowerCase();
       list = scope.filter((i) => matchesQuery(i, query, (id) => vaults.find((v) => v.id === id)?.name) || getUsername(i).toLowerCase().includes(q) || primaryUrl(i).includes(q) || signInSearchText(i).includes(q.trim()));
     } else list = filterByView(all, route.view, report?.alerts);

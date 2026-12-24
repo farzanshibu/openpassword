@@ -44,8 +44,9 @@ export async function main(argv: string[]): Promise<number> {
     return reportError(e, debug);
   }
   // import/export have their own --format (the file's format); there, output is JSON only with --json or OPENPASSWORD_FORMAT
-  const ownFormat = parsed.path[parsed.path.length - 1].flags?.some((f) => f.name === "format") ?? false;
-  const format: Format = parsed.flags.json ? "json" : ownFormat ? envFormat : ((parsed.flags.format as Format | undefined) ?? envFormat);
+  // (commands that only add a format to the usual ones, such as environment get, list "human" too)
+  const ownFormat = parsed.path[parsed.path.length - 1].flags?.some((f) => f.name === "format" && !f.choices?.includes("human")) ?? false;
+  const format: Format = parsed.flags.json ? "json" : ownFormat ? envFormat : parsed.flags.format === undefined ? envFormat : parsed.flags.format === "json" ? "json" : "human";
   configureOutput({ format, color: colorWanted(argv) && !parsed.flags["no-color"] });
   const path: CommandSpec[] = parsed.path;
   const cmd = path[path.length - 1];

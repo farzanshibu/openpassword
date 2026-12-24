@@ -199,6 +199,31 @@ class EndToEnd(unittest.TestCase):
         self.raises(opw.InvalidError, lambda: c.create_item("Automation", "x", fields=[FieldInput("when", "2020-13-01", type="date")]))
         self.raises(opw.InvalidError, lambda: c.create_item("Automation", "x", category="nope"))
 
+    # runs after test_environments, which counts them
+    def test_write_environments(self) -> None:
+        c = self.opw
+        key = "ek_py_" + base64.urlsafe_b64encode(os.urandom(12)).decode()
+        PLAINTEXT.append(key)
+        env = c.create_environment("python-env", vault="Automation", variables={"KEY": key, "LEVEL": {"value": "info", "secret": False}}, notes="made in Python")
+        with Client.from_token() as other:
+            self.assertEqual(other.get_environment("python-env").values, {"KEY": key, "LEVEL": "info"})
+            other.set_variables("python-env", {"LEVEL": "debug"})
+            # c's copy is older now: its save conflicts, and is applied again on the newer version
+            got = c.set_variables("python-env", {"MORE": "1"})
+        self.assertEqual(got.values, {"KEY": key, "LEVEL": "debug", "MORE": "1"})
+        self.raises(opw.InvalidError, lambda: c.rename_environment("python-env", "PRODUCTION"))
+        self.assertEqual(c.rename_environment("python-env", "python-env-2").name, "python-env-2")
+        self.assertEqual(c.unset_variables("python-env-2", "MORE").values, {"KEY": key, "LEVEL": "debug"})
+        self.raises(opw.NotFoundError, lambda: c.unset_variables("python-env-2", "MORE"))
+        self.raises(opw.ForbiddenError, lambda: c.create_environment("nope", vault="Viewer"))
+        expect(c.get_item(env.id), vault="Automation", history=4)
+        gone = c.create_environment("python-gone", vault="Automation")
+        c.delete_environment("python-gone")
+        self.raises(opw.NotFoundError, lambda: c.get_environment("python-gone"))
+        c.restore_item(gone.id)
+        c.delete_environment("python-gone", permanent=True)
+        self.raises(opw.NotFoundError, lambda: c.get_item(gone.id))
+
     def test_delete_restore_and_permanent(self) -> None:
         c = self.opw
         item = c.create_item("Automation", "scratch", category="password", fields=[FieldInput("password", "scratch-pw"), FieldInput("f", file=FileInput("a.txt", b"attached"))])

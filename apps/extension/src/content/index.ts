@@ -5,14 +5,17 @@
  */
 import type { FormKind } from "../shared/formfields.ts";
 import { send, type Command, type ContentState, type FillData, type PromptInfo, type TabMsg } from "../shared/messages.ts";
-import { classify, fillOtp, findTarget, isNewPasswordField, isVisible, otpFields, passwordFields, setValue, standaloneUsername, stepOf, usernameFor, type FieldKind } from "./fields.ts";
+import { classify, fillOtp, findTarget, isNewPasswordField, isUsernameSuggestion, isVisible, otpFields, passwordFields, setValue, standaloneUsername, stepOf, unlock, usernameFor, type FieldKind } from "./fields.ts";
 import { captureForm, fillForm, formFieldKind, formScope, formsHere } from "./forms.ts";
 import { PasskeyBridge } from "./passkeys.ts";
 import { hasSecretKey, pickSubmit } from "../shared/signin.ts";
+import { throttled } from "../shared/throttle.ts";
 import { isSshKeyBox, sshKeyPage } from "../shared/sshpages.ts";
 import { providerFromHints, providerIconDomain, socialProvider } from "@openpassword/core/social-login";
 import type { SocialEntry } from "../shared/messages.ts";
 import { accountFromClick, accountFromForm, loginUiVisible, providerButtons, providerOfClick, providerPage, waitSignedIn } from "./social.ts";
+import { apiKeysOnPage } from "./apikeys.ts";
+import { apiVendor } from "../shared/apikeys.ts";
 import { maybeSetupPage, otpInQr, otpInText } from "./otpsetup.ts";
 import { Ui, type MenuRow } from "./ui.ts";
 import { getLocale, setLocale, t } from "@openpassword/core/i18n/index";
@@ -123,19 +126,26 @@ function main() {
 
   // ───────────────────────────── filling ─────────────────────────────
 
-  function doFill(data: FillData, anchor: HTMLInputElement | null): number {
+  /** when OpenPassword last filled a login here, and when the page last submitted a form */
+  let filledAt = 0;
+  let submittedAt = 0;
+
+  async function doFill(data: FillData, anchor: HTMLInputElement | null): Promise<number> {
     suppressMenuUntil = Date.now() + 1500;
     ui.closeMenu();
     const t = findTarget(anchor);
     const filled: HTMLInputElement[] = [];
     const otpOnly = anchor && classify(anchor) === "otp";
-    whileFilling(() => {
+    filledAt = performance.now();
+    filling = true;
+    try {
       if (!otpOnly) {
-        if (t.username && data.username) {
+        // (some sites keep these read-only until they get the focus)
+        if (t.username && data.username && (await unlock(t.username))) {
           setValue(t.username, data.username);
           filled.push(t.username);
         }
-        if (t.password && data.password) {
+        if (t.password && data.password && (await unlock(t.password))) {
           setValue(t.password, data.password);
           filled.push(t.password);
         }
@@ -143,7 +153,9 @@ function main() {
       if (data.otp && t.otp.length && (otpOnly || t.otp.every((o) => o !== t.username && o !== t.password))) {
         filled.push(...fillOtp(t.otp, data.otp));
       }
-    });
+    } finally {
+      filling = false;
+    }
     filled.forEach((f) => ui.flash(f));
     return filled.length;
   }
@@ -151,7 +163,7 @@ function main() {
   async function fillItem({ id: itemId, accountId }: { id: string; accountId?: string }, anchor: HTMLInputElement | null) {
     try {
       const data = await send("cs:fill", { itemId, accountId });
-      const filled = doFill(data, anchor);
+      const filled = await doFill(data, anchor);
       if (anchor && filled && state?.autoSignIn) await signInAfterFill(anchor);
       // a sign-in in two steps: only the username had a field, so offer the password on the next page
       if (anchor && classify(anchor) !== "otp") void send("cs:bar", data.password && !findTarget(anchor).password ? { op: "finish-set", itemId, accountId } : { op: "finish-clear" }).catch(() => {});
@@ -162,6 +174,7 @@ function main() {
 
   /** "Sign in automatically": not on sign-up and change-password forms, where filling isn't the last step */
   async function signInAfterFill(anchor: HTMLInputElement) {
+    if (classify(anchor) === "otp") return submitFrom(anchor, true);
     const { password } = findTarget(anchor);
     if (password && isNewPasswordField(password)) return;
     if (!password && classify(anchor) === "username" && stepOf(anchor) !== "yes") return;
@@ -351,6 +364,8 @@ function main() {
       if (st.phase === "unlocked" && !count) return;
       if (t.form === "card" && !window.isSecureContext) return;
     }
+    // an email field that isn't for signing in (a site asking for a passkey there is signing in)
+    if ("login" in t && t.login === "username" && !st.usernames && !passkeys?.conditional && isUsernameSuggestion(field as HTMLInputElement)) return;
     ui.showBadge(field);
     if (Date.now() < suppressMenuUntil || (field as HTMLInputElement).value) return;
     void openMenuFor(field, t, true);
@@ -415,8 +430,8 @@ function main() {
     "input",
     (e) => {
       if (!alive() || !e.isTrusted || !ui.menuOpen || e.composedPath()[0] !== focused) return;
-      // typing part of a username looks it up in the open menu
-      if (focusedKind && "login" in focusedKind && focusedKind.login === "username") ui.filterMenu((focused as HTMLInputElement).value);
+      // typing part of a username, or of a card's or identity's name, looks it up in the open menu
+      if (focusedKind && ("form" in focusedKind || ("login" in focusedKind && focusedKind.login === "username"))) ui.filterMenu((focused as HTMLInputElement).value);
       else ui.closeMenu();
     },
     true,
@@ -542,6 +557,7 @@ function main() {
   document.addEventListener(
     "submit",
     (e) => {
+      submittedAt = performance.now();
       if (!e.isTrusted) return;
       capture(e.target as Element);
       captureCardOrAddress(e.target as Element);
@@ -634,9 +650,11 @@ function main() {
         if (msg.origin && msg.origin !== location.origin) sendResponse({ filled: 0 });
         else {
           const at = focusedField() ?? loginAnchor();
-          const filled = doFill(msg.data, focusedField());
-          sendResponse({ filled });
-          if (msg.signIn && filled && at) void signInAfterFill(at);
+          void doFill(msg.data, focusedField()).then((filled) => {
+            sendResponse({ filled });
+            if (msg.signIn && filled && at) void signInAfterFill(at);
+          });
+          return true;
         }
         return false;
       case "bg:fillForm": {
@@ -712,24 +730,34 @@ function main() {
   function signInButton(anchor: HTMLInputElement): HTMLElement | null {
     const form = anchor.form ?? anchor.closest("form");
     const label = (b: HTMLElement) => ((b as HTMLInputElement).value || b.textContent || b.getAttribute("aria-label") || "").trim().slice(0, 80);
+    // an icon or a short label may be a passkey, fingerprint or badge button: its other names say so
+    const also = (b: HTMLElement) => [b.getAttribute("aria-label"), b.title, b.id, b.querySelector("img")?.alt].filter(Boolean).join(" ").replace(/[-_]/g, " ").slice(0, 200);
     const buttons = [...(form ?? document).querySelectorAll<HTMLElement>('button, input[type="submit"], [role="button"]')].filter((b) => isVisible(b));
     // without a form, only a button that says what it does
-    return buttons[pickSubmit(buttons.map((b) => ({ label: label(b), submit: !!form && (b as HTMLButtonElement).type === "submit" })))] ?? null;
+    return buttons[pickSubmit(buttons.map((b) => ({ label: label(b), also: also(b), submit: !!form && (b as HTMLButtonElement).type === "submit" })))] ?? null;
   }
 
+  const isEnabled = (b: HTMLElement | null) => !!b && !(b as HTMLButtonElement).disabled && b.getAttribute("aria-disabled") !== "true" && b.getAttribute("aria-busy") !== "true";
+
   /** clicks the page's own sign-in button, as a person would (frameworks that listen for clicks keep working) */
-  async function submitFrom(anchor: HTMLInputElement) {
+  async function submitFrom(anchor: HTMLInputElement, code = false) {
     const from = location.href;
+    const since = filledAt;
+    let enabled = false;
     // a page still loading may not handle its form yet: the browser would then send it as is, even in the address
     for (let i = 0; i < 40 && document.readyState !== "complete"; i++) await sleep(250);
-    await sleep(250);
+    enabled = isEnabled(signInButton(anchor));
+    // many sites go on by themselves once a one-time code is complete: give them the time to
+    await sleep(code ? 900 : 250);
     // some buttons are only enabled once the page has noticed the filled fields
     for (let i = 0; i < 8; i++) {
-      // gone, or the site went on by itself (many do after a one-time code)
+      // gone, or the site went on by itself
+      if (submittedAt >= since) return;
       if (!anchor.isConnected || !isVisible(anchor) || !anchor.value || location.href !== from) return;
       const pick = signInButton(anchor);
       if (!pick) break;
-      if (!(pick as HTMLButtonElement).disabled && pick.getAttribute("aria-disabled") !== "true") return pick.click();
+      if (isEnabled(pick)) return pick.click();
+      if (code && enabled) return; // it was enabled before: the site is checking the code already
       await sleep(200);
     }
     if (!signInButton(anchor) && (anchor.form?.querySelectorAll('input[type="password"]').length ?? 0) === 1) anchor.form?.requestSubmit?.();
@@ -739,7 +767,7 @@ function main() {
   async function signInWith({ id: itemId, accountId }: { id: string; accountId?: string }, anchor: HTMLInputElement, submit = true) {
     try {
       const data = await send("cs:fill", { itemId, accountId });
-      doFill(data, anchor);
+      await doFill(data, anchor);
       await send("cs:bar", data.password && !findTarget(anchor).password ? { op: "finish-set", itemId, accountId } : { op: "finish-clear" }).catch(() => {});
       if (submit) await submitFrom(anchor);
     } catch (e) {
@@ -775,28 +803,31 @@ function main() {
       onSignIn: (id) => void signInWith(items.find((i) => i.id === id) ?? first, loginAnchor() ?? anchor),
       onClose: () => void send("cs:bar", { op: "dismiss" }).catch(() => {}),
     });
+    // it goes with the form: signed in without a new page, or the page turned into something else (a sign-up, a code)
+    let gone = 0;
     const watch = setInterval(() => {
-      if (alive() && anchor.isConnected && isVisible(anchor)) return;
+      gone = alive() && loginAnchor() ? 0 : gone + 1;
+      if (gone < 2) return;
       bar.close();
       clearInterval(watch);
-    }, 1000);
+    }, 700);
   }
 
   /** the second step of a sign-in started on an earlier page (or earlier on this one): offer to finish it */
   function watchFinish({ id: itemId, accountId }: { id: string; accountId?: string }) {
     const deadline = Date.now() + 120_000;
     let pill: { close: () => void } | null = null;
-    let pending = 0;
     const find = () => passwordFields().find((p) => isVisible(p) && !isNewPasswordField(p) && !p.value);
     const stop = () => {
       clearInterval(timer);
       obs.disconnect();
+      look.stop();
       pill?.close();
       pill = null;
     };
     const finish = async (pw: HTMLInputElement) => {
       try {
-        doFill(await send("cs:fill", { itemId, accountId }), pw);
+        await doFill(await send("cs:fill", { itemId, accountId }), pw);
         await send("cs:bar", { op: "finish-clear" }).catch(() => {});
         await submitFrom(pw);
       } catch (e) {
@@ -804,7 +835,6 @@ function main() {
       }
     };
     const check = () => {
-      pending = 0;
       if (!alive() || Date.now() > deadline) return stop();
       const pw = find();
       if (pw && !pill) {
@@ -817,11 +847,10 @@ function main() {
         pill = null;
       }
     };
-    const obs = new MutationObserver(() => {
-      if (!pending) pending = window.setTimeout(check, 150);
-    });
+    const look = throttled(check, 150);
+    const obs = new MutationObserver(look);
     obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden", "type"] });
-    const timer = setInterval(check, 700);
+    const timer = setInterval(look, 700);
     check();
   }
 
@@ -829,11 +858,10 @@ function main() {
   function watchOtpSetup() {
     const deadline = Date.now() + 180_000;
     const offered = new Set<string>();
-    let busy = false;
-    let pending = 0;
     const stop = () => {
       clearInterval(timer);
       obs.disconnect();
+      look.stop();
     };
     const offer = async (value: string) => {
       offered.add(value);
@@ -860,23 +888,41 @@ function main() {
       });
     };
     const check = async () => {
-      pending = 0;
       if (!alive() || Date.now() > deadline) return stop();
-      if (busy || !maybeSetupPage()) return;
-      busy = true;
-      try {
-        const found = otpInText() ?? (await otpInQr());
-        if (found && !offered.has(found)) await offer(found);
-      } finally {
-        busy = false;
-      }
+      if (!maybeSetupPage()) return;
+      const found = otpInText() ?? (await otpInQr());
+      if (found && !offered.has(found)) await offer(found);
     };
-    const obs = new MutationObserver(() => {
-      if (!pending) pending = window.setTimeout(() => void check(), 800);
-    });
+    const look = throttled(check, 800);
+    const obs = new MutationObserver(look);
     obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", "style", "class", "hidden"] });
-    const timer = setInterval(() => void check(), 2500);
-    void check();
+    const timer = setInterval(look, 2500);
+    look();
+  }
+
+  /** a vendor's page that shows an API key it has just made: offer to save it (the background asks once per key) */
+  function watchApiKeys() {
+    let told = "";
+    let toldAt = 0;
+    const look = throttled(async () => {
+      if (!alive()) return stop();
+      if (!apiVendor(location.href) || state?.hidden) return;
+      const found = apiKeysOnPage();
+      const key = found.map((f) => f.key).join(" ");
+      if (!key || (key === told && Date.now() - toldAt < 30_000)) return;
+      [told, toldAt] = [key, Date.now()];
+      const r = await send("cs:apiKeys", { found }).catch(() => null);
+      if (r?.prompt) void showPrompt(r.prompt);
+    }, 700);
+    const obs = new MutationObserver(look);
+    const timer = setInterval(look, 5000);
+    const stop = () => {
+      clearInterval(timer);
+      obs.disconnect();
+      look.stop();
+    };
+    obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    look();
   }
 
   async function showAnnouncement() {
@@ -910,6 +956,8 @@ function main() {
     await new Promise((r) => setTimeout(r, document.readyState === "complete" ? 600 : 1200));
     const r = await send("cs:pendingPrompt", { loginUi: loginUiVisible() }).catch(() => null);
     if (r?.prompt) void showPrompt(r.prompt);
+    // (its sites are single-page apps: the page for keys may come later)
+    if (st.offerToSaveApiKeys && st.phase !== "setup" && apiVendor(location.origin, true)) watchApiKeys();
     void startSignInUi(st, !!r?.prompt);
   };
 

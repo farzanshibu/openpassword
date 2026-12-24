@@ -616,13 +616,17 @@ _VARIABLE_TYPES = {"text", "concealed", "multiline", "url", "email", "phone", "m
 _PUBLIC_TYPES = {"text", "url", "email", "phone", "menu", "date", "monthYear"}
 
 
+def _is_variable(f: Mapping[str, Any]) -> bool:
+    return f.get("type") in _VARIABLE_TYPES and bool(ENV_NAME_RE.fullmatch(str(f.get("label", ""))))
+
+
 def environment_variables(item: Mapping[str, Any]) -> list[dict[str, Any]]:
     """[{name, value, secret}] in the order the apps show them; a name used twice counts once (the first)."""
     seen: set[str] = set()
     out = []
     for f in all_fields(item):
         label = str(f.get("label", ""))
-        if f.get("type") not in _VARIABLE_TYPES or not ENV_NAME_RE.fullmatch(label) or label in seen:
+        if not _is_variable(f) or label in seen:
             continue
         seen.add(label)
         out.append({"name": label, "value": f.get("value", ""), "secret": f.get("type") not in _PUBLIC_TYPES})
@@ -638,6 +642,44 @@ def readable_variables(vaults: Sequence[Vault], item: Mapping[str, Any]) -> list
             f'Your permissions in "{name}" don\'t include viewing and copying passwords, which the secret variables of "{item["title"]}" need.'
         )
     return variables
+
+
+def set_environment_variables(item: Item, variables: Iterable[tuple[str, str, bool | None]], replace: bool = False) -> None:
+    """Sets (name, value, secret) variables: existing names change where they are, new ones go at the end of the first
+    section. ``secret`` None keeps what the variable was; a new one is secret. ``replace`` also removes every variable
+    not listed (other fields stay)."""
+    pending = {name: (value, secret) for name, value, secret in variables}
+    for name in pending:
+        if not ENV_NAME_RE.fullmatch(name):
+            # not quoted: it may be a value in the wrong place
+            raise InvalidError("Invalid variable name.", hint="Letters, digits, _ . and -, not starting with a digit, . or -.")
+    done: set[str] = set()
+    for section in item["sections"]:
+        fields = []
+        for f in section["fields"]:
+            label = str(f.get("label", ""))
+            if not _is_variable(f):
+                fields.append(f)
+            elif label in done:
+                pass  # a second field with a name already set would be ignored anyway
+            elif label in pending:
+                done.add(label)
+                value, secret = pending[label]
+                fields.append({**f, "type": f["type"] if secret is None else "concealed" if secret else "text", "value": value})
+            elif not replace:
+                fields.append(f)
+        section["fields"] = fields
+    if not item["sections"]:
+        item["sections"].append({"id": "main", "title": "", "fields": []})
+    item["sections"][0]["fields"] += [
+        {"id": new_id(), "type": "text" if secret is False else "concealed", "label": name, "value": value} for name, (value, secret) in pending.items() if name not in done
+    ]
+
+
+def remove_environment_variables(item: Item, names: Iterable[str]) -> None:
+    gone = set(names)
+    for section in item["sections"]:
+        section["fields"] = [f for f in section["fields"] if not (_is_variable(f) and f["label"] in gone)]
 
 
 __all__ = ["NotFoundError"]  # re-exported for callers that catch lookups made here

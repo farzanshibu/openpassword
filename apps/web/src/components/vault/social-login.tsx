@@ -128,7 +128,7 @@ function providerAccountItems(items: Record<string, Item>, providerId: string, s
   const p = socialProvider(providerId);
   if (!p.accountDomains.length) return [];
   return Object.values(items)
-    .filter((it) => it.id !== selfId && !it.trashedAt && it.category === "LOGIN")
+    .filter((it) => it.id !== selfId && !it.trashedAt && !it.template && it.category === "LOGIN")
     .filter((it) =>
       it.websites.some((w) => {
         const h = w.url ? hostname(w.url).toLowerCase() : "";

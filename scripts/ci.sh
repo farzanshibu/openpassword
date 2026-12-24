@@ -242,7 +242,7 @@ do_suites() {
   for t in vault-model recovery scim service-accounts users-api; do
     with_server "web-$t" "suite apps/web/tests/$t.e2e.ts \"\$URL\" \"\$DATA\""
   done
-  for t in e2e environments.e2e admin.e2e mcp.e2e workload-usage.e2e; do
+  for t in e2e environments.e2e admin.e2e mcp.e2e workload-usage.e2e provisioning.e2e; do
     with_server "cli-${t%.e2e}" "suite apps/cli/test/$t.ts --server \"\$URL\" --data \"\$DATA\""
   done
   with_server sdk 'suite packages/sdk/test/sdk.e2e.ts --server "$URL" --data "$DATA" --cli apps/cli/dist/opw.mjs'
@@ -266,6 +266,8 @@ do_suites() {
     with_server web-offline 'suite apps/web/tests/offline-browser.e2e.ts "$URL" "$DATA"'
     with_server web-items 'suite apps/web/tests/items-browser.e2e.ts "$URL" "$DATA"'
     npm run build -w @openpassword/extension
+    step "extension: fields on test pages"
+    suite apps/extension/tests/fields.e2e.ts
     with_server extension 'suite apps/extension/tests/extension.e2e.ts --server "$URL" --data "$DATA"'
     with_server extension-popup 'suite apps/extension/tests/popup.e2e.ts --server "$URL" --data "$DATA"'
     # several accounts: a second server with data of its own
