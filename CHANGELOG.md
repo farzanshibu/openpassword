@@ -10,7 +10,9 @@ binaries, desktop installers and extension zips with that section as release not
 
 ## [Unreleased]
 
-## [0.5.0] - 2026-12-24
+## [0.5.1] - 2026-12-24
+
+0.5.0 was tagged but only its signed apps were released: its checks failed on an outdated GitHub Action bundle.
 
 ### Added
 
