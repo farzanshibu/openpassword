@@ -247,14 +247,16 @@ do_suites() {
       with_server ansible "$connect python3 integrations/ansible/tests/run.py"
     fi
   fi
-  # Suites that drive a real browser: agent sign-in, the password changer, offline changes in the web app.
+  # Suites that drive a real browser: agent sign-in, the password changer, offline changes in the web app, the extension.
   # They need Playwright's Chromium (npx playwright install chromium).
   if node -e 'process.exit(require("fs").existsSync(require("playwright").chromium.executablePath()) ? 0 : 1)' 2>/dev/null; then
     with_server cli-signin 'suite apps/cli/test/signin.e2e.ts --server "$URL" --data "$DATA" --tmp "$WORK/signin"'
     with_server cli-changepw 'suite apps/cli/test/changepw.e2e.ts --server "$URL" --data "$DATA" --tmp "$WORK/changepw"'
     with_server web-offline 'suite apps/web/tests/offline-browser.e2e.ts "$URL" "$DATA"'
+    npm run build -w @openpassword/extension
+    with_server extension 'suite apps/extension/tests/extension.e2e.ts --server "$URL" --data "$DATA"'
   else
-    echo "skipped: browser suites (agent sign-in, password changer, offline changes) need Playwright's Chromium"
+    echo "skipped: browser suites (agent sign-in, password changer, offline changes, extension) need Playwright's Chromium"
   fi
   if command -v go >/dev/null; then
     local withgo='suite integrations/go/e2e/with-connect.ts --server "$URL" --data "$DATA" --tmp "$WORK" --'

@@ -4,7 +4,7 @@
  * Everything is built with DOM calls and textContent — no HTML strings — so page or item text can never
  * become markup.
  */
-import { send, type UiResult, type UiRowKind, type UiSpec } from "../shared/messages.ts";
+import { send, type UiResult, type UiRowKind, type UiSpec, type UiRow } from "../shared/messages.ts";
 import { msg, t } from "@openpassword/core/i18n/index";
 
 type Child = Node | string | null | undefined | false;
@@ -184,6 +184,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 @keyframes drop { from { opacity: 0; transform: translate(-50%, -24px); } to { opacity: 1; transform: translateX(-50%); } }
 @keyframes slide-in { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .bar-wrap, .bar-list, .pill, .news { animation: none; } .bar-tab svg { transition: none; } }
+@media print { .vars { display: none !important; } }
+.bar-wrap.bottom { top: auto; bottom: 12px; flex-direction: column-reverse; animation-name: fade; }
 .frame { position: fixed; border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); background: var(--bg); pointer-events: auto; color-scheme: normal; }
 .frame-card { top: 16px; right: 16px; width: 360px; border-radius: 12px; }
 `;
@@ -264,7 +266,9 @@ export class Ui {
   private anchor: HTMLElement | null = null;
   private raf = 0;
   private menu: FrameView | null = null;
-  private menuRows: MenuRow[] = [];
+  private menuCount = 0;
+  /** every row of the open menu, before typing narrowed it */
+  private menuSpecRows: UiRow[] = [];
   /** the row selected with the arrow keys (mirrors the frame's selection; -1: none) */
   private menuSel = -1;
   private dialogView: FrameView | null = null;
@@ -492,13 +496,14 @@ export class Ui {
   openMenu(field: HTMLElement, rows: MenuRow[], opts: { emptyText?: string; host?: string } = {}) {
     this.closeMenu();
     this.anchor = field;
-    this.menuRows = rows;
+    this.menuCount = rows.length;
     const spec: UiSpec = {
       type: "menu",
       host: opts.host ?? location.hostname,
       emptyText: opts.emptyText ?? t("No logins for this site"),
       rows: rows.map((r, i) => ({ id: i, kind: r.kind, title: r.title, subtitle: r.subtitle, iconDomain: r.iconDomain ?? null, color: r.color, letter: r.letter, itemId: r.itemId })),
     };
+    this.menuSpecRows = (spec as { rows: UiRow[] }).rows;
     const rowsNow = rows;
     this.menu = this.openFrame(
       "menu",
@@ -522,10 +527,25 @@ export class Ui {
     this.track();
   }
 
+  /** typing in the field narrows the open menu to the logins that contain it; it closes when none do */
+  filterMenu(typed: string) {
+    const m = this.menu;
+    if (!m || m.spec.type !== "menu") return;
+    const q = typed.trim().toLowerCase();
+    const rows = this.menuSpecRows.filter((r) => !q || `${r.title}\n${r.subtitle ?? ""}`.toLowerCase().includes(q));
+    if (!rows.length) return this.closeMenu();
+    if (rows.length === m.spec.rows.length && rows.every((r, i) => r === (m.spec as { rows: UiRow[] }).rows[i])) return;
+    this.menuSel = -1;
+    this.menuCount = rows.length;
+    m.spec = { ...m.spec, rows };
+    this.pushSpec(m);
+  }
+
   closeMenu() {
     const v = this.menu;
     this.menu = null;
-    this.menuRows = [];
+    this.menuSpecRows = [];
+    this.menuCount = 0;
     this.menuSel = -1;
     this.dropFrame(v);
   }
@@ -543,7 +563,7 @@ export class Ui {
       return true;
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      const n = this.menuRows.length;
+      const n = this.menuCount;
       if (n) {
         this.menuSel = e.key === "ArrowDown" ? (this.menuSel + 1) % n : (this.menuSel - 1 + n) % n;
         this.post(m, { t: "key", key: e.key });
@@ -726,6 +746,27 @@ export class Ui {
     });
   }
 
+  /** a pasted password belongs to another website: resolves true to paste it anyway */
+  askPaste(o: { host: string; savedFor: string }): Promise<boolean> {
+    return new Promise((resolve) => {
+      const d = this.dialog(
+        {
+          type: "dialog",
+          label: t("OpenPassword warning"),
+          title: t("This password is for another website"),
+          sub: t("You saved it for {saved}, but this page is {host}. A fake page may be trying to get it.", { saved: o.savedFor, host: o.host }),
+          closable: true,
+          actions: [["paste", t("Paste anyway"), "link"], ["stop", t("Don't paste"), "primary"]],
+        },
+        ({ action }) => {
+          d.close();
+          resolve(action === "paste");
+        },
+        () => resolve(false),
+      );
+    });
+  }
+
   /** Offline (read-only): a passkey can't be saved. Resolves "fallback" (use another device) or "cancel". */
   passkeyOffline(o: { host: string; reconnect: boolean }): Promise<"fallback" | "cancel"> {
     return new Promise((resolve) => {
@@ -837,12 +878,12 @@ export class Ui {
    * A bar at the top of a login page: the login that matches, a Sign in button, and the other matching logins under
    * "Other logins". Like the badge it only reacts to real clicks.
    */
-  signInBar(spec: { title: string; username: string; others: { id: string; title: string; username: string }[]; onSignIn: (id: string | null) => void; onClose: () => void }): { close: () => void } {
+  signInBar(spec: { title: string; username: string; bottom?: boolean; others: { id: string; title: string; username: string }[]; onSignIn: (id: string | null) => void; onClose: () => void }): { close: () => void } {
     this.attach();
     const trusted = (fn: () => void) => (e: Event) => {
       if (e.isTrusted) fn();
     };
-    const wrap = h("div", { class: "bar-wrap", role: "region", "aria-label": t("OpenPassword sign-in") });
+    const wrap = h("div", { class: spec.bottom ? "bar-wrap bottom" : "bar-wrap", role: "region", "aria-label": t("OpenPassword sign-in") });
     const go = h("button", { class: "go", type: "button" }, icon("user", 16), t("Sign in"));
     const x = h("button", { class: "x", type: "button", "aria-label": t("Close") }, icon("close", 14));
     const bar = h("div", { class: "bar" }, logo(24), h("div", { class: "txt" }, h("div", { class: "t1" }, spec.title), h("div", { class: "t2" }, spec.username)), go, x);

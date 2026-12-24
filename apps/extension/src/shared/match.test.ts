@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { newItem, newWebsite, type AutofillBehavior, type Item } from "@openpassword/core";
-import { itemMatch, matchingLogins, registrableDomain, websiteMatch } from "./match.ts";
+import { itemMatch, matchingLogins, registrableDomain, websiteFor, websiteMatch } from "./match.ts";
 
 const site = (url: string, autofill: AutofillBehavior = "default") => ({ ...newWebsite(url), autofill });
 const page = (u: string) => new URL(u);
@@ -54,4 +54,12 @@ test("registrable domain (eTLD+1)", () => {
   assert.equal(registrableDomain("me.github.io"), "me.github.io");
   assert.equal(registrableDomain("localhost"), "localhost");
   assert.equal(registrableDomain("127.0.0.1"), "127.0.0.1");
+});
+
+test("a new login on a port of its own fills on that host and port only", () => {
+  assert.equal(websiteFor("https://example.com").autofill, "default");
+  const nas = websiteFor("https://nas.example.com:5001");
+  assert.equal(nas.autofill, "exact");
+  assert.equal(websiteMatch(nas, page("https://nas.example.com:5001/x")), 2);
+  assert.equal(websiteMatch(nas, page("https://nas.example.com:8443/")), 0);
 });

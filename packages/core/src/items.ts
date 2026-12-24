@@ -153,7 +153,9 @@ export function matchesQuery(item: ItemData, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   const text = searchText(item);
-  return q.split(/\s+/).every((term) => text.includes(term));
+  // "double quotes" look up an exact phrase; the rest are words in any order
+  const terms = [...q.matchAll(/"([^"]+)"|[^\s"]+/g)].map((m) => m[1] ?? m[0]);
+  return terms.every((term) => text.includes(term));
 }
 
 export type SortKey = "title" | "createdAt" | "updatedAt" | "category";

@@ -1,5 +1,5 @@
 /**
- * "Hide inline menu on this page": sites where OpenPassword doesn't show its badge and inline menu. Kept in
+ * "Hide OpenPassword on this page": sites where it shows no badge, menu, sign-in bar or save prompts. Kept in
  * chrome.storage.local as salted SHA-256 hashes of the host, so the choice also applies while OpenPassword is
  * locked without storing a readable list of sites on disk.
  */
@@ -39,6 +39,14 @@ export async function isMenuHidden(host: string | null): Promise<boolean> {
   if (!host) return false;
   const h = await load();
   return h.hashes.includes(await hashOf(h, host));
+}
+
+export const hiddenCount = async (): Promise<number> => (await load()).hashes.length;
+
+export async function clearHidden(): Promise<void> {
+  const next: Hidden = { salt: (await load()).salt, hashes: [] };
+  cache = Promise.resolve(next);
+  await chrome.storage.local.set({ [KEY]: next });
 }
 
 export async function setMenuHidden(host: string, hidden: boolean): Promise<void> {

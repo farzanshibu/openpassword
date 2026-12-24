@@ -10,5 +10,8 @@
   },
   "cmdFillIdentity": {
     "message": "填充最近使用的地址（身份信息）"
+  },
+  "cmdLock": {
+    "message": "锁定 OpenPassword"
   }
 }

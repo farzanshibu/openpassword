@@ -21,7 +21,10 @@ type otpParams struct {
 	algorithm string // SHA-1, SHA-256, SHA-512
 	digits    int
 	period    float64
+	steam     bool // Steam Guard: five characters of Steam's own alphabet
 }
+
+const steamAlphabet = "23456789BCDFGHJKMNPQRTVWXY"
 
 const base32Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
 
@@ -71,6 +74,17 @@ func parseOTP(input string) *otpParams {
 	if raw == "" {
 		return nil
 	}
+	if strings.HasPrefix(jsLower(raw), "steam://") {
+		rest := raw[len("steam://"):]
+		if strings.Contains(rest, "://") {
+			return nil
+		}
+		p := parseOTP(strings.TrimSuffix(rest, "/"))
+		if p != nil {
+			p.digits, p.steam = 5, true
+		}
+		return p
+	}
 	if strings.HasPrefix(jsLower(raw), "otpauth://") {
 		// the URL parser drops tabs and newlines; the scheme, host and query are what's needed
 		raw = strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(raw)
@@ -103,7 +117,8 @@ func parseOTP(input string) *otpParams {
 		}
 		alg, _ = upperForBase32(alg)
 		alg = strings.Replace(alg, "-", "", 1)
-		if _, ok := decodeURIComponent(path); !ok {
+		label, ok := decodeURIComponent(path)
+		if !ok {
 			return nil
 		}
 		if _, err := fromBase32(secret); err != nil {
@@ -126,6 +141,16 @@ func parseOTP(input string) *otpParams {
 			if n := jsNumber(s); n != 0 && !math.IsNaN(n) {
 				p.period = n
 			}
+		}
+		issuer, _ := get("issuer")
+		if issuer == "" {
+			if i := strings.IndexByte(label, ':'); i >= 0 {
+				issuer = label[:i]
+			}
+		}
+		encoder, _ := get("encoder")
+		if jsLower(encoder) == "steam" || jsLower(issuer) == "steam" {
+			p.digits, p.steam = 5, true
 		}
 		return p
 	}
@@ -169,9 +194,18 @@ func totpCode(p *otpParams, at time.Time) (code string, remaining int, err error
 	mac := m.Sum(nil)
 	off := mac[len(mac)-1] & 0x0f
 	bin := binary.BigEndian.Uint32(mac[off:off+4]) & 0x7fffffff
+	remaining = int(p.period - math.Mod(math.Floor(ms/1000), p.period))
+	if p.steam {
+		var out [5]byte
+		for i := range out {
+			out[i] = steamAlphabet[bin%uint32(len(steamAlphabet))]
+			bin /= uint32(len(steamAlphabet))
+		}
+		return string(out[:]), remaining, nil
+	}
 	code = strconv.FormatUint(uint64(bin)%uint64(math.Pow10(p.digits)), 10)
 	for len(code) < p.digits {
 		code = "0" + code
 	}
-	return code, int(p.period - math.Mod(math.Floor(ms/1000), p.period)), nil
+	return code, remaining, nil
 }

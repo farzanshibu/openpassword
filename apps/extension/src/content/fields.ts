@@ -1,11 +1,25 @@
 /** Login form detection and filling (values set through the native setter so frameworks notice). */
 
+import { CAPTCHA_RE, NOT_OTP_RE, signInStep } from "../shared/signin.ts";
+
 export type FieldKind = "username" | "password" | "new-password" | "otp";
 
 const USER_RE = /user|login|e-?mail|mail|account|ident|nick|member|uid|phone|signin|sign_in|logon|handle/i;
 const OTP_RE = /one[-_ ]?time|\botp\b|otp[-_]?code|totp|2fa|mfa|two[-_ ]?factor|verification[-_ ]?code|verify[-_ ]?code|security[-_ ]?code|auth(entication|enticator)?[-_ ]?code|passcode|sms[-_ ]?code|mfa[-_ ]?code|^code$|[-_]code$/i;
-const SKIP_RE = /search|query|\bq\b|coupon|promo|captcha|zip|postal|card|cvc|cvv|address|city|first[-_ ]?name|last[-_ ]?name/i;
+const SKIP_RE = /search|query|newsletter|subscri|client[-_ ]?(?:id|secret)|\bq\b|coupon|promo|captcha|zip|postal|card|cvc|cvv|address|city|first[-_ ]?name|last[-_ ]?name/i;
 const TEXTLIKE = new Set(["text", "email", "tel", "", "number"]);
+
+const IGNORE = "[data-1p-ignore], [data-op-ignore], [data-opw-ignore]";
+/** the site asks password managers to leave this field (or everything around it) alone */
+export function ignored(el: Element): boolean {
+  for (let n: Element | null = el; n; ) {
+    const hit: Element | null = n.closest(IGNORE);
+    if (hit) return ["data-1p-ignore", "data-op-ignore", "data-opw-ignore"].some((a) => hit.hasAttribute(a) && hit.getAttribute(a) !== "false");
+    const r: Node = n.getRootNode();
+    n = r instanceof ShadowRoot ? r.host : null;
+  }
+  return false;
+}
 
 export function isVisible(el: HTMLElement): boolean {
   if (!el.isConnected) return false;
@@ -28,13 +42,14 @@ function hints(el: HTMLInputElement): string {
 }
 
 const ac = (el: HTMLInputElement) => (el.getAttribute("autocomplete") ?? "").toLowerCase();
-const usable = (el: HTMLInputElement) => !el.disabled && !el.readOnly && isVisible(el);
+const usable = (el: HTMLInputElement) => !el.disabled && !el.readOnly && isVisible(el) && !ignored(el) && !CAPTCHA_RE.test(`${el.name} ${el.id} ${el.placeholder}`);
 
 function looksLikeOtp(el: HTMLInputElement): boolean {
   if (ac(el).includes("one-time-code")) return true;
   const parts = [el.name, el.id, el.placeholder, el.getAttribute("aria-label"), labelText(el).trim()].filter((x): x is string => !!x);
   if (!parts.some((p) => OTP_RE.test(p)) || /user|e-?mail|phone/i.test(el.name + " " + el.id)) return false;
   const h = parts.join(" ");
+  if (NOT_OTP_RE.test(h)) return false;
   const max = el.maxLength > 0 ? el.maxLength : 99;
   return max <= 10 || el.inputMode === "numeric" || el.type === "number" || el.type === "tel" || /code/i.test(h);
 }
@@ -77,9 +92,23 @@ export function usernameFor(pw: HTMLInputElement): HTMLInputElement | null {
   return hinted.length ? hinted[hinted.length - 1] : before[before.length - 1];
 }
 
+/** the form around a lone email field: a sign-in's first step, or a newsletter, a checkout…? */
+export function stepOf(el: HTMLInputElement): "yes" | "maybe" | "no" {
+  const scope = scopeOf(el);
+  const form = scope instanceof Element ? scope : null;
+  const attrs = (n: Element | null) => (n ? ["id", "class", "name", "action", "aria-label"].map((a) => n.getAttribute(a) ?? "").join(" ") : "");
+  const buttons = form ? Array.from(form.querySelectorAll<HTMLElement>('button, input[type="submit"], [role="button"]')).slice(0, 12) : [];
+  return signInStep({
+    autocomplete: ac(el),
+    form: `${attrs(form)} ${attrs(form?.parentElement ?? null)} ${hints(el)}`.slice(0, 1500),
+    buttons: buttons.map((b) => (b as HTMLInputElement).value || b.textContent || b.getAttribute("aria-label") || "").join(" ").slice(0, 600),
+    path: location.pathname,
+  });
+}
+
 /** A username step without a password field (e.g. "Enter your email" first). */
 export function standaloneUsername(scope: ParentNode = document): HTMLInputElement | null {
-  const cands = inputsIn(scope).filter(isUsernameCandidate);
+  const cands = inputsIn(scope).filter((i) => isUsernameCandidate(i) && stepOf(i) !== "no");
   return cands.find((i) => /username|email|webauthn/.test(ac(i)) || i.type === "email") ?? cands.find((i) => USER_RE.test(hints(i))) ?? null;
 }
 
@@ -92,7 +121,8 @@ export function otpFields(scope: ParentNode = document): HTMLInputElement[] {
 }
 
 export function classify(el: Element | null): FieldKind | null {
-  if (!(el instanceof HTMLInputElement) || el.disabled || el.readOnly) return null;
+  if (!(el instanceof HTMLInputElement) || el.disabled || el.readOnly || ignored(el)) return null;
+  if (CAPTCHA_RE.test(`${el.name} ${el.id} ${el.placeholder}`)) return null;
   const type = el.type.toLowerCase();
   if (looksLikeOtp(el) || otpGroup(el)) return type === "password" || TEXTLIKE.has(type) ? "otp" : null;
   if (type === "password") return ac(el).includes("new-password") ? "new-password" : "password";
@@ -101,7 +131,7 @@ export function classify(el: Element | null): FieldKind | null {
   if (SKIP_RE.test(el.name + " " + el.id + " " + ac(el))) return null;
   const pws = passwordFields(scopeOf(el));
   if (pws.length) return pws.some((p) => usernameFor(p) === el) ? "username" : null;
-  return type === "email" || USER_RE.test(hints(el)) ? "username" : null;
+  return (type === "email" || USER_RE.test(hints(el))) && stepOf(el) !== "no" ? "username" : null;
 }
 
 /** new-password field, or a password field in a form with several (sign-up / change password) */

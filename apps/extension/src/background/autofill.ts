@@ -2,11 +2,12 @@
  * Filling logins into pages and the save / update prompts ("Save in OpenPassword?", "Update password?",
  * "Save card?", "Update address?"…). Cards and addresses themselves are in forms.ts.
  */
-import { getOtpField, getPassword, getUsername, newId, newItem, newWebsite, parseOtp, totp, withHistory, type Field, type Item } from "@openpassword/core";
+import { getOtpField, getPassword, getUsername, newId, newItem, normalizeUrl, parseOtp, totp, withHistory, type Field, type Item } from "@openpassword/core";
 import type { CardData, IdentityData } from "../shared/formfields.ts";
 import type { FrameRef } from "../shared/frames.ts";
-import { displayHost, itemMatch, matchingLogins, parseUrl, registrableDomain, summarize, type LoginSummary } from "../shared/match.ts";
+import { displayHost, isLoginLike, itemMatch, matchingLogins, parseUrl, registrableDomain, summarize, websiteFor, type LoginSummary } from "../shared/match.ts";
 import { ExtError, type FillData, type PromptInfo, type TabMsg } from "../shared/messages.ts";
+import { openPending } from "./prompts.ts";
 import { S, addNeverSave, canEdit, createItem, markUsed, neverSaveHosts, onLock, onVaultsGone, phase, prefs, reportUsage, saveVault, serverOrigin, updateItem, type SaveKind } from "./session.ts";
 import { t } from "@openpassword/core/i18n/index";
 
@@ -106,8 +107,38 @@ export async function fillTab(tabId: number, itemId: string): Promise<number> {
   if (!targets.length) throw new ExtError(t("This login isn't saved for this website. Add the website to the item in OpenPassword to fill it here."), "mismatch");
   const data = await fillDataFor(item);
   let filled = 0;
-  for (const f of targets) filled += await filledIn(tabId, f, { type: "bg:fill", data, origin: f.origin });
+  for (const f of targets) filled += await filledIn(tabId, f, { type: "bg:fill", data, origin: f.origin, signIn: S.settings.autoSignIn });
   return filled;
+}
+
+/** Opens a login's website in a new tab; the content script there asks for the login once it sees the form. */
+export async function openAndFill(itemId: string): Promise<void> {
+  const item = S.items[itemId];
+  const site = item && isLoginLike(item) ? item.websites.find((w) => w.url && w.autofill !== "never") : undefined;
+  const url = site ? parseUrl(normalizeUrl(site.url)) : null;
+  if (!url || !/^https?:$/.test(url.protocol)) throw new ExtError(t("This login has no website to open."));
+  const tab = await chrome.tabs.create({ url: url.href });
+  if (tab.id != null) await openPending(tab.id, itemId, url.href);
+}
+
+/**
+ * The website a pasted password is saved for, when it isn't saved for the page it's being pasted into (nor for
+ * another host of the same site). Archived items and other categories count too.
+ */
+export function savedElsewhere(url: string, password: string): string | null {
+  const here = parseUrl(url);
+  if (phase() !== "unlocked" || !S.settings.pasteWarning || !here || password.length < 4) return null;
+  let found: string | null = null;
+  for (const item of Object.values(S.items)) {
+    if (item.trashedAt || getPassword(item) !== password) continue;
+    for (const w of item.websites) {
+      const site = parseUrl(normalizeUrl(w.url));
+      if (!w.url || !site) continue;
+      if (site.hostname === here.hostname || registrableDomain(site.hostname) === registrableDomain(here.hostname)) return null;
+      found ??= displayHost(site.href);
+    }
+  }
+  return found;
 }
 
 /** A generated password goes to the focused frame only (the top frame when nothing has focus). */
@@ -345,7 +376,7 @@ export async function promptAction(
   item.title = p.host;
   setField(item, "USERNAME", p.username);
   setField(item, "PASSWORD", p.password);
-  item.websites = [{ ...newWebsite(p.origin), label: "website" }];
+  item.websites = [websiteFor(p.origin)];
   const saved = await createItem(item);
   return { title: saved.title, next: await done() };
 }
@@ -390,7 +421,7 @@ export async function saveLoginFromTab(tabId: number): Promise<{ title: string; 
   item.title = displayHost(frame.url);
   setField(item, "USERNAME", username);
   setField(item, "PASSWORD", password);
-  item.websites = [{ ...newWebsite(new URL(frame.url).origin), label: "website" }];
+  item.websites = [websiteFor(new URL(frame.url).origin)];
   const saved = await createItem(item);
   return { title: saved.title, itemId: saved.id, updated: false };
 }

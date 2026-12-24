@@ -8684,6 +8684,30 @@
    "remaining": null
   },
   {
+   "input": "steam://GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+   "at": 1765432109876,
+   "code": "BDNRY",
+   "remaining": 1
+  },
+  {
+   "input": "otpauth://totp/Steam:gabe?secret=JBSWY3DPEHPK3PXP",
+   "at": 1765432109876,
+   "code": "8VFVC",
+   "remaining": 1
+  },
+  {
+   "input": "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&encoder=steam",
+   "at": 1765432109876,
+   "code": "8VFVC",
+   "remaining": 1
+  },
+  {
+   "input": "steam://otpauth://totp/x",
+   "at": 1765432109876,
+   "code": null,
+   "remaining": null
+  },
+  {
    "input": "not base32!",
    "at": 1765432109876,
    "code": null,

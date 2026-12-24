@@ -28,8 +28,14 @@ What it does, in every browser:
 - **Website logos** in the popup and the inline menu, from your server's icon service (`/api/icons`, so the browser
   never contacts the sites); letter tiles when there's no logo or the account policy turns icons off.
 - **Right-click menu** in fields: Fill login / credit card / identity, Generate password (fills it and offers to
-  save it right away), Hide inline menu on this page, Open OpenPassword. The popup's ⋯ menu has **Save login for this
-  page** (what's typed, or updates the saved login with history) and **Hide / Show inline menu on this page**.
+  save it right away), Hide OpenPassword on this page, Open OpenPassword. The popup's ⋯ menu has **Save login for this
+  page** (what's typed, or updates the saved login with history) and **Hide / Show OpenPassword on this page** (badge, menu, sign-in bar and save prompts).
+- **Pasting** — a password saved for one website asks before it goes into another (the page sees nothing until you
+  decide), and a Secret Key isn't pasted into a website the first time.
+- **Sign in automatically** (Settings, off by default) presses the page's sign-in button after filling a login you chose;
+  **Open and fill** in the popup opens a login's website and fills it there.
+- **For website authors**: fields with, or inside an element with, `data-opw-ignore` (also `data-1p-ignore` and
+  `data-op-ignore`) are never offered, filled or saved.
 - **Setup codes** — on the sign-in screen, "Paste a setup code" (or paste `openpassword://setup?…` anywhere in the
   form) fills the server, email and Secret Key. You get the code in OpenPassword on a signed-in device under
   Settings → Devices → Set up another device.
@@ -93,7 +99,7 @@ npm run watch -w @openpassword/extension            # Chrome, rebuild on change 
 ```
 
 Checks: `npm run typecheck -w @openpassword/extension`, `npm test -w @openpassword/extension` (field detection, frame policy, URL
-matching), `npm run lint:firefox -w @openpassword/extension` (`web-ext lint`; currently 0 errors, 0 warnings).
+matching), `tests/extension.e2e.ts` (the Chrome build in a real browser; its header says how), `npm run lint:firefox -w @openpassword/extension` (`web-ext lint`; currently 0 errors, 0 warnings).
 
 ## Single sign-on and Duo
 
@@ -118,7 +124,7 @@ matching), `npm run lint:firefox -w @openpassword/extension` (`web-ext lint`; cu
 3. Pin OpenPassword, open it and sign in (server address, email, Secret Key, account password — or paste a setup code).
 
 Keyboard shortcut: ⌘⇧X / Ctrl+Shift+X fills whatever the focused field is for (login, card or address). "Fill
-credit card" and "Fill address" can get their own shortcuts at `chrome://extensions/shortcuts`.
+credit card", "Fill address", "Lock OpenPassword" and opening the popup can get their own shortcuts at `chrome://extensions/shortcuts`.
 
 ### Firefox (140 or later)
 

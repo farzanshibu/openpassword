@@ -201,6 +201,8 @@ class Primitives(unittest.TestCase):
                 got["issuer"] = p.issuer
             if p.account is not None:
                 got["account"] = p.account
+            if p.steam:
+                got["steam"] = True
             self.assertEqual(got, v["params"], v["input"])
             self.assertNotIn(p.secret, repr(p))
             for c in v["codes"]:

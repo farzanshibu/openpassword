@@ -1,6 +1,6 @@
 /**
  * Right-click menu: fill a login / card / identity into the field you right-clicked, generate a password
- * there (and offer to save it), hide the inline menu on the page, open OpenPassword.
+ * there (and offer to save it), hide OpenPassword on the page, open OpenPassword.
  */
 import { DEFAULT_GENERATOR, generatePassword, type GeneratorOptions } from "@openpassword/core";
 import type { TabMsg } from "../shared/messages.ts";
@@ -14,7 +14,7 @@ const ITEMS: chrome.contextMenus.CreateProperties[] = [
   { id: "opw-fill-identity", title: msg("Fill identity"), contexts: ["editable"] },
   { id: "opw-generate", title: msg("Generate password"), contexts: ["editable"] },
   { id: "opw-sep", type: "separator", contexts: ["editable"] },
-  { id: "opw-hide", title: msg("Hide inline menu on this page"), contexts: ["page", "editable"] },
+  { id: "opw-hide", title: msg("Hide OpenPassword on this page"), contexts: ["page", "editable"] },
   { id: "opw-open", title: msg("Open OpenPassword"), contexts: ["page", "editable", "selection", "link", "image"] },
 ];
 
@@ -25,10 +25,13 @@ export async function createMenus() {
   for (const it of ITEMS) chrome.contextMenus.create({ ...it, ...(it.title ? { title: t(it.title) } : {}), documentUrlPatterns: ["http://*/*", "https://*/*"] }, () => void chrome.runtime.lastError);
 }
 
-/** a password from the generator settings the popup saved */
-async function generated(): Promise<string> {
+/** a password from the generator settings the popup saved, short enough for the field it's for */
+export async function generated(maxLength = 0): Promise<string> {
   const { generator } = (await chrome.storage.local.get("generator")) as { generator?: GeneratorOptions };
-  return generatePassword({ ...DEFAULT_GENERATOR, ...(generator ?? {}) });
+  const o = { ...DEFAULT_GENERATOR, ...(generator ?? {}) };
+  const password = generatePassword(o);
+  if (!(maxLength >= 6) || password.length <= maxLength) return password;
+  return generatePassword({ ...o, mode: "random", length: maxLength });
 }
 
 export function listenMenus(openPopup: (windowId?: number) => Promise<void>) {

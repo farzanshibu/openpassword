@@ -5,9 +5,10 @@
  */
 import type { FormKind } from "../shared/formfields.ts";
 import { send, type Command, type ContentState, type FillData, type PromptInfo, type TabMsg } from "../shared/messages.ts";
-import { classify, fillOtp, findTarget, isNewPasswordField, isVisible, otpFields, passwordFields, setValue, standaloneUsername, usernameFor, type FieldKind } from "./fields.ts";
+import { classify, fillOtp, findTarget, isNewPasswordField, isVisible, otpFields, passwordFields, setValue, standaloneUsername, stepOf, usernameFor, type FieldKind } from "./fields.ts";
 import { captureForm, fillForm, formFieldKind, formScope, formsHere } from "./forms.ts";
 import { PasskeyBridge } from "./passkeys.ts";
+import { hasSecretKey, pickSubmit } from "../shared/signin.ts";
 import { isSshKeyBox, sshKeyPage } from "../shared/sshpages.ts";
 import { providerFromHints, providerIconDomain, socialProvider } from "@openpassword/core/social-login";
 import type { SocialEntry } from "../shared/messages.ts";
@@ -150,12 +151,21 @@ function main() {
   async function fillItem(itemId: string, anchor: HTMLInputElement | null) {
     try {
       const data = await send("cs:fill", { itemId });
-      doFill(data, anchor);
+      const filled = doFill(data, anchor);
+      if (anchor && filled && state?.autoSignIn) await signInAfterFill(anchor);
       // a sign-in in two steps: only the username had a field, so offer the password on the next page
       if (anchor && classify(anchor) !== "otp") void send("cs:bar", data.password && !findTarget(anchor).password ? { op: "finish-set", itemId } : { op: "finish-clear" }).catch(() => {});
     } catch (e) {
       ui.toast(e instanceof Error ? e.message : t("Couldn't fill"));
     }
+  }
+
+  /** "Sign in automatically": not on sign-up and change-password forms, where filling isn't the last step */
+  async function signInAfterFill(anchor: HTMLInputElement) {
+    const { password } = findTarget(anchor);
+    if (password && isNewPasswordField(password)) return;
+    if (!password && classify(anchor) === "username" && stepOf(anchor) !== "yes") return;
+    await submitFrom(anchor);
   }
 
   /** a generated password goes into the field and the confirmation field after it */
@@ -280,8 +290,8 @@ function main() {
         rows.push({ kind: "passkey", title: c.userName || c.userDisplayName || t("Passkey"), subtitle: `${t("Passkey")} · ${c.itemTitle}`, onChoose: () => void passkeys.chooseConditional(c.credentialId) });
     }
     if (kind === "new-password" || (kind === "password" && isNewPasswordField(field))) {
-      const { password } = await send("generate");
-      rows.push({ kind: "generate", title: t("Use suggested password"), subtitle: password, onChoose: () => fillPassword(password, field) });
+      const { password } = await send("generate", { maxLength: field.maxLength });
+      rows.push({ kind: "generate", title: t("Use suggested password"), subtitle: st.hideGenerated ? "••••••••••••" : password, onChoose: () => fillPassword(password, field) });
     }
     const { items, social } = await send("cs:matches");
     const list = kind === "otp" ? items.filter((i) => i.hasOtp) : items.filter((i) => i.hasPassword || i.username);
@@ -391,11 +401,14 @@ function main() {
     true,
   );
 
-  // typing means the person isn't picking from the menu
+  // typing elsewhere means the person isn't picking from the menu
   document.addEventListener(
     "input",
     (e) => {
-      if (alive() && e.isTrusted && ui.menuOpen && e.composedPath()[0] === focused) ui.closeMenu();
+      if (!alive() || !e.isTrusted || !ui.menuOpen || e.composedPath()[0] !== focused) return;
+      // typing part of a username looks it up in the open menu
+      if (focusedKind && "login" in focusedKind && focusedKind.login === "username") ui.filterMenu((focused as HTMLInputElement).value);
+      else ui.closeMenu();
     },
     true,
   );
@@ -404,6 +417,42 @@ function main() {
     "mousedown",
     (e) => {
       if (ui.menuOpen && !ui.owns(e.target) && e.composedPath()[0] !== focused) ui.closeMenu();
+    },
+    true,
+  );
+
+  // ───────────────────────────── pasting secrets ─────────────────────────────
+
+  /** puts text where the cursor is, as pasting would (undo keeps working); falls back to setting the value */
+  function insertText(el: HTMLInputElement, text: string) {
+    el.focus({ preventScroll: true });
+    if (!document.execCommand("insertText", false, text)) whileFilling(() => setValue(el, text));
+  }
+
+  let secretKeyWarned = 0;
+  document.addEventListener(
+    "paste",
+    (e) => {
+      if (!e.isTrusted || !alive() || !state || state.isAppOrigin) return;
+      const text = e.clipboardData?.getData("text/plain") ?? "";
+      // (before signing in, OpenPassword doesn't know the server's address, where the Secret Key belongs)
+      if (state.phase !== "setup" && hasSecretKey(text)) {
+        if (Date.now() - secretKeyWarned < 15_000) return;
+        secretKeyWarned = Date.now();
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return ui.toast(t("OpenPassword stopped a Secret Key from being pasted here: only your own server needs it. Paste again to allow it."));
+      }
+      const el = e.composedPath()[0];
+      if (!state.pasteWarning || state.phase !== "unlocked" || !text || !(el instanceof HTMLInputElement) || el.type !== "password") return;
+      // the page gets nothing until the background has compared it with the saved passwords
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      void (async () => {
+        const r = await send("cs:pasteCheck", { password: text }).catch(() => null);
+        if (r?.savedFor && !(await ui.askPaste({ host: host(), savedFor: r.savedFor }))) return;
+        if (el.isConnected) insertText(el, text);
+      })();
     },
     true,
   );
@@ -422,7 +471,7 @@ function main() {
   }
 
   async function showPrompt(p: PromptInfo) {
-    if (!isTop) return;
+    if (!isTop || state?.hidden) return;
     ui.showPrompt(p, async (action, prompt, extra) => {
       try {
         const r = await send("cs:promptAction", { id: prompt.id, action, account: extra.account });
@@ -437,7 +486,7 @@ function main() {
 
   /** a submitted checkout / address form: offer to save the card and the address */
   function captureCardOrAddress(from: Element | null) {
-    if (!alive() || state?.isAppOrigin || state?.offerToSaveForms === false || state?.phase !== "unlocked") return;
+    if (!alive() || state?.isAppOrigin || state?.hidden || state?.offerToSaveForms === false || state?.phase !== "unlocked") return;
     const c = captureForm(from);
     if (!c.card && !c.identity) return;
     const key = JSON.stringify(c);
@@ -449,7 +498,7 @@ function main() {
   }
 
   function capture(from: Element | null) {
-    if (!alive() || state?.isAppOrigin || state?.offerToSave === false) return;
+    if (!alive() || state?.isAppOrigin || state?.hidden || state?.offerToSave === false) return;
     const scope = scopeFor(from);
     const pws = passwordFields(scope).filter((p) => p.value && classify(p) !== "otp");
     let username = "";
@@ -574,7 +623,12 @@ function main() {
       case "bg:fill":
         // the background checked this frame's origin; it may have navigated since
         if (msg.origin && msg.origin !== location.origin) sendResponse({ filled: 0 });
-        else sendResponse({ filled: doFill(msg.data, focusedField()) });
+        else {
+          const at = focusedField() ?? loginAnchor();
+          const filled = doFill(msg.data, focusedField());
+          sendResponse({ filled });
+          if (msg.signIn && filled && at) void signInAfterFill(at);
+        }
         return false;
       case "bg:fillForm": {
         if (msg.origin !== location.origin) {
@@ -637,38 +691,61 @@ function main() {
     const pw = passwordFields().find((p) => isVisible(p) && !isNewPasswordField(p));
     if (pw) return pw;
     const u = standaloneUsername(document);
-    return u && isVisible(u) ? u : null;
+    if (!u || !isVisible(u)) return null;
+    const step = stepOf(u);
+    return step === "yes" || (step === "maybe" && u.type === "email" && !!u.form && signInButton(u) !== null) ? u : null;
+  }
+
+  /** the button that signs in with this field's form (shared/signin.ts decides by the labels); null when none does */
+  function signInButton(anchor: HTMLInputElement): HTMLElement | null {
+    const form = anchor.form ?? anchor.closest("form");
+    const label = (b: HTMLElement) => ((b as HTMLInputElement).value || b.textContent || b.getAttribute("aria-label") || "").trim().slice(0, 80);
+    const buttons = [...(form ?? document).querySelectorAll<HTMLElement>('button, input[type="submit"], [role="button"]')].filter((b) => isVisible(b));
+    // without a form, only a button that says what it does
+    return buttons[pickSubmit(buttons.map((b) => ({ label: label(b), submit: !!form && (b as HTMLButtonElement).type === "submit" })))] ?? null;
   }
 
   /** clicks the page's own sign-in button, as a person would (frameworks that listen for clicks keep working) */
-  function submitFrom(anchor: HTMLInputElement) {
-    const scope: ParentNode = anchor.form ?? anchor.closest("form") ?? document;
-    const label = (b: HTMLElement) => ((b as HTMLInputElement).value || b.textContent || b.getAttribute("aria-label") || "").trim().toLowerCase();
-    const other = /\bwith\b|passkey|google|apple|facebook|microsoft|github|sso|forgot|create|sign ?up|register|cancel|back/;
-    const buttons = [...scope.querySelectorAll<HTMLElement>('button, input[type="submit"], [role="button"]')].filter((b) => isVisible(b) && !(b as HTMLButtonElement).disabled && !other.test(label(b)));
-    const pick =
-      buttons.find((b) => (b as HTMLButtonElement).type === "submit" && /sign|log|continue|next|submit/.test(label(b))) ??
-      buttons.find((b) => /^(sign ?in|log ?in|continue|next)\b/.test(label(b))) ??
-      buttons.find((b) => (b as HTMLButtonElement).type === "submit");
-    if (pick) pick.click();
-    else anchor.form?.requestSubmit?.();
+  async function submitFrom(anchor: HTMLInputElement) {
+    const from = location.href;
+    // a page still loading may not handle its form yet: the browser would then send it as is, even in the address
+    for (let i = 0; i < 40 && document.readyState !== "complete"; i++) await sleep(250);
+    await sleep(250);
+    // some buttons are only enabled once the page has noticed the filled fields
+    for (let i = 0; i < 8; i++) {
+      // gone, or the site went on by itself (many do after a one-time code)
+      if (!anchor.isConnected || !isVisible(anchor) || !anchor.value || location.href !== from) return;
+      const pick = signInButton(anchor);
+      if (!pick) break;
+      if (!(pick as HTMLButtonElement).disabled && pick.getAttribute("aria-disabled") !== "true") return pick.click();
+      await sleep(200);
+    }
+    if (!signInButton(anchor) && (anchor.form?.querySelectorAll('input[type="password"]').length ?? 0) === 1) anchor.form?.requestSubmit?.();
   }
 
   /** Sign in from the bar: fill, then submit. A first step (username only) remembers the login for the next page. */
-  async function signInWith(itemId: string, anchor: HTMLInputElement) {
+  async function signInWith(itemId: string, anchor: HTMLInputElement, submit = true) {
     try {
       const data = await send("cs:fill", { itemId });
       doFill(data, anchor);
       await send("cs:bar", data.password && !findTarget(anchor).password ? { op: "finish-set", itemId } : { op: "finish-clear" }).catch(() => {});
-      await sleep(250);
-      submitFrom(anchor);
+      if (submit) await submitFrom(anchor);
     } catch (e) {
       ui.toast(e instanceof Error ? e.message : t("Couldn't fill"));
     }
   }
 
+  /** "Open and fill": the popup opened this page for a login, so fill it as soon as its form is there */
+  async function fillOpened(itemId: string) {
+    for (let i = 0; i < 20 && alive(); i++) {
+      const anchor = loginAnchor();
+      if (anchor) return signInWith(itemId, anchor, !!state?.autoSignIn);
+      await sleep(600);
+    }
+  }
+
   async function showSignInBar(tries = 0) {
-    if (!alive()) return;
+    if (!alive() || state?.hidden) return;
     const anchor = loginAnchor();
     if (!anchor) {
       if (tries < 6) setTimeout(() => void showSignInBar(tries + 1), 800); // single-page sites draw the form late
@@ -681,6 +758,7 @@ function main() {
     const bar = ui.signInBar({
       title: first.title,
       username: first.username,
+      bottom: state?.barPosition === "bottom",
       others: rest.slice(0, 8).map((i) => ({ id: i.id, title: i.title, username: i.username })),
       onSignIn: (id) => void signInWith(id ?? first.id, loginAnchor() ?? anchor),
       onClose: () => void send("cs:bar", { op: "dismiss" }).catch(() => {}),
@@ -708,8 +786,7 @@ function main() {
       try {
         doFill(await send("cs:fill", { itemId }), pw);
         await send("cs:bar", { op: "finish-clear" }).catch(() => {});
-        await sleep(250);
-        submitFrom(pw);
+        await submitFrom(pw);
       } catch (e) {
         ui.toast(e instanceof Error ? e.message : t("Couldn't fill"));
       }
@@ -802,9 +879,11 @@ function main() {
 
   async function startSignInUi(st: ContentState, savePromptShown: boolean) {
     if (st.phase !== "unlocked") return;
+    const finish = await send("cs:bar", { op: "finish-get" }).catch(() => null);
+    if (finish?.itemId && finish.open) return fillOpened(finish.itemId);
+    if (st.hidden) return;
     if (st.offerToSave) watchOtpSetup();
     if (savePromptShown) return;
-    const finish = await send("cs:bar", { op: "finish-get" }).catch(() => null);
     if (finish?.itemId && st.signInBar) return watchFinish(finish.itemId);
     if (st.signInBar) void showSignInBar();
     void showAnnouncement();

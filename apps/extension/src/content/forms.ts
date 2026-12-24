@@ -24,7 +24,7 @@ import {
   type IdentityPart,
 } from "../shared/formfields.ts";
 import type { FormFillData } from "../shared/messages.ts";
-import { isVisible } from "./fields.ts";
+import { ignored, isVisible } from "./fields.ts";
 
 export type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -76,7 +76,7 @@ export function describe(el: Control): FieldDesc {
   };
 }
 
-const usable = (el: Control) => !el.disabled && !(el instanceof HTMLInputElement && el.readOnly) && !(el instanceof HTMLTextAreaElement && el.readOnly) && isVisible(el);
+const usable = (el: Control) => !el.disabled && !(el instanceof HTMLInputElement && el.readOnly) && !(el instanceof HTMLTextAreaElement && el.readOnly) && isVisible(el) && !ignored(el);
 
 export interface Scanned {
   els: Control[];

@@ -10,6 +10,37 @@ binaries, desktop installers and extension zips with that section as release not
 
 ## [Unreleased]
 
+### Added
+
+- Steam Guard codes, everywhere one-time passwords work (all apps, CLI, Go and Python SDKs): `steam://` secrets,
+  Steam's own setup links and `encoder=steam`. Imported `steam://` secrets showed no code before.
+- Search: "double quotes" look up an exact phrase.
+- Extension, pasting: a password saved for one website asks before it's pasted into another, and a Secret Key isn't
+  pasted into a website the first time.
+- Extension, filling: **Sign in automatically** (off by default), **Open and fill** from the popup, and typing in a
+  username field narrows the inline menu.
+- Extension popup: favorites and single vaults in the list, Watchtower notes on items, arrow keys and Enter,
+  ⌘C / Ctrl+C for the username and with Shift for the password. A keyboard command locks OpenPassword.
+- Extension settings: suggest cards, suggest addresses, passkeys on or off, sign-in bar at the top or bottom, hide
+  suggested passwords, and show OpenPassword again on every site it was hidden on.
+- Extension: passkeys work across the related websites a site lists (`/.well-known/webauthn`), and fields marked
+  `data-1p-ignore`, `data-op-ignore` or `data-opw-ignore` are left alone.
+
+### Changed
+
+- "Hide inline menu on this page" is now "Hide OpenPassword on this page": the sign-in bar and save prompts go too.
+- Suggested passwords in pages use your generator settings and fit the field's maximum length.
+
+### Fixed
+
+- A login saved on a port of its own (`nas.example.com:5001`) was suggested on every port of that host. New ones are
+  saved for that exact host and port; for older ones, set the website to "exact host" in the item.
+- The extension offered one-time codes in promo code, postcode and similar fields, and showed the sign-in bar for
+  newsletter and guest checkout forms.
+- The sign-in bar could press buttons such as "Send me a login link" or a CAPTCHA, didn't know most languages'
+  sign-in buttons, and could submit before the page had finished loading.
+- OpenPassword's badge and prompts no longer appear when a page is printed.
+
 ## [0.4.2] - 2026-12-16
 
 ### Fixed

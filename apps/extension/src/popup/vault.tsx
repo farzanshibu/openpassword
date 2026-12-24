@@ -1,5 +1,11 @@
 import {
   CATEGORY_MAP,
+  analyzeWatchtower,
+  estimateBits,
+  expiryStatus,
+  getPassword,
+  getUsername,
+  strengthFromBits,
   categoryName,
   formatOtp,
   isConcealedField,
@@ -21,7 +27,7 @@ import {
   type ItemUsageField,
 } from "@openpassword/core";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { displayHost, itemMatch, matchingLogins } from "../shared/match.ts";
+import { displayHost, isLoginLike, itemMatch, matchingLogins } from "../shared/match.ts";
 import { send, type FormsFound, type PopupUsage, type SocialEntry, type VaultSummary } from "../shared/messages.ts";
 import { ColoredPassword, Icon, ItemAvatar, useCopy } from "./ui.tsx";
 import { t, tn } from "@openpassword/core/i18n/index";
@@ -44,7 +50,14 @@ function ItemRow({ item, selected, onOpen }: { item: Item; selected?: boolean; o
     <div className={`row${selected ? " sel" : ""}`} role="option" aria-selected={!!selected} tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === "Enter" && onOpen()}>
       <ItemAvatar title={item.title} url={primaryUrl(item) ? normalizeUrl(primaryUrl(item)) : undefined} />
       <div className="txt">
-        <div className="t1">{item.title || t("Untitled")}</div>
+        <div className="t1">
+          {item.title || t("Untitled")}
+          {item.favorite && (
+            <span className="fav" role="img" aria-label={t("Favorite")}>
+              ★
+            </span>
+          )}
+        </div>
         <div className="t2">{itemSubtitle(item) || (CATEGORY_MAP[item.category] ? categoryName(CATEGORY_MAP[item.category]) : "")}</div>
       </div>
     </div>
@@ -90,24 +103,34 @@ export function useSuggestions(items: Item[], tab: ActiveTab | null, forms?: For
   return { active, suggestions, sorted };
 }
 
-export type Scope = "suggestions" | "all";
+/** what the list shows: what fits the page, everything, favorites, or one vault ("vault:<id>") */
+export type Scope = "suggestions" | "all" | "favorites" | `vault:${string}`;
+
+export const scopeItems = (scope: Scope, suggestions: Item[], sorted: Item[]): Item[] =>
+  scope === "suggestions" ? suggestions : scope === "favorites" ? sorted.filter((i) => i.favorite) : scope.startsWith("vault:") ? sorted.filter((i) => i.vaultId === scope.slice(6)) : sorted;
+
+/** a scope that still has something behind it (no suggestions here, a vault that's gone…), else everything */
+export const validScope = (scope: Scope, o: { hasSuggestions: boolean; hasFavorites: boolean; vaults: VaultSummary[] }): Scope =>
+  (scope === "suggestions" && !o.hasSuggestions) || (scope === "favorites" && !o.hasFavorites) || (scope.startsWith("vault:") && !o.vaults.some((v) => v.id === scope.slice(6))) ? "all" : scope;
 
 /** "Suggestions ⌃⌄": switches the list between what fits this page and everything */
-function ScopeMenu({ scope, onScope }: { scope: Scope; onScope: (s: Scope) => void }) {
+function ScopeMenu({ scope, options, vaults, onScope }: { scope: Scope; options: Scope[]; vaults: VaultSummary[]; onScope: (s: Scope) => void }) {
   const [open, setOpen] = useState(false);
-  const label = scope === "suggestions" ? t("Suggestions") : t("All Items");
+  const name = (s: Scope) => (s === "suggestions" ? t("Suggestions") : s === "favorites" ? t("Favorites") : s === "all" ? t("All Items") : (vaults.find((v) => v.id === s.slice(6))?.name ?? ""));
   return (
     <div className="scope-wrap" onMouseLeave={() => setOpen(false)}>
       <button className="scope" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name={scope === "suggestions" ? "wand" : "vault"} size={15} />
-        <span className="grow">{label}</span>
+        <span className="grow">{name(scope)}</span>
         <Icon name="updown" size={14} />
       </button>
       {open && (
         <div className="scope-pop" role="listbox">
-          {(["suggestions", "all"] as const).map((s) => (
+          {options.map((s) => (
             <button key={s} role="option" aria-selected={s === scope} className={s === scope ? "on" : ""} onClick={() => (onScope(s), setOpen(false))}>
-              {s === "suggestions" ? t("Suggestions") : t("All Items")}
+              <span className="grow" title={name(s)}>
+                {name(s)}
+              </span>
               {s === scope && <Icon name="check" size={14} />}
             </button>
           ))}
@@ -119,6 +142,7 @@ function ScopeMenu({ scope, onScope }: { scope: Scope; onScope: (s: Scope) => vo
 
 export function ItemList({
   items,
+  vaults,
   query,
   tab,
   forms,
@@ -130,6 +154,7 @@ export function ItemList({
   onSocial,
 }: {
   items: Item[];
+  vaults: VaultSummary[];
   query: string;
   tab: ActiveTab | null;
   /** card / address forms found in the tab's page */
@@ -146,7 +171,9 @@ export function ItemList({
   const results = useMemo(() => (query.trim() ? sorted.filter((i) => matchesQuery(i, query)) : sorted), [sorted, query]);
   const searching = !!query.trim();
   const hasSuggestions = suggestions.length > 0 || !!social?.length;
-  const shown: Scope = hasSuggestions ? scope : "all";
+  const hasFavorites = active.some((i) => i.favorite);
+  const shown = validScope(scope, { hasSuggestions, hasFavorites, vaults });
+  const options: Scope[] = [...(hasSuggestions ? (["suggestions"] as const) : []), "all", ...(hasFavorites ? (["favorites"] as const) : []), ...(vaults.length > 1 ? vaults.map((v): Scope => `vault:${v.id}`) : [])];
 
   if (!active.length)
     return (
@@ -160,7 +187,7 @@ export function ItemList({
 
   return (
     <>
-      <div className="list-head">{searching ? <span className="count">{tn("{count} result", "{count} results", results.length)}</span> : hasSuggestions ? <ScopeMenu scope={shown} onScope={onScope} /> : <span className="count">{t("All Items")}</span>}</div>
+      <div className="list-head">{searching ? <span className="count">{tn("{count} result", "{count} results", results.length)}</span> : options.length > 1 ? <ScopeMenu scope={shown} options={options} vaults={vaults} onScope={onScope} /> : <span className="count">{t("All Items")}</span>}</div>
       <div className="scroll" role="listbox">
         {!searching && shown === "suggestions" && (
           <>
@@ -170,7 +197,7 @@ export function ItemList({
             ))}
           </>
         )}
-        {(searching || shown === "all") && results.map((i) => <ItemRow key={i.id} item={i} selected={selectedId === i.id} onOpen={() => onOpen(i.id)} />)}
+        {(searching || shown !== "suggestions") && (searching ? results : scopeItems(shown, suggestions, sorted)).map((i) => <ItemRow key={i.id} item={i} selected={selectedId === i.id} onOpen={() => onOpen(i.id)} />)}
         {searching && !results.length && <div className="empty">{t("No items match “{query}”.", { query })}</div>}
       </div>
     </>
@@ -345,17 +372,54 @@ function FieldRow({ field, canReveal, onSignIn, onUsage }: { field: Field; canRe
   );
 }
 
+export const opensAndFills = (i: Item) => isLoginLike(i) && i.websites.some((w) => w.url && w.autofill !== "never" && /^https?:/i.test(normalizeUrl(w.url)));
+
+type AlertRow = { key: string; title: string; text: string; bad: boolean };
+
+/** Watchtower for one item, from what the popup has (breach lookups need the web app) */
+function itemAlerts(item: Item, items: Item[]): AlertRow[] {
+  const pw = getPassword(item);
+  const r = analyzeWatchtower(pw ? [item, ...items.filter((i) => i.id !== item.id && getPassword(i) === pw)] : [item], { strengthOf: (p) => strengthFromBits(estimateBits(p)) });
+  const has = (k: keyof typeof r.alerts) => r.alerts[k].some((i) => i.id === item.id);
+  const out: AlertRow[] = [];
+  if (has("reused")) out.push({ key: "reused", bad: true, title: t("Reused password"), text: t("Other items use this password too. Change it so one leak doesn't open them all.") });
+  if (has("weak")) out.push({ key: "weak", bad: true, title: t("Weak password"), text: t("This password is easy to guess. Change it to a generated one.") });
+  if (has("unsecured")) out.push({ key: "unsecured", bad: true, title: t("Unsecured website"), text: t("Its address starts with http://, so what you send isn't encrypted.") });
+  if (has("twoFactor")) out.push({ key: "twoFactor", bad: false, title: t("Two-factor authentication available"), text: t("Turn it on in the website's security settings, and OpenPassword offers to save the code.") });
+  if (has("expiring")) out.push({ key: "expiring", bad: true, title: expiryStatus(item) === "expired" ? t("Expired") : t("Expires soon"), text: "" });
+  return out;
+}
+
+function Alerts({ item, items }: { item: Item; items: Item[] }) {
+  const alerts = useMemo(() => itemAlerts(item, items), [item, items]);
+  return alerts.map((a) => (
+    <div key={a.key} className={a.bad ? "wt bad" : "wt"} role="note" data-alert={a.key}>
+      <strong>{a.title}</strong>
+      {a.text && <div>{a.text}</div>}
+    </div>
+  ));
+}
+
+/** copies the username or password for a keyboard shortcut; false when there's nothing (or nothing allowed) to copy */
+export function copyable(item: Item, vault: VaultSummary | undefined, what: "username" | "password"): string {
+  if (what === "username") return getUsername(item);
+  return vaultCan(vault, "view_and_copy_passwords") ? getPassword(item) : "";
+}
+
 export function ItemDetail({
   item,
+  items,
   vault,
   tab,
   serverUrl,
   banner,
   onBack,
   onFill,
+  onOpenFill,
   onSignIn,
 }: {
   item: Item;
+  items: Item[];
   vault: VaultSummary | undefined;
   tab: ActiveTab | null;
   serverUrl: string;
@@ -363,6 +427,8 @@ export function ItemDetail({
   /** narrow windows show the detail instead of the list: a way back */
   onBack?: () => void;
   onFill: () => void;
+  /** opens the login's website and fills it there */
+  onOpenFill: () => void;
   /** "Sign in with …" on the current page (only for items saved for it) */
   onSignIn?: (fieldId: string) => void;
 }) {
@@ -396,8 +462,8 @@ export function ItemDetail({
           </button>
         ) : (
           url && (
-            <button className="btn outline" onClick={() => chrome.tabs.create({ url: normalizeUrl(url) })}>
-              {t("Open website")}
+            <button className="btn outline" id="open-fill" onClick={opensAndFills(item) ? onOpenFill : () => chrome.tabs.create({ url: normalizeUrl(url) })}>
+              {opensAndFills(item) ? t("Open and fill") : t("Open website")}
             </button>
           )
         )}
@@ -428,6 +494,7 @@ export function ItemDetail({
             {t("You can fill this item, but you can't view or copy its passwords: “{vault}” doesn't allow it.", { vault: vault?.name ?? t("this vault") })}
           </div>
         )}
+        {canReveal && <Alerts item={item} items={items} />}
         {sections.map((s) => (
           <div key={s.id}>
             {s.title && <div className="section-label">{templateText(s.title)}</div>}

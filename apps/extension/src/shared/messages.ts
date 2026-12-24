@@ -17,11 +17,24 @@ export interface Settings {
   offerToSaveForms: boolean;
   /** a bar at the top of login pages: sign in with one click, and finish two-step sign-ins */
   signInBar: boolean;
+  /** where the sign-in bar goes */
+  barPosition: "top" | "bottom";
+  /** press the page's sign-in button after a login chosen in the menu or the popup was filled */
+  autoSignIn: boolean;
+  /** cards / addresses in the inline menu */
+  suggestCards: boolean;
+  suggestIdentities: boolean;
+  /** save passkeys and sign in with them (off: the browser handles them) */
+  passkeys: boolean;
+  /** warn when a saved password is pasted into another website */
+  pasteWarning: boolean;
+  /** show suggested passwords as dots */
+  hideGenerated: boolean;
   /** OpenPassword's own language; "system" follows the browser */
   language: LocaleSetting;
 }
 
-export const DEFAULT_SETTINGS: Settings = { autoLockMinutes: 10, inlineMenu: true, offerToSave: true, offerToSaveForms: true, signInBar: true, language: "system" };
+export const DEFAULT_SETTINGS: Settings = { autoLockMinutes: 10, inlineMenu: true, offerToSave: true, offerToSaveForms: true, signInBar: true, barPosition: "top", autoSignIn: false, suggestCards: true, suggestIdentities: true, passkeys: true, pasteWarning: true, hideGenerated: false, language: "system" };
 export const DEFAULT_SERVER_URL = "http://localhost:3000";
 
 export interface PublicState {
@@ -276,6 +289,12 @@ export interface ContentState {
   isAppOrigin: boolean;
   offerToSaveForms: boolean;
   signInBar: boolean;
+  barPosition: "top" | "bottom";
+  autoSignIn: boolean;
+  pasteWarning: boolean;
+  hideGenerated: boolean;
+  /** the person hid OpenPassword on this site: no badge, menu, bar or save prompts */
+  hidden: boolean;
   /** how many cards / identities can be filled (0 while locked) */
   cards: number;
   identities: number;
@@ -323,9 +342,13 @@ export interface Api {
   /** the inline menu on the tab's site: hidden? */
   inlineMenuHidden: { req: { tabId: number }; res: { host: string | null; hidden: boolean } };
   setInlineMenuHidden: { req: { tabId: number; hidden: boolean }; res: { host: string | null; hidden: boolean } };
+  /** on how many sites OpenPassword is hidden; `clear` shows it on all of them again */
+  hiddenSites: { req: { clear?: boolean }; res: { count: number } };
+  /** opens the login's website in a new tab and fills it there */
+  openAndFill: { req: { itemId: string }; res: object };
   saveSettings: { req: { settings: Partial<Settings> }; res: PublicState };
   clipboardCopied: { req: { hash: string }; res: object };
-  generate: { req: object; res: { password: string } };
+  generate: { req: { maxLength?: number }; res: { password: string } };
 
   // content scripts
   "cs:state": { req: object; res: ContentState };
@@ -333,13 +356,15 @@ export interface Api {
   "cs:messages": { req: object; res: { locale: Locale; messages: Catalog } };
   "cs:matches": { req: object; res: { phase: Phase; items: LoginSummary[]; social: SocialEntry[] } };
   "cs:fill": { req: { itemId: string }; res: FillData };
+  /** a password is about to be pasted: the website it's saved for, when that isn't this one */
+  "cs:pasteCheck": { req: { password: string }; res: { savedFor: string | null } };
   /** a page shows a one-time-password setup: the logins for this site it could be saved to, and saving it */
   "cs:otpItems": { req: object; res: { items: { id: string; title: string; username: string; hasOtp: boolean }[] } };
   "cs:otpSave": { req: { itemId: string; value: string }; res: { title: string } };
   /** the sign-in bar and "finish signing in": what to remember between the steps of a login, and the one-time announcement */
   "cs:bar": {
     req: { op: "finish-set"; itemId: string } | { op: "finish-get" } | { op: "finish-clear" } | { op: "dismissed" } | { op: "dismiss" } | { op: "announce" };
-    res: { itemId?: string | null; dismissed?: boolean; announce?: string | null };
+    res: { itemId?: string | null; open?: boolean; dismissed?: boolean; announce?: string | null };
   };
   /** SSH Key items for the menu on a code host's key page (nothing of the keys but type and fingerprint) */
   "cs:sshKeys": { req: object; res: { keys: { itemId: string; title: string; keyType: string; fingerprint: string }[] } };
@@ -407,7 +432,7 @@ export type Command = "fill-login" | "fill-card" | "fill-identity";
  * browsers without documentId targeting, like Firefox, need this check).
  */
 export type TabMsg =
-  | { type: "bg:fill"; data: FillData; origin?: string }
+  | { type: "bg:fill"; data: FillData; origin?: string; signIn?: boolean }
   | { type: "bg:fillPassword"; password: string }
   | { type: "bg:fillForm"; data: FormFillData; origin: string; chosen: boolean }
   | { type: "bg:detectForms" }

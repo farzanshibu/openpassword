@@ -199,7 +199,7 @@ for (const [i, data] of [utf8("-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVA
 }
 
 const totps = [];
-for (const input of ["JBSWY3DPEHPK3PXP", "jbsw y3dp-ehpk 3pxp", "otpauth://totp/ACME:alice@example.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=ACME&algorithm=SHA256&digits=8&period=60", "otpauth://totp/x?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA&algorithm=SHA512", "otpauth://hotp/x?secret=JBSWY3DPEHPK3PXP", "not base32!", "ABCD"]) {
+for (const input of ["JBSWY3DPEHPK3PXP", "jbsw y3dp-ehpk 3pxp", "otpauth://totp/ACME:alice@example.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=ACME&algorithm=SHA256&digits=8&period=60", "otpauth://totp/x?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA&algorithm=SHA512", "otpauth://hotp/x?secret=JBSWY3DPEHPK3PXP", "steam://GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "otpauth://totp/Steam:gabe?secret=JBSWY3DPEHPK3PXP", "steam://otpauth://totp/x", "not base32!", "ABCD"]) {
   const params = parseOtp(input);
   const codes = [];
   if (params) for (const now of [0, 59_000, 1_111_111_109_000, 1_234_567_890_000, 2_000_000_000_000]) codes.push({ now, ...(await totp(params, now)) });

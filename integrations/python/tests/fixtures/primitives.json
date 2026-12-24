@@ -398,6 +398,88 @@
    "codes": []
   },
   {
+   "input": "steam://GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+   "params": {
+    "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+    "algorithm": "SHA-1",
+    "digits": 5,
+    "period": 30,
+    "issuer": "Steam",
+    "steam": true
+   },
+   "codes": [
+    {
+     "now": 0,
+     "code": "GG5F5",
+     "remaining": 30
+    },
+    {
+     "now": 59000,
+     "code": "PV9M4",
+     "remaining": 1
+    },
+    {
+     "now": 1111111109000,
+     "code": "PY4YB",
+     "remaining": 1
+    },
+    {
+     "now": 1234567890000,
+     "code": "VHHQY",
+     "remaining": 30
+    },
+    {
+     "now": 2000000000000,
+     "code": "9N776",
+     "remaining": 10
+    }
+   ]
+  },
+  {
+   "input": "otpauth://totp/Steam:gabe?secret=JBSWY3DPEHPK3PXP",
+   "params": {
+    "secret": "JBSWY3DPEHPK3PXP",
+    "algorithm": "SHA-1",
+    "digits": 5,
+    "period": 30,
+    "issuer": "Steam",
+    "account": "gabe",
+    "steam": true
+   },
+   "codes": [
+    {
+     "now": 0,
+     "code": "VH8YJ",
+     "remaining": 30
+    },
+    {
+     "now": 59000,
+     "code": "2YXGV",
+     "remaining": 1
+    },
+    {
+     "now": 1111111109000,
+     "code": "CWDGV",
+     "remaining": 1
+    },
+    {
+     "now": 1234567890000,
+     "code": "K8G5W",
+     "remaining": 30
+    },
+    {
+     "now": 2000000000000,
+     "code": "HNCVQ",
+     "remaining": 10
+    }
+   ]
+  },
+  {
+   "input": "steam://otpauth://totp/x",
+   "params": null,
+   "codes": []
+  },
+  {
    "input": "not base32!",
    "params": null,
    "codes": []

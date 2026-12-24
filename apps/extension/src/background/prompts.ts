@@ -9,6 +9,8 @@ import { parseUrl, registrableDomain } from "../shared/match.ts";
 
 interface Pending {
   itemId: string;
+  /** "Open and fill": the whole login, not just the second step */
+  open?: boolean;
   site: string;
   until: number;
 }
@@ -45,7 +47,7 @@ export type BarRequest =
   | { op: "dismiss" }
   | { op: "announce" };
 
-export async function handleBar(m: BarRequest, tabId: number | undefined, url: string): Promise<{ itemId?: string | null; dismissed?: boolean; announce?: string | null }> {
+export async function handleBar(m: BarRequest, tabId: number | undefined, url: string): Promise<{ itemId?: string | null; open?: boolean; dismissed?: boolean; announce?: string | null }> {
   const site = siteOf(url);
   if (m.op === "announce") {
     const { announced } = (await chrome.storage.local.get("announced").catch(() => ({}))) as { announced?: string[] };
@@ -62,7 +64,7 @@ export async function handleBar(m: BarRequest, tabId: number | undefined, url: s
       return {};
     case "finish-get": {
       const p = mem.pending[tabId];
-      return { itemId: p && p.site === site ? p.itemId : null };
+      return p && p.site === site ? { itemId: p.itemId, open: !!p.open } : { itemId: null };
     }
     case "finish-clear":
       delete mem.pending[tabId];
@@ -75,6 +77,13 @@ export async function handleBar(m: BarRequest, tabId: number | undefined, url: s
       await save(mem);
       return {};
   }
+}
+
+/** the login to fill once the tab shows its website (only on that site) */
+export async function openPending(tabId: number, itemId: string, url: string) {
+  const mem = await load();
+  mem.pending[tabId] = { itemId, open: true, site: siteOf(url), until: Date.now() + FINISH_MS };
+  await save(mem);
 }
 
 export async function forgetTab(tabId: number) {

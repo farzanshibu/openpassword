@@ -15,7 +15,8 @@ const SEPARATORS: [WordSeparator, string][] = [
   ["digitsSymbols", msg("Digits and symbols")],
 ];
 
-export function Generator({ tab }: { tab: ActiveTab | null }) {
+export function Generator({ tab, hide }: { tab: ActiveTab | null; hide: boolean }) {
+  const [reveal, setReveal] = useState(false);
   const [opts, setOpts] = useState<GeneratorOptions>(DEFAULT_GENERATOR);
   const [value, setValue] = useState(() => generatePassword(DEFAULT_GENERATOR));
   const copy = useCopy();
@@ -50,7 +51,12 @@ export function Generator({ tab }: { tab: ActiveTab | null }) {
   return (
     <div className="gen">
       <div className="gen-out" aria-live="polite">
-        <ColoredPassword value={value} />
+        {hide && !reveal ? <span className="mono">••••••••••••</span> : <ColoredPassword value={value} />}
+        {hide && (
+          <button className="iconbtn small" title={reveal ? t("Hide") : t("Reveal")} aria-label={reveal ? t("Hide") : t("Reveal")} onClick={() => setReveal(!reveal)}>
+            <Icon name={reveal ? "eyeOff" : "eye"} />
+          </button>
+        )}
       </div>
       <div>
         <div className="strength">

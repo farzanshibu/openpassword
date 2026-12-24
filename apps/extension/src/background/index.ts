@@ -2,17 +2,17 @@
  * OpenPassword background (Chrome: service worker; Firefox and Safari: non-persistent background page):
  * message API, auto-lock, periodic sync, keyboard commands.
  */
-import { DEFAULT_GENERATOR, generatePassword, vaultPermissions, type ItemUsageField } from "@openpassword/core";
+import { vaultPermissions, type ItemUsageField } from "@openpassword/core";
 import { ExtError, type Command, type Msg, type MsgType, type Reply, type TabMsg } from "../shared/messages.ts";
 import { popupItem } from "../shared/vaultrules.ts";
-import { captured, fillForSender, fillPasswordInTab, fillTab, isAppOrigin, matchesFor, pendingPrompt, promptAction, saveLoginFromTab, senderOrigin, senderUrl } from "./autofill.ts";
+import { captured, fillForSender, fillPasswordInTab, fillTab, isAppOrigin, matchesFor, openAndFill, pendingPrompt, promptAction, savedElsewhere, saveLoginFromTab, senderOrigin, senderUrl } from "./autofill.ts";
 import { CLIPBOARD_ALARM, clearClipboard, scheduleClear } from "./clipboard.ts";
 import { capturedForm, fillFormInTab, formCounts, formItems, formsInTab } from "./forms.ts";
 import { iconsFor } from "./icons.ts";
-import { hideHost, isMenuHidden, setMenuHidden } from "./menuhide.ts";
+import { clearHidden, hiddenCount, hideHost, isMenuHidden, setMenuHidden } from "./menuhide.ts";
 import { otpItems, otpSave } from "./otpsetup.ts";
 import { forgetTab, handleBar } from "./prompts.ts";
-import { createMenus, listenMenus } from "./menus.ts";
+import { createMenus, generated, listenMenus } from "./menus.ts";
 import { siteShown, socialAccount, socialEntriesFor, socialIntent, socialSignInTab } from "./social.ts";
 import { confirmDone, confirmGet as uiConfirmGet, uiClose, uiGet, uiOpen, uiResult, uiSize, uiUpdate } from "./uiframes.ts";
 import { beginCreate, beginGet, cancelRequest, confirmCreate, confirmGet } from "./passkeys.ts";
@@ -168,6 +168,15 @@ const popupOnly: Partial<Record<MsgType, Handler>> = {
     chrome.tabs.sendMessage(tabId, { type: "bg:locked" } satisfies TabMsg).catch(() => {});
     return { host, hidden };
   },
+  hiddenSites: async (m) => {
+    if ((m as Msg<"hiddenSites">).clear) await clearHidden();
+    return { count: await hiddenCount() };
+  },
+  openAndFill: async (m) => {
+    if (phase() !== "unlocked") throw new ExtError(t("OpenPassword is locked."), "locked");
+    await openAndFill((m as Msg<"openAndFill">).itemId);
+    return {};
+  },
   fillPassword: async (m) => {
     const { tabId, password } = m as Msg<"fillPassword">;
     return { filled: await fillPasswordInTab(tabId, password) };
@@ -185,17 +194,27 @@ const popupOnly: Partial<Record<MsgType, Handler>> = {
 };
 
 const fromContent: Partial<Record<MsgType, Handler>> = {
-  generate: () => ({ password: generatePassword(DEFAULT_GENERATOR) }),
-  "cs:state": async (_m, s) => ({
-    phase: phase(),
-    locale: getLocale(),
-    inlineMenu: S.settings.inlineMenu && !(await isMenuHidden(hideHost(s.tab?.url))),
-    offerToSave: S.settings.offerToSave,
-    offerToSaveForms: S.settings.offerToSaveForms,
-    signInBar: S.settings.signInBar !== false,
-    isAppOrigin: isAppOrigin(senderOrigin(s)),
-    ...formCounts(),
-  }),
+  generate: async (m) => ({ password: await generated(Number((m as Msg<"generate">).maxLength) || 0) }),
+  "cs:state": async (_m, s) => {
+    const hidden = await isMenuHidden(hideHost(s.tab?.url));
+    const counts = formCounts();
+    return {
+      phase: phase(),
+      locale: getLocale(),
+      hidden,
+      inlineMenu: S.settings.inlineMenu && !hidden,
+      offerToSave: S.settings.offerToSave,
+      offerToSaveForms: S.settings.offerToSaveForms,
+      signInBar: S.settings.signInBar !== false,
+      barPosition: S.settings.barPosition,
+      autoSignIn: S.settings.autoSignIn,
+      pasteWarning: S.settings.pasteWarning,
+      hideGenerated: S.settings.hideGenerated,
+      isAppOrigin: isAppOrigin(senderOrigin(s)),
+      cards: S.settings.suggestCards ? counts.cards : 0,
+      identities: S.settings.suggestIdentities ? counts.identities : 0,
+    };
+  },
   "cs:messages": async () => ({ locale: getLocale(), messages: await loadMessages(getLocale()) }),
   "cs:matches": async (_m, s) => {
     const unlocked = phase() === "unlocked";
@@ -205,6 +224,7 @@ const fromContent: Partial<Record<MsgType, Handler>> = {
     if (phase() !== "unlocked") throw new ExtError(t("OpenPassword is locked."), "locked");
     return fillForSender(s, (m as Msg<"cs:fill">).itemId);
   },
+  "cs:pasteCheck": (m, s) => ({ savedFor: savedElsewhere(senderUrl(s), String((m as Msg<"cs:pasteCheck">).password ?? "")) }),
   "cs:otpItems": (_m, s) => otpItems(s),
   "cs:otpSave": (m, s) => otpSave(s, (m as Msg<"cs:otpSave">).itemId, (m as Msg<"cs:otpSave">).value),
   "cs:bar": async (m, s) => {
@@ -309,6 +329,7 @@ const NO_ITEMS = new Set<MsgType>([
   "cs:socialAccount",
   "inlineMenuHidden",
   "setInlineMenuHidden",
+  "hiddenSites",
   "cs:uiOpen",
   "cs:uiUpdate",
   "cs:uiClose",
@@ -317,7 +338,7 @@ const NO_ITEMS = new Set<MsgType>([
   "ui:confirmGet",
 ]);
 /** requests that mean someone is using OpenPassword (for auto-lock where there's no idle API) */
-const ACTIVITY = new Set<MsgType>(["state", "items", "fillTab", "fillPassword", "cs:fill", "cs:bar", "cs:otpSave", "cs:fillForm", "cs:promptAction", "pk:createConfirm", "pk:getConfirm", "socialSignIn", "saveLoginFromTab", "cs:socialUsed", "cs:sshPublicKey"]);
+const ACTIVITY = new Set<MsgType>(["state", "items", "fillTab", "fillPassword", "cs:fill", "cs:bar", "cs:otpSave", "cs:fillForm", "cs:promptAction", "pk:createConfirm", "pk:getConfirm", "socialSignIn", "saveLoginFromTab", "cs:socialUsed", "cs:sshPublicKey", "openAndFill"]);
 
 async function handle(msg: Msg, sender: chrome.runtime.MessageSender): Promise<unknown> {
   await ready;
@@ -426,8 +447,19 @@ chrome.idle?.onStateChanged.addListener(async (state) => {
   if (phase() === "unlocked" && state !== "active" && autoLockMinutes() > 0) await lock();
 });
 
+/** pages stop showing what they had open */
+async function lockNow() {
+  await lock();
+  for (const tab of await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] })) if (tab.id) chrome.tabs.sendMessage(tab.id, { type: "bg:locked" } satisfies TabMsg).catch(() => {});
+}
+
 const COMMANDS = new Set<string>(["fill-login", "fill-card", "fill-identity"]);
 chrome.commands?.onCommand.addListener(async (command, tab) => {
+  if (command === "lock") {
+    await ready;
+    if (phase() === "unlocked") await lockNow();
+    return;
+  }
   if (!COMMANDS.has(command)) return;
   const t = tab?.id ? tab : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
   if (!t?.id) return;

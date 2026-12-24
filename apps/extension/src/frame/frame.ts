@@ -66,6 +66,8 @@ const seen = () => verified && visible && performance.now() - visibleSince > 250
 
 let spec: UiSpec | null = null;
 let selected: string | null = null;
+/** the menu row selected with the arrow keys */
+let sel = -1;
 let input: HTMLInputElement | null = null;
 
 /**
@@ -198,7 +200,10 @@ function render(next: UiSpec) {
   // a new dialog starts from its own default choice; updates of the same dialog keep the person's choice
   if (next.type === "dialog" && (spec?.type !== "dialog" || spec.label !== next.label || spec.title !== next.title)) selected = next.selected ?? null;
   spec = next;
-  if (next.type === "menu") renderMenu(next);
+  if (next.type === "menu") {
+    sel = -1; // typing narrowed the list
+    renderMenu(next);
+  }
   else if (next.type === "dialog") renderDialog(next);
   else root.replaceChildren(h("div", { class: "card" }, h("div", { class: "ok", role: "status" }, icon("check", 18), h("span", {}, next.text))));
   // keep the keyboard focus where it was across updates
@@ -268,7 +273,6 @@ document.addEventListener("keydown", (e) => {
 // ───────────────────────────── start ─────────────────────────────
 
 /** arrow keys typed in the page's field (relayed: the focus stays in the page) */
-let sel = -1;
 function keyFromPage(key: string) {
   if (spec?.type !== "menu") return;
   const list = rows();

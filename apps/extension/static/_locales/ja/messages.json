@@ -10,5 +10,8 @@
   },
   "cmdFillIdentity": {
     "message": "最近使った住所（個人情報）を入力"
+  },
+  "cmdLock": {
+    "message": "OpenPassword をロック"
   }
 }

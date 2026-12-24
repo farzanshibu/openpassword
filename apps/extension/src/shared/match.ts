@@ -1,5 +1,5 @@
 /** Which saved logins belong to a page, honouring each website's autofill behaviour. */
-import { allFields, getOtpField, getPassword, getUsername, iconDomain, isLocalhost, itemState, normalizeUrl, primaryUrl, type Item, type Website } from "@openpassword/core";
+import { allFields, getOtpField, getPassword, getUsername, iconDomain, isLocalhost, newWebsite, itemState, normalizeUrl, primaryUrl, type Item, type Website } from "@openpassword/core";
 import { isPublicSuffix, registrableDomain } from "./psl.ts";
 
 export { isPublicSuffix, registrableDomain };
@@ -18,6 +18,14 @@ const stripWww = (h: string) => h.toLowerCase().replace(/^www\./, "");
 export function displayHost(url: string): string {
   const u = parseUrl(url);
   return u ? stripWww(u.hostname) : url;
+}
+
+/**
+ * The website a newly saved login gets. On a port of its own (nas.example.com:5001) it only fills on that exact host
+ * and port: other ports are usually other services.
+ */
+export function websiteFor(origin: string): Website {
+  return { ...newWebsite(origin), label: "website", ...(parseUrl(origin)?.port ? { autofill: "exact" as const } : {}) };
 }
 
 export type MatchQuality = 0 | 1 | 2; // 0 = no match, 1 = subdomain, 2 = same host

@@ -129,7 +129,7 @@ async function convert(item: Item, warnings: ImportNote[]): Promise<CxfItem> {
       warnings.push({ title: item.title, message: t("The one-time password \"{label}\" isn't a TOTP secret and was left out.", { label: f.label }) });
       continue;
     }
-    const c: CxfCredential = { type: "totp", secret: otp.secret, period: otp.period, digits: otp.digits, algorithm: otp.algorithm.replace("-", "").toLowerCase() };
+    const c: CxfCredential = { type: "totp", secret: otp.secret, period: otp.period, digits: otp.digits, algorithm: otp.steam ? "steam" : otp.algorithm.replace("-", "").toLowerCase() };
     if (otp.account) c.username = otp.account;
     if (otp.issuer) c.issuer = otp.issuer;
     creds.push(c);

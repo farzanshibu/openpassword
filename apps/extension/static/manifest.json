@@ -51,6 +51,10 @@
     },
     "fill-identity": {
       "description": "__MSG_cmdFillIdentity__"
-    }
+    },
+    "lock": {
+      "description": "__MSG_cmdLock__"
+    },
+    "_execute_action": {}
   }
 }

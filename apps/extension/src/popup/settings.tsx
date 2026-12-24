@@ -1,5 +1,6 @@
 import { send, type PublicState, type Settings as SettingsT } from "../shared/messages.ts";
 import { platform } from "../shared/platform.ts";
+import { useEffect, useState } from "react";
 import { Icon, Switch, whenText } from "./ui.tsx";
 import { LOCALES, t, tn, type LocaleSetting } from "@openpassword/core/i18n/index";
 import { dateLocale, initI18n } from "../shared/i18n.ts";
@@ -14,6 +15,9 @@ export function Settings({ state, onState, onSignOut }: { state: PublicState; on
     onState(next);
   };
   const s = state.settings;
+  /** sites OpenPassword is hidden on (only their number is known: they're stored as hashes) */
+  const [hidden, setHidden] = useState(0);
+  useEffect(() => void send("hiddenSites", {}).then((r) => setHidden(r.count), () => {}), []);
   const policy = state.policyAutoLockMinutes;
   const shortcut = /Mac/i.test(navigator.platform) ? "⌘⇧X" : "Ctrl+Shift+X";
   return (
@@ -33,6 +37,20 @@ export function Settings({ state, onState, onSignOut }: { state: PublicState; on
             ))}
           </select>
         </div>
+        <div className="opt">
+          <div>
+            <div className="lab">{t("Warn about pasted passwords")}</div>
+            <div className="desc">{t("Ask first when a password saved for one website is pasted into another")}</div>
+          </div>
+          <Switch label={t("Warn about pasted passwords")} checked={s.pasteWarning} onChange={(v) => save({ pasteWarning: v })} />
+        </div>
+        <div className="opt">
+          <div>
+            <div className="lab">{t("Hide suggested passwords")}</div>
+            <div className="desc">{t("Show new passwords as dots in the menu and the generator")}</div>
+          </div>
+          <Switch label={t("Hide suggested passwords")} checked={s.hideGenerated} onChange={(v) => save({ hideGenerated: v })} />
+        </div>
       </div>
       <div className="section-label">{t("Autofill")}</div>
       <div className="group">
@@ -45,11 +63,50 @@ export function Settings({ state, onState, onSignOut }: { state: PublicState; on
         </div>
         <div className="opt">
           <div>
+            <div className="lab">{t("Suggest credit cards")}</div>
+            <div className="desc">{t("In card fields")}</div>
+          </div>
+          <Switch label={t("Suggest credit cards")} checked={s.suggestCards} onChange={(v) => save({ suggestCards: v })} />
+        </div>
+        <div className="opt">
+          <div>
+            <div className="lab">{t("Suggest addresses")}</div>
+            <div className="desc">{t("In address and name fields")}</div>
+          </div>
+          <Switch label={t("Suggest addresses")} checked={s.suggestIdentities} onChange={(v) => save({ suggestIdentities: v })} />
+        </div>
+        <div className="opt">
+          <div>
+            <div className="lab">{t("Save and use passkeys")}</div>
+            <div className="desc">{t("When off, your browser handles passkeys")}</div>
+          </div>
+          <Switch label={t("Save and use passkeys")} checked={s.passkeys} onChange={(v) => save({ passkeys: v })} />
+        </div>
+        <div className="opt">
+          <div>
+            <div className="lab">{t("Sign in automatically")}</div>
+            <div className="desc">{t("Press the sign-in button after filling a login you chose")}</div>
+          </div>
+          <Switch label={t("Sign in automatically")} checked={s.autoSignIn} onChange={(v) => save({ autoSignIn: v })} />
+        </div>
+        <div className="opt">
+          <div>
             <div className="lab">{t("Show the sign-in bar")}</div>
             <div className="desc">{t("A bar at the top of login pages to sign in with one click, and to finish two-step sign-ins")}</div>
           </div>
           <Switch label={t("Show the sign-in bar")} checked={s.signInBar !== false} onChange={(v) => save({ signInBar: v })} />
         </div>
+        {s.signInBar !== false && (
+          <div className="opt">
+            <div>
+              <div className="lab">{t("Sign-in bar position")}</div>
+            </div>
+            <select className="select" value={s.barPosition} onChange={(e) => save({ barPosition: e.target.value as SettingsT["barPosition"] })} aria-label={t("Sign-in bar position")}>
+              <option value="top">{t("Top")}</option>
+              <option value="bottom">{t("Bottom")}</option>
+            </select>
+          </div>
+        )}
         <div className="opt">
           <div>
             <div className="lab">{t("Offer to save logins")}</div>
@@ -64,6 +121,17 @@ export function Settings({ state, onState, onSignOut }: { state: PublicState; on
           </div>
           <Switch label={t("Offer to save cards and addresses")} checked={s.offerToSaveForms ?? true} onChange={(v) => save({ offerToSaveForms: v })} />
         </div>
+        {hidden > 0 && (
+          <div className="opt">
+            <div>
+              <div className="lab">{t("Hidden on websites")}</div>
+              <div className="desc">{tn("OpenPassword is hidden on {count} website", "OpenPassword is hidden on {count} websites", hidden)}</div>
+            </div>
+            <button className="linkbtn" id="show-everywhere" onClick={() => void send("hiddenSites", { clear: true }).then((r) => setHidden(r.count))}>
+              {t("Show on all")}
+            </button>
+          </div>
+        )}
         <div className="opt">
           <div>
             <div className="lab">{t("Keyboard shortcut")}</div>

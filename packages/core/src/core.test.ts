@@ -15,10 +15,10 @@ import {
 } from "./crypto.ts";
 import { toBase32, utf8 } from "./encoding.ts";
 import { generatePassword, DEFAULT_GENERATOR } from "./generator.ts";
-import { parseOtp, totp } from "./totp.ts";
+import { buildOtpUri, parseOtp, totp } from "./totp.ts";
 import { exportCsv, importCsv, parseCsv } from "./csv.ts";
 import { generateEd25519, inspectSshKey } from "./ssh.ts";
-import { buildTagTree, getPassword, newItem, passwordHistory, withHistory } from "./items.ts";
+import { buildTagTree, getPassword, matchesQuery, newItem, passwordHistory, withHistory } from "./items.ts";
 import { analyzeWatchtower } from "./watchtower.ts";
 import { estimateBits, strengthFromBits } from "./strength.ts";
 
@@ -206,4 +206,30 @@ test("attachments: the recorded SHA-256 must match what comes back", async () =>
   await assert.rejects(decryptFile(key, flipped, { sha256 }), AttachmentIntegrityError);
   await assert.rejects(decryptFile(key, enc.slice(0, 20), { sha256 }), AttachmentIntegrityError);
   await assert.rejects(decryptFile(key, enc, {}), AttachmentIntegrityError);
+});
+
+test("Steam Guard codes: steam://, Steam's own setup link and encoder=steam", async () => {
+  const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+  // RFC 6238 at 59 s gives the truncated value 1094287082 → five characters of Steam's alphabet
+  let left = 1094287082;
+  let want = "";
+  for (let i = 0; i < 5; i++, left = Math.floor(left / 26)) want += "23456789BCDFGHJKMNPQRTVWXY"[left % 26];
+  for (const uri of [`steam://${secret}`, `otpauth://totp/Steam:gabe?secret=${secret}&issuer=Steam`, `otpauth://totp/x?secret=${secret}&encoder=steam`]) {
+    const p = parseOtp(uri)!;
+    assert.equal(p.digits, 5, uri);
+    assert.equal((await totp(p, 59_000)).code, want, uri);
+    assert.equal((await totp(parseOtp(buildOtpUri(p))!, 59_000)).code, want);
+  }
+  assert.equal(parseOtp("steam://otpauth://totp/x"), null);
+  assert.equal(parseOtp("steam://"), null);
+  assert.equal(parseOtp(`otpauth://totp/Steamboat:x?secret=${secret}`)!.steam, undefined);
+});
+
+test("search: double quotes look up an exact phrase", () => {
+  const item = { ...newItem("LOGIN", "v"), title: "Router at 10.1.2.3", notes: "blue door code" };
+  assert.ok(matchesQuery(item, "code blue"));
+  assert.ok(matchesQuery(item, '"10.1.2.3"'));
+  assert.ok(matchesQuery(item, '"blue door" router'));
+  assert.ok(!matchesQuery(item, '"door blue"'));
+  assert.ok(matchesQuery(item, '"blue do'), "a quote still being typed");
 });

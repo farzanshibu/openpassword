@@ -5,8 +5,8 @@ import { SignIn, TwoFactor, Unlock } from "./auth.tsx";
 import { ApproveDevice, DeviceLink, usePendingDevices } from "./sso.tsx";
 import { Generator } from "./generator.tsx";
 import { Settings } from "./settings.tsx";
-import { Icon, Logo, OfflineBar, Spinner, Toaster, toast } from "./ui.tsx";
-import { ItemDetail, ItemList, useSuggestions, type ActiveTab, type Scope } from "./vault.tsx";
+import { Icon, Logo, OfflineBar, Spinner, Toaster, toast, useCopy } from "./ui.tsx";
+import { ItemDetail, ItemList, copyable, opensAndFills, scopeItems, useSuggestions, validScope, type ActiveTab, type Scope } from "./vault.tsx";
 import { t } from "@openpassword/core/i18n/index";
 
 const params = new URLSearchParams(location.search);
@@ -46,6 +46,9 @@ export function App() {
     return () => removeEventListener("resize", on);
   }, []);
   const [query, setQuery] = useState("");
+  const copy = useCopy();
+  /** what the keyboard acts on: the item shown on the right, and the list on the left */
+  const keys = useRef<{ item?: Item; list: Item[]; fillsHere: boolean }>({ list: [], fillsHere: false });
   const [menu, setMenu] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [forms, setForms] = useState<FormsFound | null>(null);
@@ -174,7 +177,7 @@ export function App() {
     try {
       const r = await send("setInlineMenuHidden", { tabId: tab.id, hidden: !menuHidden.hidden });
       setMenuHidden(r);
-      toast(r.hidden ? t("Inline menu hidden on {host}", { host: r.host ?? "" }) : t("Inline menu shown on {host}", { host: r.host ?? "" }));
+      toast(r.hidden ? t("OpenPassword is hidden on {host}", { host: r.host ?? "" }) : t("OpenPassword is shown on {host}", { host: r.host ?? "" }));
     } catch (e) {
       toast(e instanceof Error ? e.message : t("Couldn't change that"));
     }
@@ -203,6 +206,52 @@ export function App() {
       toast(e instanceof Error ? e.message : t("Couldn't fill"));
     }
   };
+
+  const openAndFill = async (id: string) => {
+    try {
+      await send("openAndFill", { itemId: id });
+      window.close();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : t("Couldn't fill"));
+    }
+  };
+
+  /** in the search field: ↑ ↓ move through the list, Enter fills the item (or opens its website and fills it there) */
+  const onSearchKey = (e: React.KeyboardEvent) => {
+    const { item: at, list, fillsHere } = keys.current;
+    if (e.key === "Escape" && query) {
+      e.preventDefault();
+      setQuery("");
+    } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && list.length) {
+      e.preventDefault();
+      const i = list.findIndex((x) => x.id === at?.id);
+      const n = list.length;
+      setItemId(list[i < 0 ? 0 : (i + (e.key === "ArrowDown" ? 1 : n - 1)) % n].id);
+    } else if (e.key === "Enter" && at && !narrow && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      if (fillsHere) void fill(at.id);
+      else if (opensAndFills(at)) void openAndFill(at.id);
+    }
+  };
+
+  /** ⌘C / Ctrl+C copies the username, with Shift the password (unless text is selected) */
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "c" || view !== "items") return;
+      const at = keys.current.item;
+      const box = document.activeElement;
+      const selected = String(getSelection() ?? "") || (box instanceof HTMLInputElement && box.selectionStart !== box.selectionEnd);
+      if (!at || (selected && !e.shiftKey)) return;
+      const what = e.shiftKey ? "password" : "username";
+      const value = copyable(at, data?.vaults.find((v) => v.id === at.vaultId), what);
+      if (!value) return;
+      e.preventDefault();
+      void copy(value, what === "password" ? t("Password copied") : t("Username copied"));
+      void send("usage", { itemId: at.id, action: "copy", field: what }).catch(() => {});
+    };
+    addEventListener("keydown", on);
+    return () => removeEventListener("keydown", on);
+  }, [view, data, copy]);
 
   if (!state)
     return (
@@ -272,6 +321,13 @@ export function App() {
   const defaultId = narrow ? null : query.trim() ? (found[0]?.id ?? null) : (suggestions[0]?.id ?? sorted[0]?.id ?? null);
   const shownId = view === "items" ? (itemId && (narrow || !query.trim() || found.some((i) => i.id === itemId)) ? itemId : defaultId) : null;
   const item = shownId ? data?.items.find((i) => i.id === shownId) : undefined;
+  const vaults = data?.vaults ?? [];
+  const scopeNow = validScope(scope, { hasSuggestions: suggestions.length > 0 || social.length > 0, hasFavorites: sorted.some((i) => i.favorite), vaults });
+  keys.current = {
+    item,
+    list: query.trim() ? found : scopeItems(scopeNow, suggestions, sorted),
+    fillsHere: !!item && suggestions.some((i) => i.id === item.id),
+  };
   const lock = async () => {
     await send("lock");
     setData(null);
@@ -317,11 +373,13 @@ export function App() {
   const detail = item && (
     <ItemDetail
       item={item}
+      items={data?.items ?? []}
       vault={data?.vaults.find((v) => v.id === item.vaultId)}
       tab={tab}
       serverUrl={state.serverUrl}
       onBack={narrow ? () => setItemId(null) : undefined}
       onFill={() => fill(item.id)}
+      onOpenFill={() => void openAndFill(item.id)}
       onSignIn={(fieldId) => void signInWith(item.id, fieldId)}
     />
   );
@@ -354,7 +412,7 @@ export function App() {
                   placeholder={t("Search OpenPassword")}
                   aria-label={t("Search")}
                   autoFocus
-                  onKeyDown={(e) => e.key === "Escape" && query && (e.preventDefault(), setQuery(""))}
+                  onKeyDown={onSearchKey}
                 />
                 {syncing && <Spinner size={12} />}
               </label>
@@ -399,7 +457,7 @@ export function App() {
                 )}
                 {menuHidden?.host && (
                   <button id="toggle-inline" onClick={toggleInlineMenu}>
-                    <Icon name="eyeOff" size={14} /> {menuHidden.hidden ? t("Show inline menu on this page") : t("Hide inline menu on this page")}
+                    <Icon name="eyeOff" size={14} /> {menuHidden.hidden ? t("Show OpenPassword on this page") : t("Hide OpenPassword on this page")}
                   </button>
                 )}
                 <hr />
@@ -418,6 +476,7 @@ export function App() {
               <aside className="pane-list">
                 <ItemList
                   items={data?.items ?? []}
+                  vaults={vaults}
                   query={query}
                   tab={tab}
                   forms={forms}
@@ -444,7 +503,7 @@ export function App() {
           )}
           {view === "generator" && (
             <div className="view">
-              <Generator tab={tab} />
+              <Generator tab={tab} hide={state.settings.hideGenerated} />
             </div>
           )}
           {view === "settings" && (

@@ -10,5 +10,8 @@
   },
   "cmdFillIdentity": {
     "message": "Zuletzt verwendete Adresse (Identität) ausfüllen"
+  },
+  "cmdLock": {
+    "message": "OpenPassword sperren"
   }
 }

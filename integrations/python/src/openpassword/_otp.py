@@ -6,11 +6,12 @@ import hashlib
 import hmac
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from urllib.parse import parse_qsl, urlsplit
 
 from ._encoding import _JS_SPACE, from_base32, js_trim
 
+_STEAM = "23456789BCDFGHJKMNPQRTVWXY"
 _HASHES = {"SHA-1": hashlib.sha1, "SHA-256": hashlib.sha256, "SHA-512": hashlib.sha512}
 
 
@@ -22,6 +23,7 @@ class OtpParams:
     period: int
     issuer: str | None = None
     account: str | None = None
+    steam: bool = False  # Steam Guard: five characters of Steam's own alphabet
 
     def __repr__(self) -> str:
         return f"OtpParams(algorithm={self.algorithm!r}, digits={self.digits}, period={self.period})"
@@ -87,6 +89,10 @@ def parse_otp(text: str) -> OtpParams | None:
     raw = js_trim(text)
     if not raw:
         return None
+    if raw.lower().startswith("steam://"):
+        rest = raw[len("steam://") :]
+        p = None if "://" in rest else parse_otp(rest.removesuffix("/"))
+        return replace(p, digits=5, issuer="Steam", steam=True) if p else None
     if raw.lower().startswith("otpauth://"):
         try:
             u = urlsplit(raw)
@@ -104,13 +110,16 @@ def parse_otp(text: str) -> OtpParams | None:
             else:
                 label_issuer, account = None, label
             from_base32(secret)  # validate
+            issuer = search_param(u.query, "issuer") or label_issuer or None
+            steam = (search_param(u.query, "encoder") or "").lower() == "steam" or (issuer or "").lower() == "steam"
             return OtpParams(
                 secret="".join(ch for ch in secret.upper() if ch not in _JS_SPACE),
                 algorithm="SHA-256" if alg == "SHA256" else "SHA-512" if alg == "SHA512" else "SHA-1",
-                digits=_int_or(_js_number(search_param(u.query, "digits")), 6),
+                digits=5 if steam else _int_or(_js_number(search_param(u.query, "digits")), 6),
                 period=_int_or(_js_number(search_param(u.query, "period")), 30),
-                issuer=search_param(u.query, "issuer") or label_issuer or None,
+                issuer=issuer,
                 account=js_trim(account) or None if account is not None else None,
+                steam=steam,
             )
         except ValueError:
             return None
@@ -130,6 +139,12 @@ def totp(params: OtpParams, now_ms: int | None = None) -> tuple[str, int]:
     mac = hmac.new(from_base32(params.secret), counter.to_bytes(8, "big"), _HASHES[params.algorithm]).digest()
     off = mac[-1] & 0x0F
     binary = ((mac[off] & 0x7F) << 24) | (mac[off + 1] << 16) | (mac[off + 2] << 8) | mac[off + 3]
-    code = str(binary % 10**params.digits).rjust(params.digits, "0")
     remaining = params.period - (now // 1000) % params.period
+    if params.steam:
+        steam = ""
+        for _ in range(5):
+            binary, i = divmod(binary, len(_STEAM))
+            steam += _STEAM[i]
+        return steam, remaining
+    code = str(binary % 10**params.digits).rjust(params.digits, "0")
     return code, remaining

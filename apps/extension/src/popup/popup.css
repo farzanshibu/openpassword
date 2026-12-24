@@ -309,3 +309,10 @@ label.lbl { display: block; color: var(--label); font-size: 11px; font-weight: 6
   .btn:active, .iconbtn:active, .row .fill:active { scale: 1; }
 }
 .btn.small { padding: 4px 10px; font-size: 12px; }
+
+.fav { color: var(--warn); font-size: 11px; margin-left: 5px; }
+.wt { margin: 0 14px 10px; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; font-size: 12px; color: var(--fg2); }
+.wt strong { color: var(--fg); font-weight: 600; }
+.wt.bad { border-left-color: var(--warn); }
+.scope-pop { max-height: 260px; overflow: auto; }
+.scope-pop .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

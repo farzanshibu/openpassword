@@ -12,7 +12,6 @@ import {
   isRpIdValidForOrigin,
   newId,
   newItem,
-  newWebsite,
   sha256,
   toB64,
   toB64Url,
@@ -22,8 +21,9 @@ import {
   type Item,
   type PasskeyData,
 } from "@openpassword/core";
-import { displayHost, itemMatch } from "../shared/match.ts";
-import { rpIdAllowed } from "../shared/psl.ts";
+import { displayHost, itemMatch, websiteFor } from "../shared/match.ts";
+import { isPublicSuffix, registrableDomain, rpIdAllowed } from "../shared/psl.ts";
+import { relatedOriginListed } from "../shared/signin.ts";
 import { ExtError, type CreateOptionsJSON, type CredentialJSON, type GetOptionsJSON, type PasskeyCreateBegin, type PasskeyGetBegin } from "../shared/messages.ts";
 import { noSaveVault, senderOrigin } from "./autofill.ts";
 import { S, canEdit, createItem, ensureOnline, onLock, onSync, phase, reportUsage, saveVault, updateItem } from "./session.ts";
@@ -113,11 +113,30 @@ function checkCaller(sender: chrome.runtime.MessageSender): { origin: string; ta
   return { origin, tabId: sender.tab.id, frameId: sender.frameId };
 }
 
-const securityError = (): { status: "error"; name: string; message: string } => ({
-  status: "error",
-  name: "SecurityError",
-  message: "The relying party ID is not a registrable domain suffix of, nor equal to the current domain.",
-});
+/** answers from /.well-known/webauthn, for a few minutes */
+const related = new Map<string, { at: number; list: unknown }>();
+
+/**
+ * May a page on `origin` use this RP ID? Its own host or a parent domain (core's check, and the full Public Suffix
+ * List: never an RP ID like "github.io" that's shared by many sites), or an origin the RP ID's site lists as related.
+ */
+async function rpIdOk(rpId: string, origin: string): Promise<boolean> {
+  if (isRpIdValidForOrigin(rpId, origin) && rpIdAllowed(rpId, origin)) return true;
+  if (!/^(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*$/.test(rpId) || isPublicSuffix(rpId)) return false;
+  let hit = related.get(rpId);
+  if (!hit || Date.now() - hit.at > 5 * 60_000) {
+    let list: unknown = null;
+    try {
+      const r = await fetch(`https://${rpId}/.well-known/webauthn`, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(5000) });
+      if (r.ok && r.url.startsWith("https:") && /^application\/json\b/i.test(r.headers.get("content-type") ?? "")) list = ((await r.json()) as { origins?: unknown } | null)?.origins;
+    } catch {
+      /* no list: not related */
+    }
+    if (related.size > 50) related.clear();
+    related.set(rpId, (hit = { at: Date.now(), list }));
+  }
+  return relatedOriginListed(hit.list, origin, registrableDomain);
+}
 
 function takeRequest<K extends PkRequest["kind"]>(sender: chrome.runtime.MessageSender, id: string, kind: K): Extract<PkRequest, { kind: K }> {
   const q = requests.get(id);
@@ -148,10 +167,10 @@ function targetLogin(origin: string, rpId: string, user: { id: string; name: str
 export async function beginCreate(sender: chrome.runtime.MessageSender, o: CreateOptionsJSON): Promise<PasskeyCreateBegin> {
   await restore();
   const caller = checkCaller(sender);
-  if (!caller || phase() === "setup") return { status: "fallback" }; // not signed in: leave passkeys to the browser
+  if (!caller || phase() === "setup" || !S.settings.passkeys) return { status: "fallback" }; // not signed in: leave passkeys to the browser
   const rpId = (o.rp.id || new URL(caller.origin).hostname).toLowerCase();
-  // core's check, and the full Public Suffix List: never an RP ID like "github.io" that's shared by many sites
-  if (!isRpIdValidForOrigin(rpId, caller.origin) || !rpIdAllowed(rpId, caller.origin)) return securityError();
+  // the browser refuses it too, with its own error
+  if (!(await rpIdOk(rpId, caller.origin))) return { status: "fallback" };
   const algs = o.pubKeyCredParams ?? [];
   if (algs.length && !algs.some((p) => p.alg === -7 && p.type === "public-key")) return { status: "fallback" };
   if (o.authenticatorSelection?.authenticatorAttachment === "cross-platform") return { status: "fallback" };
@@ -218,7 +237,7 @@ export async function confirmCreate(sender: chrome.runtime.MessageSender, reques
     const uf = item.sections[0].fields.find((f) => f.purpose === "USERNAME");
     if (uf) uf.value = q.user.name;
     item.sections[0].fields.push(field);
-    item.websites = [{ ...newWebsite(q.origin), label: "website" }];
+    item.websites = [websiteFor(q.origin)];
     await createItem(item);
   }
   await updateIndex();
@@ -248,10 +267,9 @@ export async function confirmCreate(sender: chrome.runtime.MessageSender, reques
 export async function beginGet(sender: chrome.runtime.MessageSender, o: GetOptionsJSON): Promise<PasskeyGetBegin> {
   await restore();
   const caller = checkCaller(sender);
-  if (!caller) return { status: "fallback" };
+  if (!caller || !S.settings.passkeys) return { status: "fallback" };
   const rpId = (o.rpId || new URL(caller.origin).hostname).toLowerCase();
-  // core's check, and the full Public Suffix List: never an RP ID like "github.io" that's shared by many sites
-  if (!isRpIdValidForOrigin(rpId, caller.origin) || !rpIdAllowed(rpId, caller.origin)) return securityError();
+  if (!(await rpIdOk(rpId, caller.origin))) return { status: "fallback" };
   if (phase() !== "unlocked") return { status: "locked", known: await indexHas(rpId) };
   const allow = (o.allowCredentials ?? []).map((c) => c.id);
   const matches = stored().filter((s) => s.field.passkey.rpId.toLowerCase() === rpId && (!allow.length || allow.includes(s.field.passkey.credentialId)));

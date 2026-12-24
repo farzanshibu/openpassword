@@ -10,5 +10,8 @@
   },
   "cmdFillIdentity": {
     "message": "Remplir avec l’adresse (identité) utilisée le plus récemment"
+  },
+  "cmdLock": {
+    "message": "Verrouiller OpenPassword"
   }
 }
