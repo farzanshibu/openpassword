@@ -6286,6 +6286,15 @@ var init_generator = __esm({
   }
 });
 
+// ../../packages/core/src/mldsa.ts
+var init_mldsa = __esm({
+  "../../packages/core/src/mldsa.ts"() {
+    "use strict";
+    init_encoding();
+    init_crypto();
+  }
+});
+
 // ../../packages/core/src/passkey.ts
 var PUBLIC_SUFFIXES;
 var init_passkey = __esm({
@@ -6293,6 +6302,7 @@ var init_passkey = __esm({
     "use strict";
     init_crypto();
     init_encoding();
+    init_mldsa();
     PUBLIC_SUFFIXES = new Set(
       "co.uk org.uk ac.uk gov.uk ltd.uk plc.uk me.uk net.uk sch.uk nhs.uk com.au net.au org.au edu.au gov.au asn.au id.au co.nz org.nz net.nz govt.nz co.jp ne.jp or.jp ac.jp go.jp ad.jp ed.jp co.kr or.kr ne.kr go.kr com.br net.br org.br gov.br com.cn net.cn org.cn gov.cn edu.cn com.tw org.tw com.hk org.hk com.sg edu.sg com.my co.in net.in org.in firm.in gen.in ind.in co.za org.za gov.za com.mx org.mx com.ar com.tr com.ua co.il org.il com.pl co.id or.id web.id com.ph com.vn com.pk com.ng com.eg com.sa co.th in.th com.co com.pe com.ve com.ec com.uy com.do com.gt co.ke co.tz co.ug com.bd com.np com.lk github.io gitlab.io vercel.app now.sh netlify.app herokuapp.com pages.dev workers.dev web.app firebaseapp.com appspot.com blogspot.com azurewebsites.net azurestaticapps.net cloudfront.net amazonaws.com s3.amazonaws.com elasticbeanstalk.com onrender.com fly.dev glitch.me repl.co replit.dev ngrok.io ngrok-free.app ngrok.app trycloudflare.com surge.sh neocities.org myshopify.com deno.dev r2.dev translate.goog codeberg.page bitbucket.io readthedocs.io".split(/\s+/)
     );
@@ -6513,7 +6523,7 @@ var init_watchtower = __esm({
       },
       expiring: {
         title: msg("Expiring"),
-        description: msg("These items have expired or will expire within the next 30 days."),
+        description: msg("These items have expired or will expire soon."),
         severity: "low"
       },
       duplicate: {
@@ -6538,6 +6548,14 @@ var init_inspect = __esm({
   "../../packages/core/src/inspect.ts"() {
     "use strict";
     init_items();
+  }
+});
+
+// ../../packages/core/src/locations.ts
+var init_locations = __esm({
+  "../../packages/core/src/locations.ts"() {
+    "use strict";
+    init_crypto();
   }
 });
 
@@ -6708,6 +6726,7 @@ var init_passkeys = __esm({
     "use strict";
     init_crypto();
     init_encoding();
+    init_mldsa();
     init_passkey();
   }
 });
@@ -7100,6 +7119,8 @@ var init_src = __esm({
     init_permissions();
     init_related();
     init_inspect();
+    init_locations();
+    init_mldsa();
     init_environments();
     init_collections();
     init_events();
