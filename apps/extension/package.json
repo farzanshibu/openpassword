@@ -1,7 +1,7 @@
 {
   "name": "@openpassword/extension",
   "license": "AGPL-3.0-only",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "type": "module",
   "description": "OpenPassword browser extension (Chrome/Edge/Brave, Firefox and Safari; Manifest V3)",

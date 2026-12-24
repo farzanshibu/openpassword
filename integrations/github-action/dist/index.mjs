@@ -6395,6 +6395,10 @@ var init_strength = __esm({
 function parseOtp(input2) {
   const raw = input2.trim();
   if (!raw) return null;
+  if (raw.toLowerCase().startsWith("steam://")) {
+    const p = parseOtp(raw.slice("steam://".length).replace(/\/$/, ""));
+    return p && !raw.slice(8).includes("://") ? { ...p, digits: 5, issuer: "Steam", steam: true } : null;
+  }
   if (raw.toLowerCase().startsWith("otpauth://")) {
     try {
       const u = new URL(raw);
@@ -6405,13 +6409,16 @@ function parseOtp(input2) {
       const label = decodeURIComponent(u.pathname.replace(/^\//, ""));
       const [labelIssuer, account] = label.includes(":") ? label.split(":", 2) : [void 0, label];
       fromBase32(secret);
+      const issuer = u.searchParams.get("issuer") || labelIssuer || void 0;
+      const steam = u.searchParams.get("encoder")?.toLowerCase() === "steam" || issuer?.toLowerCase() === "steam";
       return {
         secret: secret.toUpperCase().replace(/\s/g, ""),
         algorithm: alg === "SHA256" ? "SHA-256" : alg === "SHA512" ? "SHA-512" : "SHA-1",
-        digits: Number(u.searchParams.get("digits")) || 6,
+        digits: steam ? 5 : Number(u.searchParams.get("digits")) || 6,
         period: Number(u.searchParams.get("period")) || 30,
-        issuer: u.searchParams.get("issuer") || labelIssuer || void 0,
-        account: account?.trim() || void 0
+        issuer,
+        account: account?.trim() || void 0,
+        ...steam ? { steam } : {}
       };
     } catch {
       return null;
@@ -6443,14 +6450,25 @@ async function totp(params, now = Date.now()) {
   const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, msg2));
   const off = mac[mac.length - 1] & 15;
   const bin = (mac[off] & 127) << 24 | (mac[off + 1] & 255) << 16 | (mac[off + 2] & 255) << 8 | mac[off + 3] & 255;
+  if (params.steam) {
+    let left = bin;
+    let steam = "";
+    for (let i = 0; i < 5; i++) {
+      steam += STEAM_ALPHABET[left % STEAM_ALPHABET.length];
+      left = Math.floor(left / STEAM_ALPHABET.length);
+    }
+    return { code: steam, remaining: params.period - Math.floor(now / 1e3) % params.period };
+  }
   const code = String(bin % 10 ** params.digits).padStart(params.digits, "0");
   const remaining = params.period - Math.floor(now / 1e3) % params.period;
   return { code, remaining };
 }
+var STEAM_ALPHABET;
 var init_totp = __esm({
   "../../packages/core/src/totp.ts"() {
     "use strict";
     init_encoding();
+    STEAM_ALPHABET = "23456789BCDFGHJKMNPQRTVWXY";
   }
 });
 
@@ -6497,6 +6515,11 @@ var init_watchtower = __esm({
         title: msg("Expiring"),
         description: msg("These items have expired or will expire within the next 30 days."),
         severity: "low"
+      },
+      duplicate: {
+        title: msg("Duplicate Items"),
+        description: msg("These logins have the same website, username and password as another one. Keep one and delete the rest."),
+        severity: "low"
       }
     };
   }
@@ -6507,6 +6530,14 @@ var init_related = __esm({
   "../../packages/core/src/related.ts"() {
     "use strict";
     init_crypto();
+  }
+});
+
+// ../../packages/core/src/inspect.ts
+var init_inspect = __esm({
+  "../../packages/core/src/inspect.ts"() {
+    "use strict";
+    init_items();
   }
 });
 
@@ -7068,6 +7099,7 @@ var init_src = __esm({
     init_watchtower();
     init_permissions();
     init_related();
+    init_inspect();
     init_environments();
     init_collections();
     init_events();
@@ -7722,6 +7754,9 @@ function readableVariables(d, item) {
 init_errors();
 init_fs_util();
 
+// ../../packages/sdk/src/inject.ts
+init_errors();
+
 // ../../packages/sdk/src/refs.ts
 init_src();
 init_errors();
@@ -7843,12 +7878,20 @@ var defaultEnv = () => typeof process !== "undefined" ? process.env : {};
 function findReferences(text) {
   return [...text.matchAll(TEMPLATE)].map((m) => m[1]);
 }
-async function injectTemplate(text, resolve, env = defaultEnv()) {
+function unsafeIn(value) {
+  if (/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(value)) return "a line break or control character";
+  const m = /["'`\\$]/.exec(value);
+  return m ? `the character ${m[0]}` : null;
+}
+async function injectTemplate(text, resolve, env = defaultEnv(), opts = {}) {
   const refs = [...new Set(findReferences(text))];
   const values = /* @__PURE__ */ new Map();
   for (const r of refs) {
     try {
-      values.set(r, await resolve(expandEnv(r, env)));
+      const value = await resolve(expandEnv(r, env));
+      const bad = opts.strict ? unsafeIn(value) : null;
+      if (bad) throw invalid(`the value has ${bad}, which could change what the rest of the file means`, "Escape it in the template's own format, or leave out --strict.");
+      values.set(r, value);
     } catch (e) {
       if (e instanceof Error && !e.message.includes(r)) e.message = `${r}: ${e.message}`;
       throw e;
