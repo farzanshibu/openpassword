@@ -20,3 +20,9 @@ test("Public Suffix List: ICANN, private domains, wildcards, exceptions", () => 
   assert.equal(registrableDomain("unknowntld"), null);
   assert.equal(registrableDomain("a.unknowntld"), "a.unknowntld");
 });
+
+test("hosts shared by unrelated customers are separate sites", () => {
+  assert.equal(registrableDomain("login.a.us.auth0.com"), "a.us.auth0.com");
+  assert.equal(registrableDomain("app.westus.cloudapp.azure.com"), "app.westus.cloudapp.azure.com");
+  assert.equal(registrableDomain("portal.azure.com"), "azure.com");
+});

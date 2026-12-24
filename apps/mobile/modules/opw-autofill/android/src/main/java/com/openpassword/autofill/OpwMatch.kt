@@ -43,7 +43,7 @@ object OpwMatch {
       val s = stripWww(siteHost)
       val p = stripWww(page)
       if (p == s) best = 2
-      else if (p.endsWith(".$s") && OpwPsl.loaded && !OpwPsl.isPublicSuffix(s)) best = maxOf(best, 1)
+      else if (OpwPsl.isOwnSubdomain(p, s)) best = maxOf(best, 1)
     }
     return best
   }

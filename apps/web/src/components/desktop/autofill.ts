@@ -47,6 +47,8 @@ export interface AutofillIndex {
     username: string;
     password: string;
     urls: string[];
+    /** those of `urls` set to "exact host" */
+    exact?: string[];
     otp: string;
     /** the vault doesn't allow "View and copy passwords": AutoFill may fill it but must never show it */
     fillOnly?: boolean;
@@ -101,8 +103,10 @@ export function buildIndex(items: Item[], vaults: Pick<Vault, "id" | "travelSafe
       const username = getUsername(it);
       const password = getPassword(it);
       const otp = getOtpField(it)?.value ?? "";
-      const urls = it.websites.filter((w) => w.url && w.autofill !== "never").map((w) => normalizeUrl(w.url));
-      if (username || password || otp) logins.push({ id: it.id, vaultId: it.vaultId, title: it.title, username, password, urls, otp, ...(fillOnly ? { fillOnly } : {}) });
+      const sites = it.websites.filter((w) => w.url && w.autofill !== "never");
+      const urls = sites.map((w) => normalizeUrl(w.url));
+      const exact = sites.filter((w) => w.autofill === "exact").map((w) => normalizeUrl(w.url));
+      if (username || password || otp) logins.push({ id: it.id, vaultId: it.vaultId, title: it.title, username, password, urls, ...(exact.length ? { exact } : {}), otp, ...(fillOnly ? { fillOnly } : {}) });
     }
     for (const f of allFields(it)) {
       const p = f.type === "passkey" ? f.passkey : undefined;

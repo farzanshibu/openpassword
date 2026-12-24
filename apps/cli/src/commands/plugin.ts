@@ -24,7 +24,7 @@ import { ask, askRequired, interactive } from "../prompt.ts";
 import { formatAddress } from "../refs.ts";
 import { open, type Ctx } from "../session.ts";
 import { loadConfig, type AccountEntry } from "../store.ts";
-import { PLUGINS, pluginById, pluginForCommand, type PluginDef, type PluginVar } from "../plugins.ts";
+import { otherTarget, PLUGINS, pluginById, pluginForCommand, type PluginDef, type PluginVar } from "../plugins.ts";
 import { downloadAttachment, flagStr, globals, lookupItem, openCtx, uploadAttachment } from "./common.ts";
 
 interface VarMapping {
@@ -450,6 +450,17 @@ export async function pluginRunCmd(inv: Invocation): Promise<number> {
     if (v.file) files.push({ env: m.env, name: v.file, data: attachment ?? Buffer.from(value, "utf8") });
     else if (value.includes("\0")) throw new CliError(`"${m.label}" holds binary data, which can't go in ${m.env}.`);
     else env[m.env] = value;
+  }
+
+  const elsewhere = otherTarget(plugin, args, plugin.target && entry.vars.some((m) => m.env === plugin.target!.env) ? env[plugin.target.env] : undefined, process.env);
+  if (elsewhere) {
+    // as without the plugin: the tool uses its own sign-in
+    for (const m of entry.vars) {
+      if (process.env[m.env] === undefined) delete env[m.env];
+      else env[m.env] = process.env[m.env];
+    }
+    files.length = 0;
+    warn(`${plugin.name} runs without the credentials in "${item.title}": ${elsewhere}.`);
   }
 
   let dir: string | null = null;

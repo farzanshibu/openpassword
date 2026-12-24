@@ -31,6 +31,15 @@ class OpwPslTest {
     assertEquals("localhost", OpwPsl.registrableDomain("daltest.localhost"))
   }
 
+  @Test fun sharedHosts() {
+    assertFalse(OpwPsl.isOwnSubdomain("b.auth0.com", "auth0.com"))
+    assertFalse(OpwPsl.isOwnSubdomain("b.westus.cloudapp.azure.com", "azure.com"))
+    assertFalse(OpwPsl.isOwnSubdomain("alice.github.io", "github.io"))
+    assertTrue(OpwPsl.isOwnSubdomain("portal.azure.com", "azure.com"))
+    assertTrue(OpwPsl.isOwnSubdomain("login.a.auth0.com", "a.auth0.com"))
+    assertFalse("passkeys follow the public list", OpwPsl.isPublicSuffix("auth0.com"))
+  }
+
   @Test fun packageDomains() {
     assertEquals(setOf("github.com"), OpwMatch.packageDomains("com.github.android"))
     assertTrue(OpwMatch.packageDomains("localhost.daltest").contains("localhost"))

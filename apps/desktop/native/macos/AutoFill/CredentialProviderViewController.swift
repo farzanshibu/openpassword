@@ -393,7 +393,8 @@ enum IdentityStore {
         guard state.isEnabled else { return }
         var ids: [any ASCredentialIdentity] = []
         for l in index.logins {
-            for host in Set(l.urls.map(Matching.host)) where !host.isEmpty {
+            // a host shared by unrelated sites (github.io) isn't registered: the system would suggest it on all of them
+            for host in Set(l.urls.map(Matching.host)) where !host.isEmpty && (!host.contains(".") || !Psl.isSharedHost(host)) {
                 let service = ASCredentialServiceIdentifier(identifier: host, type: .domain)
                 if !l.username.isEmpty || !l.password.isEmpty { ids.append(ASPasswordCredentialIdentity(serviceIdentifier: service, user: l.username, recordIdentifier: l.id)) }
                 if #available(macOS 15.0, *), !l.otp.isEmpty { ids.append(ASOneTimeCodeCredentialIdentity(serviceIdentifier: service, label: l.title, recordIdentifier: l.id)) }

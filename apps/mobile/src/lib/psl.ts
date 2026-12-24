@@ -17,7 +17,8 @@ function suffixLabels(labels: string[]): number {
   for (let i = 0; i < n; i++) {
     const rest = labels.slice(i).join(".");
     const wild = i + 1 < n ? "*." + labels.slice(i + 1).join(".") : "*";
-    if (r.has(rest) || (i + 1 < n && r.has(wild))) best = Math.max(best, n - i);
+    // "+": hosts shared by unrelated customers, such as auth0.com (scripts/gen-psl.mjs)
+    if (r.has(rest) || r.has("+" + rest) || (i + 1 < n && (r.has(wild) || r.has("+" + wild)))) best = Math.max(best, n - i);
   }
   return best;
 }

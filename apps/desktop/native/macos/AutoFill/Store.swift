@@ -43,6 +43,8 @@ struct AutofillIndex: Codable {
         var username: String
         var password: String
         var urls: [String]
+        /** those of `urls` set to "exact host" (missing in files from older app versions) */
+        var exact: [String]?
         var otp: String
         /** the vault doesn't allow "View and copy passwords": fill it, never show it (this extension never shows values) */
         var fillOnly: Bool?
@@ -255,21 +257,98 @@ enum UnlockKeychain {
     }
 }
 
-/** Which saved logins belong to the site or app asking (domains match exactly or as parent/subdomain). */
-enum Matching {
-    static func host(_ s: String) -> String {
-        let withScheme = s.contains("://") ? s : "https://\(s)"
-        var h = URL(string: withScheme)?.host?.lowercased() ?? s.lowercased()
-        if h.hasPrefix("www.") { h.removeFirst(4) }
-        return h
+/** The Public Suffix List: the same as OpwPsl in apps/mobile/targets/autofill/OpwShared.swift. */
+enum Psl {
+    /// rules from public_suffix_list.txt (apps/mobile/scripts/gen-psl.mjs), bundled with the extension
+    static var rules: Set<String> = {
+        for b in [Bundle.main] {
+            if let url = b.url(forResource: "public_suffix_list", withExtension: "txt"), let text = try? String(contentsOf: url, encoding: .utf8) {
+                return parse(text)
+            }
+        }
+        return []
+    }()
+
+    static func parse(_ text: String) -> Set<String> { Set(text.split(separator: "\n").map(String.init).filter { !$0.isEmpty && !$0.hasPrefix("//") }) }
+
+    /// false if the list is missing from the bundle: then only same-host matches are allowed (fail closed)
+    static var loaded: Bool { !rules.isEmpty }
+
+    static func isIp(_ h: String) -> Bool { h.contains(":") || h.range(of: #"^\d{1,3}(\.\d{1,3}){3}$"#, options: .regularExpression) != nil }
+    static func clean(_ h: String) -> String { var x = h.lowercased().trimmingCharacters(in: .whitespaces); if x.hasSuffix(".") { x.removeLast() }; return x }
+
+    static func suffixLabels(_ labels: [String]) -> Int {
+        let n = labels.count
+        for i in 0..<n where rules.contains("!" + labels[i...].joined(separator: ".")) { return n - i - 1 }
+        var best = 1
+        for i in 0..<n {
+            let rest = labels[i...].joined(separator: ".")
+            let wild = i + 1 < n ? "*." + labels[(i + 1)...].joined(separator: ".") : nil
+            if rules.contains(rest) || (wild.map { rules.contains($0) } ?? false) { best = max(best, n - i) }
+        }
+        return best
     }
 
-    static func related(_ a: String, _ b: String) -> Bool {
-        !a.isEmpty && !b.isEmpty && (a == b || a.hasSuffix("." + b) || b.hasSuffix("." + a))
+    static func isPublicSuffix(_ host: String) -> Bool {
+        let h = clean(host)
+        if h.isEmpty || isIp(h) || h == "localhost" || h.hasSuffix(".localhost") { return false }
+        let labels = h.split(separator: ".").map(String.init)
+        return suffixLabels(labels) >= labels.count
+    }
+
+    /// a suffix, or a host shared by unrelated customers such as auth0.com ("+" lines in the list)
+    static func isSharedHost(_ host: String) -> Bool {
+        let h = clean(host)
+        let parent = h.firstIndex(of: ".").map { String(h[h.index(after: $0)...]) } ?? h
+        return isPublicSuffix(h) || rules.contains("+" + h) || rules.contains("+*." + parent)
+    }
+
+    /// Is `host` under `parent` with nothing shared by unrelated sites in between? No, when the list is missing.
+    static func isOwnSubdomain(_ host: String, of parent: String) -> Bool {
+        guard loaded, !parent.isEmpty, host.hasSuffix("." + parent) else { return false }
+        var d = Substring(host)
+        while d != parent, let dot = d.firstIndex(of: ".") {
+            d = d[d.index(after: dot)...]
+            if isSharedHost(String(d)) { return false }
+        }
+        return true
+    }
+
+    static func registrableDomain(_ host: String) -> String? {
+        let h = clean(host)
+        if h.isEmpty { return nil }
+        if isIp(h) || h == "localhost" { return h }
+        if h.hasSuffix(".localhost") { return "localhost" }
+        let labels = h.split(separator: ".").map(String.init)
+        var n = suffixLabels(labels)
+        for i in 0..<max(0, labels.count - n) where isSharedHost(labels[i...].joined(separator: ".")) { n = labels.count - i; break }
+        if labels.count <= n { return nil }
+        return labels[(labels.count - n - 1)...].joined(separator: ".")
+    }
+}
+
+/**
+ * Which saved logins belong to the site asking, by the same rules as the browser extension (src/shared/match.ts): the
+ * website's host and its subdomains, never across hosts shared by unrelated sites; "exact host" means just that.
+ */
+enum Matching {
+    static func url(_ s: String) -> URLComponents? { URLComponents(string: s.contains("://") ? s : "https://\(s)") }
+    static func stripWww(_ h: String) -> String { h.hasPrefix("www.") ? String(h.dropFirst(4)) : h }
+
+    static func host(_ s: String) -> String { stripWww(url(s)?.host?.lowercased() ?? s.lowercased()) }
+
+    static func matches(site: String, exact: Bool, service: String) -> Bool {
+        guard let s = url(site), let sh = s.host?.lowercased(), let p = url(service), let ph = p.host?.lowercased() else { return false }
+        // a login saved for https isn't offered on a plain-http page
+        if s.scheme == "https", service.hasPrefix("http://"), ph != "localhost", !ph.hasSuffix(".localhost"), ph != "127.0.0.1" { return false }
+        // the system may leave the port out; when it's there, it has to be the one saved
+        if exact { return sh == ph && (p.port == nil || p.port == (s.port ?? (s.scheme == "http" ? 80 : 443))) }
+        return stripWww(sh) == stripWww(ph) || Psl.isOwnSubdomain(stripWww(ph), of: stripWww(sh))
     }
 
     static func logins(_ index: AutofillIndex, for identifiers: [String]) -> [AutofillIndex.Login] {
-        let hosts = identifiers.map(host)
-        return index.logins.filter { l in l.urls.contains { u in hosts.contains { related(host(u), $0) } } }
+        index.logins.filter { l in
+            l.urls.contains { u in identifiers.contains { matches(site: u, exact: l.exact?.contains(u) ?? false, service: $0) } }
+        }
     }
 }

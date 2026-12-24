@@ -9,6 +9,31 @@
  */
 import { PSL_PACKED } from "./psl-data.ts";
 
+/**
+ * Hosts that give every customer a name of their own but aren't on the Public Suffix List: one customer's sign-in
+ * page or app must never get another's passwords. They count for passwords and prompts, not for passkeys, where the
+ * browser's own rules decide. Keep apps/mobile/scripts/gen-psl.mjs the same (a test compares them).
+ */
+export const SHARED_HOSTS = [
+  "auth0.com",
+  "us.auth0.com",
+  "eu.auth0.com",
+  "au.auth0.com",
+  "jp.auth0.com",
+  "uk.auth0.com",
+  "ca.auth0.com",
+  "cloudapp.azure.com",
+  "*.cloudapp.azure.com",
+  "b2clogin.com",
+  "ciamlogin.com",
+  "okta.com",
+  "oktapreview.com",
+  "okta-emea.com",
+  "onelogin.com",
+  "kinde.com",
+];
+const shared = new Set(SHARED_HOSTS);
+
 let rules: Set<string> | null = null;
 let wildcards: Set<string>;
 let exceptions: Set<string>;
@@ -58,14 +83,30 @@ export function isPublicSuffix(host: string): boolean {
   return publicSuffix(h) === h;
 }
 
-/** eTLD+1: "login.example.co.uk" → "example.co.uk", "me.github.io" → "me.github.io"; IPs and local names as they are */
+/** a public suffix, or a host shared by unrelated customers (SHARED_HOSTS) */
+export function isSharedHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/\.$/, "");
+  return isPublicSuffix(h) || shared.has(h) || shared.has(`*.${h.slice(h.indexOf(".") + 1)}`);
+}
+
+/** Is `host` under `parent` with nothing shared by unrelated sites in between ("azure.com" → "x.westus.cloudapp.azure.com" is)? */
+export function isOwnSubdomain(host: string, parent: string): boolean {
+  if (!parent || !host.endsWith(`.${parent}`)) return false;
+  for (let d = host; d !== parent; ) {
+    d = d.slice(d.indexOf(".") + 1);
+    if (isSharedHost(d)) return false;
+  }
+  return true;
+}
+
+/** eTLD+1: "login.example.co.uk" → "example.co.uk", "me.github.io" → "me.github.io", "a.auth0.com" → "a.auth0.com"; IPs and local names as they are */
 export function registrableDomain(host: string): string {
   const h = host.toLowerCase().replace(/\.$/, "");
   if (!h || isIp(h) || !h.includes(".")) return h;
-  const suffix = publicSuffix(h);
-  if (suffix === h) return h;
   const labels = h.split(".");
-  return labels.slice(labels.length - suffix.split(".").length - 1).join(".");
+  let n = publicSuffix(h).split(".").length;
+  for (let i = 0; i < labels.length - n; i++) if (isSharedHost(labels.slice(i).join("."))) n = labels.length - i;
+  return labels.slice(Math.max(0, labels.length - n - 1)).join(".");
 }
 
 /**

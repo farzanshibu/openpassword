@@ -687,7 +687,7 @@ public enum OpwMatch {
       }
       let s = stripWww(site), p = stripWww(page)
       // subdomains match, but never across a public suffix (a login for github.io never fills alice.github.io)
-      if p == s { best = 2 } else if p.hasSuffix("." + s) && OpwPsl.loaded && !OpwPsl.isPublicSuffix(s) { best = max(best, 1) }
+      if p == s { best = 2 } else if OpwPsl.isOwnSubdomain(p, of: s) { best = max(best, 1) }
     }
     return best
   }
@@ -737,13 +737,32 @@ public enum OpwPsl {
     return suffixLabels(labels) >= labels.count
   }
 
+  /// a public suffix, or a host shared by unrelated customers such as auth0.com ("+" lines in the list)
+  public static func isSharedHost(_ host: String) -> Bool {
+    let h = clean(host)
+    let parent = h.firstIndex(of: ".").map { String(h[h.index(after: $0)...]) } ?? h
+    return isPublicSuffix(h) || rules.contains("+" + h) || rules.contains("+*." + parent)
+  }
+
+  /// Is `host` under `parent` with nothing shared by unrelated sites in between? No, when the list is missing.
+  public static func isOwnSubdomain(_ host: String, of parent: String) -> Bool {
+    guard loaded, !parent.isEmpty, host.hasSuffix("." + parent) else { return false }
+    var d = Substring(host)
+    while d != parent, let dot = d.firstIndex(of: ".") {
+      d = d[d.index(after: dot)...]
+      if isSharedHost(String(d)) { return false }
+    }
+    return true
+  }
+
   public static func registrableDomain(_ host: String) -> String? {
     let h = clean(host)
     if h.isEmpty { return nil }
     if isIp(h) || h == "localhost" { return h }
     if h.hasSuffix(".localhost") { return "localhost" }
     let labels = h.split(separator: ".").map(String.init)
-    let n = suffixLabels(labels)
+    var n = suffixLabels(labels)
+    for i in 0..<max(0, labels.count - n) where isSharedHost(labels[i...].joined(separator: ".")) { n = labels.count - i; break }
     if labels.count <= n { return nil }
     return labels[(labels.count - n - 1)...].joined(separator: ".")
   }

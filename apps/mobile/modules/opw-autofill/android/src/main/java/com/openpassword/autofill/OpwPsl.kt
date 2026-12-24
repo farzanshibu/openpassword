@@ -49,7 +49,25 @@ object OpwPsl {
     return suffixLabels(labels) >= labels.size
   }
 
-  /** eTLD+1, the host for IPs/localhost, null for a bare public suffix */
+  /** a public suffix, or a host shared by unrelated customers such as auth0.com ("+" lines in the list) */
+  fun isSharedHost(host: String): Boolean {
+    val h = clean(host)
+    val r = rules ?: return isPublicSuffix(h)
+    return isPublicSuffix(h) || r.contains("+$h") || r.contains("+*." + h.substringAfter('.'))
+  }
+
+  /** Is `host` under `parent` with nothing shared by unrelated sites in between? No, until the list is loaded. */
+  fun isOwnSubdomain(host: String, parent: String): Boolean {
+    if (!loaded || parent.isEmpty() || !host.endsWith(".$parent")) return false
+    var d = host
+    while (d != parent) {
+      d = d.substringAfter('.')
+      if (isSharedHost(d)) return false
+    }
+    return true
+  }
+
+  /** eTLD+1 by the public list alone (it's for package names), the host for IPs/localhost, null for a bare public suffix */
   fun registrableDomain(host: String): String? {
     val h = clean(host)
     if (h.isEmpty()) return null

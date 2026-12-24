@@ -13,6 +13,12 @@ let e = try! JSONDecoder().decode(IndexEntry.self, from: #"{"id":"1","vaultId":"
 check(String(OpwMatch.quality(e, service: "alice.github.io")), "0", "no fill across github.io")
 check(String(OpwMatch.quality(e, service: "login.example.com")), "1", "subdomain")
 check(String(OpwMatch.quality(e, service: "https://www.example.com/login")), "2", "www same host")
+check(OpwPsl.registrableDomain("login.a.us.auth0.com"), "a.us.auth0.com", "auth0 tenant")
+check(OpwPsl.registrableDomain("a.westus.cloudapp.azure.com"), "a.westus.cloudapp.azure.com", "azure customer")
+check(OpwPsl.registrableDomain("portal.azure.com"), "azure.com", "azure itself")
+check(String(OpwPsl.isOwnSubdomain("a.westus.cloudapp.azure.com", of: "azure.com")), "false", "azure.com and a customer")
+check(String(OpwPsl.isOwnSubdomain("portal.azure.com", of: "azure.com")), "true", "azure.com's own")
+check(String(OpwPsl.isPublicSuffix("auth0.com")), "false", "passkeys follow the public list")
 // one-time codes, against packages/core/src/totp.ts (RFC 6238 secret at 59 s)
 let at = Date(timeIntervalSince1970: 59)
 let key = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"

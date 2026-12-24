@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CATEGORY_MAP, newId, newItem } from "@openpassword/core";
-import { PLUGINS, pluginById, pluginForCommand } from "../src/plugins.ts";
+import { otherTarget, PLUGINS, pluginById, pluginForCommand } from "../src/plugins.ts";
 import { mapVars } from "../src/commands/plugin.ts";
 import { toCliError } from "../src/errors.ts";
 
@@ -59,4 +59,21 @@ test("mapping variables to fields: usual labels, password fallback, --map, optio
   const empty = newItem("SECURE_NOTE", "v");
   empty.title = "Notes";
   assert.throws(() => mapVars(pluginById("aws")!, empty, {}), (e: unknown) => usage(e) && /AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY/.test(String((e as Error).message)));
+});
+
+test("credentials only go to the server they're saved for", () => {
+  const argo = pluginById("argocd")!;
+  const saved = "argo.example.com";
+  assert.equal(otherTarget(argo, ["app", "list"], saved), null);
+  assert.equal(otherTarget(argo, ["app", "list"], undefined), null);
+  for (const a of [["--server", "argo.example.com"], ["--server=https://argo.example.com:443"], ["--server", "ARGO.example.com", "--argocd-context", "x"]]) assert.equal(otherTarget(argo, ["app", "list", ...a], saved), null, a.join(" "));
+  for (const a of [["--server", "evil.example"], ["--server=evil.example"], ["--server", saved, "--server=evil.example"], ["--server=argo.example.com:8443"], ["--argocd-context", "staging"], ["--server"]]) assert.ok(otherTarget(argo, ["app", "list", ...a], saved), a.join(" "));
+  assert.ok(otherTarget(argo, ["app", "list", "--server", "a.example"], undefined), "the item doesn't name its server");
+  assert.ok(otherTarget(argo, ["app", "list"], saved, { ARGOCD_OPTS: "--grpc-web --server evil.example" }));
+  assert.equal(otherTarget(argo, ["app", "create", "--dest-server", "https://kubernetes.default.svc"], saved), null);
+  const vault = pluginById("vault")!;
+  assert.ok(otherTarget(vault, ["read", "-address=https://evil.example:8200", "x"], "https://vault.example.com:8200"));
+  assert.ok(otherTarget(vault, ["read", "-address=http://vault.example.com:8200", "x"], "https://vault.example.com:8200"), "https to http");
+  assert.equal(otherTarget(vault, ["read", "-address", "https://vault.example.com:8200/", "x"], "https://vault.example.com:8200"), null);
+  assert.equal(otherTarget(pluginById("gh")!, ["--server", "x"], undefined), null);
 });

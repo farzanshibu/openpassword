@@ -76,6 +76,18 @@ try store.queue(passkey: reg.passkey, origin: "https://\(expect.rpId)", key: u.k
 let withPending = try store.unlock(file, autofillKey: u.keyData)
 guard withPending.index.passkeys.contains(where: { $0.credentialId == reg.passkey.credentialId }) else { fail("queued passkey not merged") }
 
+// which logins a site gets
+Psl.rules = Psl.parse(try String(contentsOfFile: CommandLine.arguments[2], encoding: .utf8))
+for (site, exact, page, want) in [
+    ("https://github.io", false, "alice.github.io", false), ("https://alice.github.io", false, "github.io", false),
+    ("https://a.auth0.com", false, "b.auth0.com", false), ("https://auth0.com", false, "b.auth0.com", false),
+    ("https://azure.com", false, "b.westus.cloudapp.azure.com", false), ("https://azure.com", false, "portal.azure.com", true),
+    ("https://example.com", false, "https://login.example.com/x", true), ("https://login.example.com", false, "example.com", false),
+    ("https://example.com", true, "login.example.com", false), ("https://example.com", true, "example.com", true),
+    ("https://nas.example.com:5001", true, "https://nas.example.com:5001/", true), ("https://nas.example.com:5001", true, "https://nas.example.com:8443/", false),
+    ("https://example.com", false, "http://example.com/", false), ("https://www.example.com", false, "example.com", true),
+] where Matching.matches(site: site, exact: exact, service: page) != want { fail("\(site) on \(page), exact \(exact): expected \(want)") }
+
 let out: [String: Any] = [
     "unlockMs": unlockMs,
     "logins": u.index.logins.map { ["id": $0.id, "title": $0.title, "username": $0.username, "password": $0.password, "urls": $0.urls] },

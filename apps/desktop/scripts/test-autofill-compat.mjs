@@ -21,5 +21,5 @@ execFileSync(node[0], [...node.slice(1), "make", work], { stdio: "inherit" });
 const bin = path.join(work, "compat-test");
 const src = ["Crypto.swift", "Passkeys.swift", "TOTP.swift", "Store.swift"].map((f) => path.join(native, "AutoFill", f));
 execFileSync("xcrun", ["swiftc", "-O", "-target", `${process.arch === "arm64" ? "arm64" : "x86_64"}-apple-macos14.0`, "-o", bin, ...src, path.join(native, "tests/main.swift")], { stdio: "inherit" });
-writeFileSync(path.join(work, "swift-out.json"), execFileSync(bin, [work]));
+writeFileSync(path.join(work, "swift-out.json"), execFileSync(bin, [work, path.join(native, "AutoFill/public_suffix_list.txt")]));
 execFileSync(node[0], [...node.slice(1), "verify", work], { stdio: "inherit" });

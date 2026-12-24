@@ -1,6 +1,6 @@
 /** Which saved logins belong to a page, honouring each website's autofill behaviour. */
 import { allFields, getOtpField, getPassword, getUsername, iconDomain, isLocalhost, newWebsite, itemState, normalizeUrl, primaryUrl, type Item, type Website } from "@openpassword/core";
-import { isPublicSuffix, registrableDomain } from "./psl.ts";
+import { isOwnSubdomain, isPublicSuffix, registrableDomain } from "./psl.ts";
 
 export { isPublicSuffix, registrableDomain };
 
@@ -46,8 +46,9 @@ export function websiteMatch(w: Website, page: URL): MatchQuality {
   const p = stripWww(page.hostname);
   if (!s) return 0;
   if (p === s) return 2;
-  // a website saved as a public suffix itself ("github.io", "co.uk") never covers everyone's sites under it
-  return p.endsWith("." + s) && !isPublicSuffix(s) ? 1 : 0;
+  // a website saved as a public suffix itself ("github.io", "co.uk") never covers everyone's sites under it, nor does
+  // "azure.com" cover the customers' apps under cloudapp.azure.com
+  return isOwnSubdomain(p, s) ? 1 : 0;
 }
 
 export function itemMatch(item: Item, pageUrl: string): MatchQuality {

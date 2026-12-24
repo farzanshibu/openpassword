@@ -12,6 +12,7 @@
 		C04F352AC7B35D3967E1550D /* Passkeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCC3242470D2DE036DC3C406 /* Passkeys.swift */; };
 		A87787FE59E2ED4069B086BB /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45C060438392E4012BF8EA0E /* Store.swift */; };
 		4EB560787B987C7631EFA36D /* TOTP.swift in Sources */ = {isa = PBXBuildFile; fileRef = E65889BF9F9A940DF4D1A81E /* TOTP.swift */; };
+		7C1F0D5A9E3B4C6D8A2E1F01 /* public_suffix_list.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7C1F0D5A9E3B4C6D8A2E1F02 /* public_suffix_list.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -23,6 +24,7 @@
 		A15033AD4B7792BAAA520C3A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		86B3BC083DF59791BE56CFAE /* AutoFill.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AutoFill.entitlements; sourceTree = "<group>"; };
 		F5BF48AA40CAD7891EB709FC /* OpenPassword AutoFill.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "OpenPassword AutoFill.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		7C1F0D5A9E3B4C6D8A2E1F02 /* public_suffix_list.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = public_suffix_list.txt; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -52,6 +54,7 @@
 				CCC3242470D2DE036DC3C406 /* Passkeys.swift */,
 				45C060438392E4012BF8EA0E /* Store.swift */,
 				E65889BF9F9A940DF4D1A81E /* TOTP.swift */,
+				7C1F0D5A9E3B4C6D8A2E1F02 /* public_suffix_list.txt */,
 				A15033AD4B7792BAAA520C3A /* Info.plist */,
 				86B3BC083DF59791BE56CFAE /* AutoFill.entitlements */,
 			);
@@ -119,6 +122,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7C1F0D5A9E3B4C6D8A2E1F01 /* public_suffix_list.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

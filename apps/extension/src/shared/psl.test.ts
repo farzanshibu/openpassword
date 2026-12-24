@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { newItem, newWebsite, type Item } from "@openpassword/core";
 import { itemMatch, matchingLogins, websiteMatch } from "./match.ts";
 import { PSL_RULE_COUNT, PSL_VERSION } from "./psl-data.ts";
-import { isPublicSuffix, publicSuffix, registrableDomain, rpIdAllowed } from "./psl.ts";
+import { isPublicSuffix, publicSuffix, SHARED_HOSTS, registrableDomain, rpIdAllowed } from "./psl.ts";
 import { sameSite } from "./social.ts";
 
 test("the bundled list is the full PSL (ICANN + private) and not ancient", () => {
@@ -79,4 +80,28 @@ test("passkey RP IDs: the page's host or a parent domain, never a public suffix"
   assert.ok(!rpIdAllowed("other.com", "https://example.com"));
   assert.ok(!rpIdAllowed("ample.com", "https://example.com"), "not a label boundary");
   assert.ok(rpIdAllowed("localhost", "http://localhost:5585"));
+});
+
+test("hosts shared by unrelated customers (Auth0, Azure…): passwords stay with one customer, passkeys follow the browser", () => {
+  const p = (u: string) => new URL(u);
+  assert.equal(registrableDomain("login.a.us.auth0.com"), "a.us.auth0.com");
+  assert.equal(registrableDomain("a.auth0.com"), "a.auth0.com");
+  assert.equal(registrableDomain("x.app.westus.cloudapp.azure.com"), "app.westus.cloudapp.azure.com");
+  assert.equal(registrableDomain("portal.azure.com"), "azure.com");
+  assert.ok(!sameSite("https://a.auth0.com/", "https://b.auth0.com/"));
+  assert.ok(!sameSite("https://a.westus.cloudapp.azure.com/", "https://portal.azure.com/"));
+  assert.equal(websiteMatch(site("https://auth0.com"), p("https://b.auth0.com")), 0);
+  assert.equal(websiteMatch(site("https://azure.com"), p("https://b.westus.cloudapp.azure.com")), 0);
+  assert.equal(websiteMatch(site("https://azure.com"), p("https://portal.azure.com")), 1);
+  assert.equal(websiteMatch(site("https://a.okta.com"), p("https://a.okta.com/login")), 2);
+  // a public suffix further down counts too, and names without one still work
+  assert.equal(websiteMatch(site("https://amazonaws.com"), p("https://b.s3.dualstack.us-east-1.amazonaws.com")), 0);
+  assert.equal(websiteMatch(site("http://nas"), p("http://photos.nas")), 1);
+  assert.equal(websiteMatch(site("http://localhost"), p("http://app.localhost")), 1);
+  assert.ok(rpIdAllowed("auth0.com", "https://manage.auth0.com"));
+  // the mobile apps and macOS AutoFill read the same hosts from their list
+  for (const f of ["mobile/targets/autofill", "mobile/modules/opw-autofill/android/src/main/assets", "desktop/native/macos/AutoFill"]) {
+    const lines = readFileSync(new URL(`../../../${f}/public_suffix_list.txt`, import.meta.url), "utf8").split("\n");
+    assert.deepEqual(lines.filter((l) => l.startsWith("+")).map((l) => l.slice(1)), SHARED_HOSTS, f);
+  }
 });

@@ -28,6 +28,8 @@ export interface PluginDef {
   /** category for new items created by `plugin init --create` */
   category: CategoryId;
   vars: PluginVar[];
+  /** the tool can be pointed at another server than the item's: then it doesn't get the item's credentials (otherTarget) */
+  target?: { env: string; flags: string[]; contextFlags?: string[]; optsEnv?: string };
   /** shown by plugin list/inspect */
   note?: string;
   /** the definition file of a user's own plugin (custom-plugins.ts) */
@@ -41,7 +43,7 @@ const opt = (env: string, labels: string[], description: string, secret = false)
 const req = (env: string, labels: string[], description: string): PluginVar => ({ env, labels, secret: false, description });
 const host = (env: string, description = "Server address", optional = true): PluginVar => ({ env, labels: ["url", "server", "host", "hostname", "address"], secret: false, optional, description });
 const USER = ["username", "user"];
-const api = (id: string, name: string, executables: string[], vars: PluginVar[], note?: string): PluginDef => ({ id, name, executables, category: "API_CREDENTIAL", vars, ...(note ? { note } : {}) });
+const api = (id: string, name: string, executables: string[], vars: PluginVar[], note?: string, target?: PluginDef["target"]): PluginDef => ({ id, name, executables, category: "API_CREDENTIAL", vars, ...(note ? { note } : {}), ...(target ? { target } : {}) });
 
 export const PLUGINS: PluginDef[] = [
   { id: "gh", name: "GitHub CLI", executables: ["gh"], category: "API_CREDENTIAL", vars: [tok("GH_TOKEN", "Personal access token"), opt("GH_HOST", ["host", "hostname", "server"], "GitHub Enterprise host")] },
@@ -134,10 +136,10 @@ export const PLUGINS: PluginDef[] = [
     ],
   },
   api("azure-devops", "Azure DevOps CLI (az devops)", ["az"], [tok("AZURE_DEVOPS_EXT_PAT", "Personal access token")], "Only the azure-devops extension reads it; other az commands use az login."),
-  api("vault", "HashiCorp Vault", ["vault"], [tok("VAULT_TOKEN", "Token"), host("VAULT_ADDR"), opt("VAULT_NAMESPACE", ["namespace"], "Namespace")]),
-  api("consul", "HashiCorp Consul", ["consul"], [tok("CONSUL_HTTP_TOKEN", "ACL token"), host("CONSUL_HTTP_ADDR")]),
-  api("nomad", "HashiCorp Nomad", ["nomad"], [tok("NOMAD_TOKEN", "ACL token"), host("NOMAD_ADDR")]),
-  api("argocd", "Argo CD", ["argocd"], [tok("ARGOCD_AUTH_TOKEN", "Auth token"), host("ARGOCD_SERVER", "Server")]),
+  api("vault", "HashiCorp Vault", ["vault"], [tok("VAULT_TOKEN", "Token"), host("VAULT_ADDR"), opt("VAULT_NAMESPACE", ["namespace"], "Namespace")], undefined, { env: "VAULT_ADDR", flags: ["address"] }),
+  api("consul", "HashiCorp Consul", ["consul"], [tok("CONSUL_HTTP_TOKEN", "ACL token"), host("CONSUL_HTTP_ADDR")], undefined, { env: "CONSUL_HTTP_ADDR", flags: ["http-addr"] }),
+  api("nomad", "HashiCorp Nomad", ["nomad"], [tok("NOMAD_TOKEN", "ACL token"), host("NOMAD_ADDR")], undefined, { env: "NOMAD_ADDR", flags: ["address"] }),
+  api("argocd", "Argo CD", ["argocd"], [tok("ARGOCD_AUTH_TOKEN", "Auth token"), host("ARGOCD_SERVER", "Server")], undefined, { env: "ARGOCD_SERVER", flags: ["server"], contextFlags: ["argocd-context"], optsEnv: "ARGOCD_OPTS" }),
   api("buildkite-agent", "Buildkite agent", ["buildkite-agent"], [tok("BUILDKITE_AGENT_TOKEN", "Agent token")]),
   api("datadog-ci", "Datadog CI", ["datadog-ci"], [tok("DATADOG_API_KEY", "API key", KEY), opt("DATADOG_SITE", ["site"], "Datadog site")]),
   api("doppler", "Doppler CLI", ["doppler"], [tok("DOPPLER_TOKEN", "Service token")]),
@@ -186,7 +188,7 @@ export const PLUGINS: PluginDef[] = [
   api("borg", "BorgBackup", ["borg"], [tok("BORG_PASSPHRASE", "Repository passphrase", ["passphrase", "password"]), opt("BORG_REPO", ["repository", "repo", "url"], "Repository")]),
   api("rclone", "rclone (encrypted config)", ["rclone"], [tok("RCLONE_CONFIG_PASS", "Config file password", ["password"])]),
   api("redis", "Redis (redis-cli)", ["redis-cli"], [tok("REDISCLI_AUTH", "Password", ["password", "credential"])]),
-  api("influx", "InfluxDB CLI", ["influx"], [tok("INFLUX_TOKEN", "API token"), host("INFLUX_HOST"), opt("INFLUX_ORG", ["organization", "org"], "Organization")]),
+  api("influx", "InfluxDB CLI", ["influx"], [tok("INFLUX_TOKEN", "API token"), host("INFLUX_HOST"), opt("INFLUX_ORG", ["organization", "org"], "Organization")], undefined, { env: "INFLUX_HOST", flags: ["host"], contextFlags: ["active-config"] }),
   {
     id: "mysql",
     name: "MySQL (mysql, mysqldump…)",
@@ -217,4 +219,44 @@ export const pluginById = (id: string, list: PluginDef[] = PLUGINS) => list.find
 export function pluginForCommand(cmd: string, list: PluginDef[] = PLUGINS): PluginDef | undefined {
   const base = cmd.split(/[\\/]/).pop()!.replace(/\.(exe|cmd|bat)$/i, "").toLowerCase();
   return list.find((p) => p.executables.includes(base)) ?? pluginById(base, list);
+}
+
+/** Values given to a flag: --server X, --server=X, and Go's -server forms. */
+function flagValues(args: string[], names: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length && args[i] !== "--"; i++) {
+    const m = /^--?([^=]+)(?:=(.*))?$/s.exec(args[i]);
+    if (m && names.includes(m[1])) out.push(m[2] ?? args[i + 1] ?? "");
+  }
+  return out;
+}
+
+function sameServer(saved: string, given: string): boolean {
+  const parse = (s: string) => {
+    const x = s.trim().replace(/^["']|["']$/g, "");
+    try {
+      const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(x) ? x : `https://${x}`);
+      return { host: u.hostname.toLowerCase(), port: u.port || (u.protocol === "http:" ? "80" : "443"), plain: u.protocol === "http:" };
+    } catch {
+      return null;
+    }
+  };
+  const a = parse(saved);
+  const b = parse(given);
+  return !!a && !!b && a.host === b.host && a.port === b.port && (a.plain || !b.plain);
+}
+
+/**
+ * Why a command isn't for the server the item's credentials belong to, or null. `argocd --server other` would otherwise
+ * send this server's token to the other one.
+ */
+export function otherTarget(plugin: PluginDef, args: string[], saved: string | undefined, env: Record<string, string | undefined> = {}): string | null {
+  const t = plugin.target;
+  if (!t) return null;
+  const all = [...(t.optsEnv ? (env[t.optsEnv] ?? "").split(/\s+/).filter(Boolean) : []), ...args];
+  const given = flagValues(all, t.flags);
+  const other = given.find((g) => !saved || !sameServer(saved, g));
+  if (other !== undefined) return saved ? `this command is for ${other}, and the item's credentials are for ${saved}` : `this command is for ${other}, and the item doesn't say which server its credentials are for`;
+  const context = given.length ? undefined : flagValues(all, t.contextFlags ?? [])[0];
+  return context === undefined ? null : `this command uses the saved context "${context}"`;
 }

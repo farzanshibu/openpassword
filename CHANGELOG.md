@@ -10,6 +10,22 @@ binaries, desktop installers and extension zips with that section as release not
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-24
+
+### Security
+
+- **macOS AutoFill** followed looser rules than the other apps: it ignored "exact host", and offered a login saved for
+  a host shared by unrelated sites (`github.io`) on all of them, and one saved for a subdomain on its parent. It now
+  uses the browser extension's rules. (Published Mac builds don't contain AutoFill; this is for builds you sign.)
+- **Hosts shared by unrelated customers** that aren't on the Public Suffix List (Auth0, Azure's `cloudapp.azure.com`,
+  Okta, OneLogin, Entra's `b2clogin.com` and `ciamlogin.com`, Kinde) count as separate sites in all apps. A login for
+  `auth0.com` or `azure.com` itself was offered on customers' pages, and the warning about pasting a password into
+  another website stayed silent between two customers. If you use one login on several such addresses, add each of
+  them to the item.
+- **Shell plugins** for Argo CD, Vault, Consul, Nomad and InfluxDB gave the item's token to the command even when it was
+  pointed at another server (`argocd --server other`). Such a command now runs without the item's credentials, and
+  `opw` says so. If the item doesn't name its server, add it.
+
 ## [0.6.0] - 2026-12-24
 
 ### Added

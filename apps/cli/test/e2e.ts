@@ -568,11 +568,11 @@ await step("shell plugins: init (item, --create, --map, --directory), run fake C
   fs.mkdirSync(bin, { recursive: true });
   const fake = path.join(bin, "fake-tool.cjs");
   fs.writeFileSync(fake, `#!/usr/bin/env node
-const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(GH_|AWS_|PG|STRIPE_|ANTHROPIC_|OPENPASSWORD_)/.test(k)));
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(GH_|AWS_|PG|STRIPE_|ANTHROPIC_|ARGOCD_|OPENPASSWORD_)/.test(k)));
 console.log(JSON.stringify({ cmd: require("path").basename(process.argv[1]), args: process.argv.slice(2), env }));
 process.exit(Number(process.env.FAKE_EXIT || 0));
 `, { mode: 0o755 });
-  for (const name of ["gh", "aws", "psql", "stripe"]) fs.symlinkSync(fake, path.join(bin, name));
+  for (const name of ["gh", "aws", "psql", "stripe", "argocd"]) fs.symlinkSync(fake, path.join(bin, name));
   const p: Runner = { command: CLI, env: { ...cli.env, PATH: `${bin}${path.delimiter}${cli.env.PATH}` } };
   type Out = { cmd: string; args: string[]; env: Record<string, string> };
   const runTool = async (args: string[], cwd?: string) => JSON.parse((await ok(p, ["plugin", "run", "--", ...args], { cwd })).stdout) as Out;
@@ -587,6 +587,15 @@ process.exit(Number(process.env.FAKE_EXIT || 0));
   const gh = await runTool(["gh", "repo", "list", "--limit", "5"]);
   assert.deepEqual([gh.cmd, gh.args, gh.env.GH_TOKEN], ["gh", ["repo", "list", "--limit", "5"], "ghp_global"]);
   assert.ok(!Object.keys(gh.env).some((k) => k.startsWith("OPENPASSWORD_SESSION_") || k === "OPENPASSWORD_SERVICE_ACCOUNT_TOKEN"), "the tool doesn't get the opw session");
+
+  // a token only goes to the server it's saved for
+  await ok(p, ["item", "create", "--category", "api-credential", "--title", "Argo", "credential=argo-token", "hostname=argo.example.com"]);
+  await ok(p, ["plugin", "init", "argocd", "--item", "Argo"]);
+  const argo = await runTool(["argocd", "app", "list"]);
+  assert.deepEqual([argo.env.ARGOCD_AUTH_TOKEN, argo.env.ARGOCD_SERVER], ["argo-token", "argo.example.com"]);
+  const away = await ok(p, ["plugin", "run", "--", "argocd", "app", "list", "--server", "other.example.com"]);
+  assert.equal((JSON.parse(away.stdout) as Out).env.ARGOCD_AUTH_TOKEN, undefined);
+  assert.match(away.stderr, /without the credentials in "Argo"/);
 
   // a directory scope wins inside that directory
   const proj = path.join(work, "project");
