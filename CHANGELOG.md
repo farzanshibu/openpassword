@@ -10,6 +10,8 @@ binaries, desktop installers and extension zips with that section as release not
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-24
+
 ### Added
 
 - **Browser extension: several accounts.** Add accounts on the same or other servers; switch, lock and sign out each on
