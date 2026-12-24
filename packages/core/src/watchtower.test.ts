@@ -56,3 +56,15 @@ test("watchtower: a social login that also keeps a password is checked like any 
   assert.deepEqual(r.alerts.twoFactor.map((i) => i.id), ["gitlab"]);
   assert.equal(r.socialLoginCount, 0);
 });
+
+test("watchtower: the same website, username and password twice is a duplicate; a reused password alone isn't", () => {
+  const pw = "Gx7#pL2!vQ9@wE4$zR1-long-enough";
+  const a = login("A", "https://www.shop.example/login", pw);
+  const b = login("B", "shop.example", pw, "ME@example.com");
+  const c = login("C", "https://shop.example", pw, "other@example.com");
+  const d = login("D", "https://bank.example", pw);
+  const ids = (items: Item[]) => analyzeWatchtower(items, { strengthOf }).alerts.duplicate.map((i) => i.id).sort();
+  assert.deepEqual(ids([a, b, c, d]), ["a", "b"]);
+  assert.deepEqual(ids([{ ...a, ignoredAlerts: ["duplicate"] }, b]), ["b"]);
+  assert.deepEqual(ids([{ ...a, trashedAt: 1 }, b]), []);
+});

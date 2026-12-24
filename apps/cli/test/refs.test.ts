@@ -98,6 +98,15 @@ test("inject: templates, whitespace, env vars, repeated refs, non-references unt
   await assert.rejects(injectTemplate("{{ opw://v/i/f }}", async () => Promise.reject(new CliError("No field", { exit: 4 }))), (e: unknown) => e instanceof Error && e.message.startsWith("opw://v/i/f"));
 });
 
+test("inject --strict refuses values that could change the file, without showing them", async () => {
+  const run = (value: string, strict = true) => injectTemplate('k: "{{ opw://v/i/f }}"', async () => value, {}, { strict });
+  assert.equal((await run("plain-Value_1.2/x=")).output, 'k: "plain-Value_1.2/x="');
+  for (const v of ["a\nadmin: true", 'x" y', "it's", "back\\slash", "`id`", "$(id)", "a\u2028b"]) {
+    await assert.rejects(run(v), (e: unknown) => e instanceof Error && e.message.startsWith("opw://v/i/f") && !e.message.includes(v));
+    assert.equal((await run(v, false)).output, `k: "${v}"`);
+  }
+});
+
 test("run env values: whole-value references and embedded templates", async () => {
   const resolve = async (r: string) => `<${r}>`;
   assert.equal(isReferenceValue("opw://a/b/c"), true);

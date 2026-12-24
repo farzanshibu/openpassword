@@ -168,7 +168,7 @@ export function ItemList({
   onSocial?: (e: SocialEntry) => void;
 }) {
   const { active, suggestions, sorted } = useSuggestions(items, tab, forms);
-  const results = useMemo(() => (query.trim() ? sorted.filter((i) => matchesQuery(i, query)) : sorted), [sorted, query]);
+  const results = useMemo(() => (query.trim() ? sorted.filter((i) => matchesQuery(i, query, (id) => vaults.find((v) => v.id === id)?.name)) : sorted), [sorted, query, vaults]);
   const searching = !!query.trim();
   const hasSuggestions = suggestions.length > 0 || !!social?.length;
   const hasFavorites = active.some((i) => i.favorite);

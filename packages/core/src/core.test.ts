@@ -233,3 +233,13 @@ test("search: double quotes look up an exact phrase", () => {
   assert.ok(!matchesQuery(item, '"door blue"'));
   assert.ok(matchesQuery(item, '"blue do'), "a quote still being typed");
 });
+
+test("search filters: =passkey, =favorite, =untagged, =tag:, =vault:, item ids", () => {
+  const item = { ...newItem("LOGIN", "v1"), title: "GitHub", tags: ["Dev/Code"], favorite: true };
+  item.sections[0].fields.push({ id: "o", type: "otp", label: "code", value: "JBSWY3DPEHPK3PXP" });
+  const name = (id: string) => (id === "v1" ? "Team Alpha" : undefined);
+  const m = (q: string) => matchesQuery(item, q, name);
+  for (const q of ["=favorite", "=otp", "=tag:dev", "=tag:dev/code git", '=vault:"team alpha"', "=vault:team hub", "=vault:", item.id]) assert.ok(m(q), q);
+  for (const q of ["=passkey", "=untagged", "=tag:de", "=vault:other", "=favorite nope", "=nosuchfilter", "=file"]) assert.ok(!m(q), q);
+  assert.ok(matchesQuery({ ...item, notes: "a=b x" }, "a=b"), "an equals sign inside a word is text");
+});

@@ -10,12 +10,13 @@ import { useColors } from "@/ui/theme";
 export default function Search() {
   const c = useColors();
   const itemsMap = useVault((s) => s.items);
+  const vaults = useVault((s) => s.vaults);
   const [q, setQ] = useState("");
   const results = useMemo(() => {
     const active = Object.values(itemsMap).filter((i) => itemState(i) === "active");
     if (!q.trim()) return sortItems(active, "updatedAt", "desc").slice(0, 15);
-    return sortItems(active.filter((i) => matchesQuery(i, q)), "title", "asc");
-  }, [itemsMap, q]);
+    return sortItems(active.filter((i) => matchesQuery(i, q, (id) => vaults.find((v) => v.id === id)?.name)), "title", "asc");
+  }, [itemsMap, vaults, q]);
   return (
     <>
       <Stack.Screen

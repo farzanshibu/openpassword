@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Linking, Pressable, Text, View } from "react-native";
-import { estimateBits, formatCardNumber, formatOtp, isConcealedField, parseOtp, strengthFromBits, STRENGTH_COLORS, totp, type Field, type ItemUsageField, type Item, t, tn } from "@openpassword/core";
+import { decodeJwt, estimateBits, formatCardNumber, formatOtp, isConcealedField, parseOtp, strengthFromBits, STRENGTH_COLORS, totp, type Field, type ItemUsageField, type Item, t, tn } from "@openpassword/core";
 import { copyText } from "@/lib/clipboard";
 import { downloadAttachment, reportUsage, useVault } from "@/lib/vault";
 import { Icon, I, IconButton, mono, useToast } from "@/ui/kit";
@@ -104,6 +104,7 @@ export function FieldRow({ field, item, secrets = true }: { field: Field; item: 
       >
         {concealed && !revealed ? "••••••••••" : concealed ? <ColoredSecret text={shown} /> : shown}
       </Text>
+      {!concealed || revealed ? <Jwt value={value} /> : null}
       {strength ? (
         <View style={{ flexDirection: "row", alignItems: "center", marginTop: 6 }}>
           <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: c.separator }}>
@@ -113,6 +114,22 @@ export function FieldRow({ field, item, secrets = true }: { field: Field; item: 
         </View>
       ) : null}
     </Block>
+  );
+}
+
+/** what a JSON Web Token says (its signature isn't checked) */
+function Jwt({ value }: { value: string }) {
+  const c = useColors();
+  const jwt = decodeJwt(value);
+  if (!jwt) return null;
+  return (
+    <View style={{ marginTop: 8 }}>
+      <Text style={{ color: c.secondary, fontSize: 12 }}>
+        {t("JSON Web Token")}
+        {jwt.expiresAt == null ? "" : ` · ${t("expires {date}", { date: new Date(jwt.expiresAt).toLocaleString(dateLocale()) })}`}
+      </Text>
+      <Text selectable style={[{ color: c.text, fontSize: 12, marginTop: 4 }, mono]}>{JSON.stringify(jwt.payload, null, 2)}</Text>
+    </View>
   );
 }
 

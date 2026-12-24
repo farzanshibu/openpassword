@@ -3,6 +3,7 @@
  * secrets.inject). Whitespace inside the braces is optional; references may contain spaces (vault and item
  * names). `$VAR`/`${VAR}` inside a reference come from the environment.
  */
+import { invalid } from "./errors.ts";
 import { REF_SCHEME, expandEnv } from "./refs.ts";
 
 const TEMPLATE = /\{\{\s*(opw:\/\/[^\r\n]*?)\s*\}\}/g;
@@ -14,16 +15,27 @@ export function findReferences(text: string): string[] {
   return [...text.matchAll(TEMPLATE)].map((m) => m[1]);
 }
 
+/** `strict`: what in a value could break out of a quoted string or a line of a config file (null: nothing) */
+function unsafeIn(value: string): string | null {
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(value)) return "a line break or control character";
+  const m = /["'`\\$]/.exec(value);
+  return m ? `the character ${m[0]}` : null;
+}
+
 /**
  * Replaces each `{{ opw://… }}` with `resolve(reference)`. Each distinct reference is resolved once. Errors are
  * prefixed with the reference (never a secret value).
  */
-export async function injectTemplate(text: string, resolve: (ref: string) => Promise<string>, env: Env = defaultEnv()): Promise<{ output: string; secrets: string[] }> {
+export async function injectTemplate(text: string, resolve: (ref: string) => Promise<string>, env: Env = defaultEnv(), opts: { strict?: boolean } = {}): Promise<{ output: string; secrets: string[] }> {
   const refs = [...new Set(findReferences(text))];
   const values = new Map<string, string>();
   for (const r of refs) {
     try {
-      values.set(r, await resolve(expandEnv(r, env)));
+      const value = await resolve(expandEnv(r, env));
+      const bad = opts.strict ? unsafeIn(value) : null;
+      if (bad) throw invalid(`the value has ${bad}, which could change what the rest of the file means`, "Escape it in the template's own format, or leave out --strict.");
+      values.set(r, value);
     } catch (e) {
       if (e instanceof Error && !e.message.includes(r)) e.message = `${r}: ${e.message}`;
       throw e;

@@ -285,7 +285,7 @@ function search(query: string): QuickAccessItem[] {
       return 1;
     };
     list = live
-      .filter((i) => matchesQuery(i, q))
+      .filter((i) => matchesQuery(i, q, (id) => vaultNames.get(id)))
       .map((i) => [score(i), i] as const)
       .sort((a, b) => b[0] - a[0] || a[1].title.localeCompare(b[1].title))
       .map(([, i]) => i);

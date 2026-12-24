@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { analyzeWatchtower, estimateBits, strengthFromBits, type Breach, type WatchtowerKind } from "@openpassword/core";
 import { breaches, useVault } from "./vault";
 
-export const KINDS: WatchtowerKind[] = ["compromised", "vulnerable", "reused", "weak", "unsecured", "twoFactor", "expiring"];
+export const KINDS: WatchtowerKind[] = ["compromised", "vulnerable", "reused", "weak", "unsecured", "twoFactor", "expiring", "duplicate"];
 let breachCache: Breach[] | null = null;
 
 /** Watchtower report for the unlocked account (password strength from core's estimator, breaches from the server). */

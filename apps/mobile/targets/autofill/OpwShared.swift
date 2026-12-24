@@ -606,13 +606,22 @@ public enum OpwTotp {
 
   public static func code(_ input: String, at date: Date = Date()) -> (code: String, remaining: Int)? {
     var secret = input.trimmingCharacters(in: .whitespaces)
-    var digits = 6, period = 30, alg = "SHA1"
-    if secret.lowercased().hasPrefix("otpauth://"), let comps = URLComponents(string: secret) {
+    var digits = 6, period = 30, alg = "SHA1", steam = false
+    if secret.lowercased().hasPrefix("steam://") {
+      secret = String(secret.dropFirst("steam://".count))
+      if secret.hasSuffix("/") { secret.removeLast() }
+      steam = true
+    } else if secret.lowercased().hasPrefix("otpauth://"), let comps = URLComponents(string: secret) {
       let items = comps.queryItems ?? []
       func q(_ n: String) -> String? { items.first { $0.name.lowercased() == n }?.value }
       secret = q("secret") ?? ""
       digits = Int(q("digits") ?? "") ?? 6
       period = Int(q("period") ?? "") ?? 30
+      // Steam's own setup links say nothing but the issuer; other apps add encoder=steam
+      let label = comps.path.hasPrefix("/") ? String(comps.path.dropFirst()) : comps.path
+      var issuer = q("issuer") ?? ""
+      if issuer.isEmpty, let colon = label.firstIndex(of: ":") { issuer = String(label[..<colon]) }
+      steam = q("encoder")?.lowercased() == "steam" || issuer.lowercased() == "steam"
       alg = (q("algorithm") ?? "SHA1").uppercased().replacingOccurrences(of: "-", with: "")
     }
     guard let key = base32(secret), key.count >= 5, period > 0 else { return nil }
@@ -628,6 +637,15 @@ public enum OpwTotp {
     }
     let off = Int(mac[mac.count - 1] & 0x0f)
     let bin = (UInt32(mac[off] & 0x7f) << 24) | (UInt32(mac[off + 1]) << 16) | (UInt32(mac[off + 2]) << 8) | UInt32(mac[off + 3])
+    if steam {
+      let alphabet = Array("23456789BCDFGHJKMNPQRTVWXY")
+      var left = Int(bin), out = ""
+      for _ in 0..<5 {
+        out.append(alphabet[left % alphabet.count])
+        left /= alphabet.count
+      }
+      return (out, period - (t % period))
+    }
     var mod: UInt32 = 1
     for _ in 0..<digits { mod *= 10 }
     let code = String(bin % mod)

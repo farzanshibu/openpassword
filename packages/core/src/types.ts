@@ -240,7 +240,8 @@ export type WatchtowerKind =
   | "weak"
   | "unsecured"
   | "twoFactor"
-  | "expiring";
+  | "expiring"
+  | "duplicate";
 
 // ───────────────────────────── Server / API shapes ─────────────────────────────
 

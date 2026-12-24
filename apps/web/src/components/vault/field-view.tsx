@@ -1,9 +1,12 @@
 "use client";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { Copy, Download, Eye, EyeOff, ExternalLink, FileText, History, KeyRound, MoreHorizontal, Maximize2 } from "lucide-react";
+import { Copy, Download, Link2, Eye, EyeOff, ExternalLink, FileText, History, KeyRound, MoreHorizontal, Maximize2 } from "lucide-react";
 import {
   CATEGORY_MAP,
   STRENGTH_COLORS,
+  decodeJwt,
+  secretReference,
+  wifiQrText,
   detectCardType,
   formatCardNumber,
   formatOtp,
@@ -16,13 +19,14 @@ import {
   type SshKeyInfo,
   templateText,
 } from "@openpassword/core";
+import QRCode from "qrcode";
 import { cx } from "@/components/ui";
 import { Menu, type MenuEntry } from "@/components/ui/menu";
 import { toastError } from "@/components/ui/toast";
 import { copyText } from "@/lib/clipboard";
 import { usePrefs } from "@/lib/prefs";
 import { strengthOf } from "@/lib/strength";
-import { saveAttachment } from "@/lib/vault";
+import { saveAttachment, useVault } from "@/lib/vault";
 import { ui } from "./ui-store";
 import { SignInMethodView } from "./social-login";
 import { RelatedFieldView } from "./related-items";
@@ -134,6 +138,58 @@ function StrengthLine({ value }: { value: string }) {
   );
 }
 
+/** "Copy Secret Reference": the opw:// address programs use for this field (docs/ci-cd.md, opw read) */
+function referenceEntry(item: Item, field: Field): MenuEntry[] {
+  if (item.trashedAt || item.archivedAt) return [];
+  return [
+    {
+      label: t("Copy Secret Reference"),
+      icon: <Link2 size={14} />,
+      onSelect: () => {
+        const { vaults, items } = useVault.getState();
+        copyText(secretReference(item, field, vaults, Object.values(items)), t("Secret reference copied"));
+      },
+    },
+  ];
+}
+
+/** what a JSON Web Token says (read on this device; its signature isn't checked) */
+function JwtDetails({ value }: { value: string }) {
+  const [now] = useState(() => Date.now());
+  const jwt = decodeJwt(value);
+  if (!jwt) return null;
+  const when = jwt.expiresAt == null ? "" : new Date(jwt.expiresAt).toLocaleString(uiLocale());
+  return (
+    <details className="mt-1.5 text-[12.5px]" data-jwt>
+      <summary className="cursor-pointer text-fg2">
+        {t("JSON Web Token")}
+        {when && <span className={jwt.expiresAt! < now ? "text-danger" : undefined}> · {jwt.expiresAt! < now ? t("expired {date}", { date: when }) : t("expires {date}", { date: when })}</span>}
+      </summary>
+      <pre className="mt-1 overflow-x-auto rounded-md bg-input p-2 font-mono text-[12px]">{JSON.stringify({ header: jwt.header, payload: jwt.payload }, null, 2)}</pre>
+    </details>
+  );
+}
+
+function WifiQr({ item }: { item: Item }) {
+  const text = wifiQrText(item);
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    let alive = true;
+    if (text) void QRCode.toDataURL(text, { margin: 1, width: 360 }).then((s) => alive && setSrc(s));
+    return () => {
+      alive = false;
+    };
+  }, [text]);
+  if (!text || !src) return null;
+  return (
+    <div className="mt-2 flex items-center gap-3" data-wifi-qr>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt={t("QR code to join this Wi-Fi network")} width={132} height={132} className="rounded-lg bg-white p-1" />
+      <span className="text-[12.5px] text-fg2">{t("Scan with a phone's camera to join this Wi-Fi network.")}</span>
+    </div>
+  );
+}
+
 function ConcealedField({ field, item, isPassword }: { field: Field; item: Item; isPassword: boolean }) {
   const always = usePrefs((p) => p.revealConcealed);
   // "View and copy passwords" (enforced by the apps only: the vault key decrypts everything)
@@ -145,6 +201,8 @@ function ConcealedField({ field, item, isPassword }: { field: Field; item: Item;
   const display = card ? formatCardNumber(field.value) : field.value;
   const menu: MenuEntry[] = allowed ? [{ label: t("Show in Large Type"), icon: <Maximize2 size={14} />, onSelect: () => ui.set({ largeType: field.value }) }] : [];
   if (isPassword && item.history.length && canHistory) menu.push({ label: t("Password History"), icon: <History size={14} />, onSelect: () => ui.set({ historyItemId: item.id }) });
+  if (allowed) menu.push(...referenceEntry(item, field));
+  const wifi = item.category === "WIRELESS_ROUTER" && field.label.toLowerCase() === "wireless network password";
   return (
     <FieldShell
       label={templateText(field.label)}
@@ -170,7 +228,13 @@ function ConcealedField({ field, item, isPassword }: { field: Field; item: Item;
         ) : undefined
       }
       menu={menu.length ? menu : undefined}
-      below={isPassword && field.type === "concealed" && allowed ? <StrengthLine value={field.value} /> : undefined}
+      below={
+        <>
+          {isPassword && field.type === "concealed" && allowed && <StrengthLine value={field.value} />}
+          {shown && <JwtDetails value={field.value} />}
+          {shown && wifi && <WifiQr item={item} />}
+        </>
+      }
     >
       {shown ? (
         card ? <span className="font-mono tracking-wide">{display}</span> : <PasswordChars value={field.value} />
@@ -414,6 +478,8 @@ export function FieldView({ field, item }: { field: Field; item: Item }) {
             if (field.purpose === "USERNAME") reportUsage(item, "copy", "username");
             copyText(field.value, t("{capital} copied", { capital: capital(templateText(field.label) || t("Value")) }));
           }}
+          menu={referenceEntry(item, field)}
+          below={<JwtDetails value={field.value} />}
         >
           <span className="break-words">{field.type === "menu" ? templateText(field.value) : field.value}</span>
         </FieldShell>

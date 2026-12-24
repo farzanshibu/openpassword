@@ -38,6 +38,7 @@ export function useVisibleItems() {
   // the selected collection (see collections.tsx) limits items to its vaults
   const inCollection = useCollectionVaultIds();
   const items = useMemo(() => (inCollection ? Object.fromEntries(Object.entries(allItems).filter(([, i]) => inCollection.has(i.vaultId))) : allItems), [allItems, inCollection]);
+  const vaults = useVault((s) => s.vaults);
   const route = useRoute();
   const query = useUI((s) => s.query);
   const sortKey = usePrefs((p) => p.sortKey);
@@ -49,11 +50,11 @@ export function useVisibleItems() {
     if (query.trim()) {
       const scope = route.view.kind === "archive" || route.view.kind === "trash" ? filterByView(all, route.view) : all.filter((i) => !i.trashedAt);
       const q = query.toLowerCase();
-      list = scope.filter((i) => matchesQuery(i, query) || getUsername(i).toLowerCase().includes(q) || primaryUrl(i).includes(q) || signInSearchText(i).includes(q.trim()));
+      list = scope.filter((i) => matchesQuery(i, query, (id) => vaults.find((v) => v.id === id)?.name) || getUsername(i).toLowerCase().includes(q) || primaryUrl(i).includes(q) || signInSearchText(i).includes(q.trim()));
     } else list = filterByView(all, route.view, report?.alerts);
     const inView = list;
     if (route.category) list = list.filter((i) => i.category === route.category);
     const sorted = sortItems(list, sortKey, sortDir);
     return { items: sorted, groups: groupItems(sorted, sortKey), inView };
-  }, [items, route.view, route.category, query, sortKey, sortDir, report]);
+  }, [items, route.view, route.category, query, sortKey, sortDir, report, vaults]);
 }

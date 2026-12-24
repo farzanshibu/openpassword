@@ -1,4 +1,4 @@
-import { allFields, getOtpField, getPassword, hostname } from "./items.ts";
+import { allFields, getOtpField, getPassword, getUsername, hostname, primaryUrl } from "./items.ts";
 import { msg } from "./i18n/index.ts";
 import { signInMethods } from "./social-login.ts";
 import type { Strength } from "./strength.ts";
@@ -95,6 +95,11 @@ export const WATCHTOWER_META: Record<WatchtowerKind, { title: string; descriptio
     description: msg("These items have expired or will expire within the next 30 days."),
     severity: "low",
   },
+  duplicate: {
+    title: msg("Duplicate Items"),
+    description: msg("These logins have the same website, username and password as another one. Keep one and delete the rest."),
+    severity: "low",
+  },
 };
 
 /**
@@ -132,7 +137,7 @@ export function analyzeWatchtower(items: Item[], o: WatchtowerOptions): Watchtow
   const now = o.now ?? Date.now();
   const active = items.filter((i) => !i.trashedAt && !i.archivedAt);
   const alerts: Record<WatchtowerKind, Item[]> = {
-    compromised: [], vulnerable: [], reused: [], weak: [], unsecured: [], twoFactor: [], expiring: [],
+    compromised: [], vulnerable: [], reused: [], weak: [], unsecured: [], twoFactor: [], expiring: [], duplicate: [],
   };
   const breachOf = new Map<string, Breach>();
   const ignored = (i: Item, k: WatchtowerKind) => i.ignoredAlerts?.includes(k);
@@ -182,6 +187,13 @@ export function analyzeWatchtower(items: Item[], o: WatchtowerOptions): Watchtow
     }
   }
   for (const list of byPassword.values()) {
+    const copies = new Map<string, Item[]>();
+    for (const i of list) {
+      if (i.category !== "LOGIN" || !primaryUrl(i)) continue;
+      const key = `${hostname(primaryUrl(i)).toLowerCase()}\n${getUsername(i).trim().toLowerCase()}`;
+      copies.set(key, [...(copies.get(key) ?? []), i]);
+    }
+    for (const same of copies.values()) if (same.length > 1) alerts.duplicate.push(...same.filter((i) => !ignored(i, "duplicate")));
     if (list.length > 1) alerts.reused.push(...list.filter((i) => !ignored(i, "reused")));
   }
 

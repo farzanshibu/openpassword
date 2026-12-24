@@ -253,6 +253,7 @@ do_suites() {
     with_server cli-signin 'suite apps/cli/test/signin.e2e.ts --server "$URL" --data "$DATA" --tmp "$WORK/signin"'
     with_server cli-changepw 'suite apps/cli/test/changepw.e2e.ts --server "$URL" --data "$DATA" --tmp "$WORK/changepw"'
     with_server web-offline 'suite apps/web/tests/offline-browser.e2e.ts "$URL" "$DATA"'
+    with_server web-items 'suite apps/web/tests/items-browser.e2e.ts "$URL" "$DATA"'
     npm run build -w @openpassword/extension
     with_server extension 'suite apps/extension/tests/extension.e2e.ts --server "$URL" --data "$DATA"'
   else

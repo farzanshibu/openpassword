@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { ChevronRight, KeyRound, Lock, ShieldAlert, ShieldCheck, Smartphone, Timer, Unlock, Repeat, Globe } from "lucide-react";
+import { ChevronRight, KeyRound, Lock, ShieldAlert, ShieldCheck, Smartphone, Timer, Unlock, Repeat, Globe, CopyCheck } from "lucide-react";
 import { WATCHTOWER_META, type WatchtowerKind, tn } from "@openpassword/core";
 import { InfoTip, Toggle, cx } from "@/components/ui";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,6 +17,7 @@ const ORDER: { kind: WatchtowerKind; icon: typeof ShieldAlert; pref?: keyof Retu
   { kind: "unsecured", icon: Globe, pref: "unsecured" },
   { kind: "twoFactor", icon: Smartphone, pref: "twoFactor" },
   { kind: "expiring", icon: Timer },
+  { kind: "duplicate", icon: CopyCheck },
 ];
 
 function Gauge({ score, label }: { score: number; label: string }) {

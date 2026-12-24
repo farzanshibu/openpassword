@@ -93,10 +93,10 @@ export function CommandPalette() {
     const active = Object.values(items).filter((i) => !i.trashedAt && !i.archivedAt);
     if (!q) return active.filter((i) => i.favorite).concat(active.filter((i) => !i.favorite).sort((a, b) => (b.lastUsedAt ?? b.updatedAt) - (a.lastUsedAt ?? a.updatedAt))).slice(0, 8);
     return active
-      .filter((i) => matchesQuery(i, q) || getUsername(i).toLowerCase().includes(q) || primaryUrl(i).toLowerCase().includes(q) || signInSearchText(i).includes(q))
+      .filter((i) => matchesQuery(i, q, (id) => vaults.find((v) => v.id === id)?.name) || getUsername(i).toLowerCase().includes(q) || primaryUrl(i).toLowerCase().includes(q) || signInSearchText(i).includes(q))
       .sort((a, b) => Number(!a.title.toLowerCase().startsWith(q)) - Number(!b.title.toLowerCase().startsWith(q)) || a.title.localeCompare(b.title))
       .slice(0, MAX_ITEMS);
-  }, [items, q]);
+  }, [items, q, vaults]);
   const matchedActions = q ? actions.filter((a) => a.label.toLowerCase().includes(q) || a.keywords?.some((k) => k.includes(q))) : actions.slice(0, 7);
   const matchedVaults = q ? vaults.filter((v) => v.name.toLowerCase().includes(q)) : [];
 

@@ -317,7 +317,8 @@ export function App() {
   };
 
   // wide: the first suggestion (or the first item, or the first search result) is open on the right, like a person would expect
-  const found = query.trim() ? sorted.filter((i) => matchesQuery(i, query)) : [];
+  const vaultName = (id: string) => data?.vaults.find((v) => v.id === id)?.name;
+  const found = query.trim() ? sorted.filter((i) => matchesQuery(i, query, vaultName)) : [];
   const defaultId = narrow ? null : query.trim() ? (found[0]?.id ?? null) : (suggestions[0]?.id ?? sorted[0]?.id ?? null);
   const shownId = view === "items" ? (itemId && (narrow || !query.trim() || found.some((i) => i.id === itemId)) ? itemId : defaultId) : null;
   const item = shownId ? data?.items.find((i) => i.id === shownId) : undefined;

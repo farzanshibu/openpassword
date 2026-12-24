@@ -45,8 +45,8 @@ export async function totpCmd(inv: Invocation) {
   ctx.used(item, "reveal", "otp");
 }
 
-const KINDS: WatchtowerKind[] = ["compromised", "vulnerable", "reused", "weak", "unsecured", "twoFactor", "expiring"];
-const KIND_NAMES: Record<WatchtowerKind, string> = { compromised: "compromised", vulnerable: "vulnerable", reused: "reused", weak: "weak", unsecured: "unsecured", twoFactor: "2fa-missing", expiring: "expiring" };
+const KINDS: WatchtowerKind[] = ["compromised", "vulnerable", "reused", "weak", "unsecured", "twoFactor", "expiring", "duplicate"];
+const KIND_NAMES: Record<WatchtowerKind, string> = { compromised: "compromised", vulnerable: "vulnerable", reused: "reused", weak: "weak", unsecured: "unsecured", twoFactor: "2fa-missing", expiring: "expiring", duplicate: "duplicate" };
 
 export async function watchtowerCmd(inv: Invocation) {
   const ctx = await openCtx(inv);

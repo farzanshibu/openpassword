@@ -399,7 +399,7 @@ export const ROOT: CommandSpec = {
     {
       name: "inject",
       summary: "Fill a template's {{ opw://… }} references with secrets",
-      flags: [{ name: "in-file", short: "i", type: "string", value: "file", description: "Template (default: stdin)" }, { name: "out-file", short: "o", type: "string", value: "file", description: "Output file (default: stdout)" }, FILE_MODE, FORCE],
+      flags: [{ name: "in-file", short: "i", type: "string", value: "file", description: "Template (default: stdin)" }, { name: "out-file", short: "o", type: "string", value: "file", description: "Output file (default: stdout)" }, { name: "strict", type: "boolean", description: "Fail, writing nothing, when a value has a line break, quote, backslash, backtick or $" }, FILE_MODE, FORCE],
       examples: ["opw inject -i config.yml.tpl -o config.yml", "echo 'password: {{ opw://Personal/db/password }}' | opw inject"],
       run: injectCmd,
     },

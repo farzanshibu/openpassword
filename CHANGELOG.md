@@ -13,8 +13,15 @@ binaries, desktop installers and extension zips with that section as release not
 ### Added
 
 - Steam Guard codes, everywhere one-time passwords work (all apps, CLI, Go and Python SDKs): `steam://` secrets,
-  Steam's own setup links and `encoder=steam`. Imported `steam://` secrets showed no code before.
-- Search: "double quotes" look up an exact phrase.
+  Steam's own setup links and `encoder=steam`. Imported `steam://` secrets showed no code before, and Steam's setup
+  links gave a wrong one.
+- Search: "double quotes" look up an exact phrase, an item's id finds that item, and filters narrow the results in all
+  apps: `=passkey`, `=otp`, `=favorite`, `=file`, `=untagged`, `=tag:work`, `=vault:"Team A"`.
+- Watchtower lists duplicates: logins with the same website, username and password (`opw watchtower --only duplicate`).
+- Web and desktop: "Copy Secret Reference" on a field, and a QR code that joins a Wireless Router item's Wi-Fi network.
+- JSON Web Tokens kept in a field show what they say and when they expire (web, desktop and mobile).
+- `opw inject --strict` fails, writing nothing, when a value has a line break, quote or other character that could
+  change what the rest of the file means.
 - Extension, pasting: a password saved for one website asks before it's pasted into another, and a Secret Key isn't
   pasted into a website the first time.
 - Extension, filling: **Sign in automatically** (off by default), **Open and fill** from the popup, and typing in a

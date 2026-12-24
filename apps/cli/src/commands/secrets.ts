@@ -58,7 +58,7 @@ export async function injectCmd(inv: Invocation) {
   if (outFile && fs.existsSync(outFile) && !inv.flags.force) throw usageError(`"${outFile}" already exists.`, "Add --force to overwrite it.");
   const ctx = await openCtx(inv);
   const deps = depsOf(ctx);
-  const { output } = await injectTemplate(text, (ref) => resolveText(deps, ref));
+  const { output } = await injectTemplate(text, (ref) => resolveText(deps, ref), undefined, { strict: !!inv.flags.strict });
   if (outFile) {
     writeOutputFile(outFile, output, { force: true, mode: fileMode(inv) });
     if (isJson()) return outJson({ path: outFile });

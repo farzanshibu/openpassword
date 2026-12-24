@@ -445,5 +445,7 @@
   "Paper": "Papel",
   "Exchange": "Plataforma de intercambio",
   "Archive{verb}": "Archivar{verb}",
-  "Tap an alert to see what it means and which items are affected.": "Toca una alerta para ver qué significa y qué elementos afecta."
+  "Tap an alert to see what it means and which items are affected.": "Toca una alerta para ver qué significa y qué elementos afecta.",
+  "JSON Web Token": "JSON Web Token",
+  "expires {date}": "caduca el {date}"
 }

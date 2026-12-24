@@ -438,5 +438,7 @@
   "Paper": "紙",
   "Exchange": "取引所",
   "Archive{verb}": "アーカイブ{verb}",
-  "Tap an alert to see what it means and which items are affected.": "アラートをタップすると、内容と影響を受けるアイテムを確認できます。"
+  "Tap an alert to see what it means and which items are affected.": "アラートをタップすると、内容と影響を受けるアイテムを確認できます。",
+  "JSON Web Token": "JSON Web Token",
+  "expires {date}": "{date} に期限切れ"
 }

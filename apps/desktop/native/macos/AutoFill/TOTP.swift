@@ -7,6 +7,8 @@ struct OtpParams {
     var algorithm: String // SHA1 | SHA256 | SHA512
     var digits: Int
     var period: Int
+    /// Steam Guard: five characters of Steam's own alphabet instead of digits
+    var steam = false
 }
 
 enum TOTP {
@@ -28,12 +30,23 @@ enum TOTP {
 
     static func parse(_ input: String) -> OtpParams? {
         let raw = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if raw.lowercased().hasPrefix("steam://") {
+            var rest = String(raw.dropFirst("steam://".count))
+            if rest.hasSuffix("/") { rest.removeLast() }
+            guard let secret = base32(rest) else { return nil }
+            return OtpParams(secret: secret, algorithm: "SHA1", digits: 5, period: 30, steam: true)
+        }
         if raw.lowercased().hasPrefix("otpauth://") {
             guard let u = URLComponents(string: raw), u.host?.lowercased() == "totp" else { return nil }
             let q = Dictionary((u.queryItems ?? []).map { ($0.name.lowercased(), $0.value ?? "") }, uniquingKeysWith: { a, _ in a })
             guard let secret = q["secret"].flatMap({ base32($0.replacingOccurrences(of: " ", with: "")) }) else { return nil }
             let alg = (q["algorithm"] ?? "SHA1").uppercased().replacingOccurrences(of: "-", with: "")
-            return OtpParams(secret: secret, algorithm: alg == "SHA256" || alg == "SHA512" ? alg : "SHA1", digits: Int(q["digits"] ?? "") ?? 6, period: Int(q["period"] ?? "") ?? 30)
+            // Steam's own setup links say nothing but the issuer; other apps add encoder=steam
+            let label = u.path.hasPrefix("/") ? String(u.path.dropFirst()) : u.path
+            var issuer = q["issuer"] ?? ""
+            if issuer.isEmpty, let colon = label.firstIndex(of: ":") { issuer = String(label[..<colon]) }
+            let steam = q["encoder"]?.lowercased() == "steam" || issuer.lowercased() == "steam"
+            return OtpParams(secret: secret, algorithm: alg == "SHA256" || alg == "SHA512" ? alg : "SHA1", digits: Int(q["digits"] ?? "") ?? 6, period: Int(q["period"] ?? "") ?? 30, steam: steam)
         }
         guard let secret = base32(raw.replacingOccurrences(of: " ", with: "")) else { return nil }
         return OtpParams(secret: secret, algorithm: "SHA1", digits: 6, period: 30)
@@ -51,6 +64,15 @@ enum TOTP {
         }
         let off = Int(mac[mac.count - 1] & 0x0f)
         let bin = (UInt32(mac[off] & 0x7f) << 24) | (UInt32(mac[off + 1]) << 16) | (UInt32(mac[off + 2]) << 8) | UInt32(mac[off + 3])
+        if p.steam {
+            let alphabet = Array("23456789BCDFGHJKMNPQRTVWXY")
+            var left = Int(bin), out = ""
+            for _ in 0..<5 {
+                out.append(alphabet[left % alphabet.count])
+                left /= alphabet.count
+            }
+            return out
+        }
         var mod: UInt32 = 1
         for _ in 0..<p.digits { mod *= 10 }
         let s = String(bin % mod)

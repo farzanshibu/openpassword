@@ -149,13 +149,43 @@ export function searchText(item: ItemData): string {
   return parts.join("\n").toLowerCase();
 }
 
-export function matchesQuery(item: ItemData, query: string): boolean {
+/** a word, a "quoted phrase", or a filter: =passkey, =vault:Personal, =tag:"two words" */
+const TERM_RE = /=([a-z0-9-]+)(?::(?:"([^"]*)"?|([^\s"]*)))?(?=\s|$)|"([^"]+)"|[^\s"]+/g;
+
+/** `=name` or `=name:value` in a search; null when there's no such filter (the text is then searched for as is) */
+function searchFilter(item: ItemData & { vaultId?: string }, name: string, value: string, vaultName?: (id: string) => string | undefined): boolean | null {
+  switch (name) {
+    case "passkey":
+    case "passkeys":
+      return allFields(item).some((f) => f.type === "passkey" && !!f.passkey);
+    case "otp":
+    case "2fa":
+      return !!getOtpField(item);
+    case "favorite":
+    case "favorites":
+      return item.favorite;
+    case "file":
+    case "files":
+      return allFields(item).some((f) => !!f.file);
+    case "untagged":
+      return !item.tags.length;
+    case "tag":
+      return !value || item.tags.some((t) => t.toLowerCase() === value || t.toLowerCase().startsWith(`${value}/`));
+    case "vault":
+      return !value || (vaultName?.(item.vaultId ?? "") ?? "").toLowerCase().startsWith(value);
+    default:
+      return null;
+  }
+}
+
+/** `vaultName` gives the names =vault:… looks at */
+export function matchesQuery(item: ItemData & { id?: string; vaultId?: string }, query: string, vaultName?: (id: string) => string | undefined): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
+  if (item.id && item.id.toLowerCase() === q) return true;
   const text = searchText(item);
-  // "double quotes" look up an exact phrase; the rest are words in any order
-  const terms = [...q.matchAll(/"([^"]+)"|[^\s"]+/g)].map((m) => m[1] ?? m[0]);
-  return terms.every((term) => text.includes(term));
+  // "double quotes" look up an exact phrase; the rest are words in any order, and filters
+  return [...q.matchAll(TERM_RE)].every((m) => (m[1] ? searchFilter(item, m[1], (m[2] ?? m[3] ?? "").trim(), vaultName) : null) ?? text.includes(m[4] ?? m[0]));
 }
 
 export type SortKey = "title" | "createdAt" | "updatedAt" | "category";
