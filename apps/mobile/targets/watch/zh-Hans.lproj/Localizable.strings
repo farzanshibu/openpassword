@@ -1,0 +1,12 @@
+"Set a passcode" = "请设置密码";
+"OpenPassword keeps items on your watch only while it has a passcode. Set one in Settings → Passcode." = "只有手表设有密码时，OpenPassword 才会在手表上保存项目。请在“设置”→“密码”中设置。";
+"No items yet" = "还没有项目";
+"On your iPhone, open OpenPassword, turn on Settings → Apple Watch and choose “Show on Apple Watch” in an item." = "在 iPhone 上打开 OpenPassword，开启“设置”→“Apple Watch”，然后在项目中选择“在 Apple Watch 上显示”。";
+"Nearby" = "附近";
+"Find Nearby Items" = "查找附近的项目";
+"Nothing nearby. Look again" = "附近没有项目，再找一次";
+"Allow location access in the watch's Settings → Privacy." = "请在手表的“设置”→“隐私”中允许访问位置。";
+"Conceal" = "隐藏";
+"Reveal" = "显示";
+"Large Type" = "大字体";
+"Invalid one-time password" = "一次性密码无效";

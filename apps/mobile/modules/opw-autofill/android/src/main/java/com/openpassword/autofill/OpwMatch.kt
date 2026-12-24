@@ -118,7 +118,8 @@ object OpwMatch {
       val pks = e.optJSONArray("passkeys") ?: continue
       for (i in 0 until pks.length()) {
         val p = pks.getJSONObject(i)
-        if (p.optString("rpId") == rpId) out += Hit(a, e, 2) to p
+        // never offer one this version can't sign with
+        if (p.optString("rpId") == rpId && OpwWebAuthn.canUse(p.optString("alg"))) out += Hit(a, e, 2) to p
       }
     }
     return out

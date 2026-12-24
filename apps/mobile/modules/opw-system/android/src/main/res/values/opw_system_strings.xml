@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="opw_expiry_channel">Expiry reminders</string>
+  <string name="opw_shortcut_search">Search</string>
+  <string name="opw_shortcut_login">New Login</string>
+  <string name="opw_shortcut_note">New Secure Note</string>
+  <string name="opw_shortcut_generator">Password Generator</string>
+</resources>

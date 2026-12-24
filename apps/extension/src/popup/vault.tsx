@@ -10,6 +10,7 @@ import {
   formatOtp,
   isConcealedField,
   isEmptyField,
+  itemHasTag,
   itemState,
   itemSubtitle,
   matchesQuery,
@@ -26,9 +27,12 @@ import {
   type Item,
   type ItemUsageField,
 } from "@openpassword/core";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
+import { dateLocale } from "../shared/i18n.ts";
 import { displayHost, isLoginLike, itemMatch, matchingLogins } from "../shared/match.ts";
-import { send, type FormsFound, type PopupUsage, type SocialEntry, type VaultSummary } from "../shared/messages.ts";
+import { send, type BreachResult, type FormsFound, type ItemAction, type PopupUsage, type SocialEntry, type VaultSummary } from "../shared/messages.ts";
+import { Places, allTags } from "./editor.tsx";
+import { LargeTypeButton } from "./overlays.tsx";
 import { ColoredPassword, Icon, ItemAvatar, useCopy } from "./ui.tsx";
 import { t, tn } from "@openpassword/core/i18n/index";
 
@@ -44,6 +48,16 @@ const usageField = (f: Field): ItemUsageField =>
   f.purpose === "PASSWORD" ? "password" : f.purpose === "USERNAME" ? "username" : f.type === "otp" ? "otp" : f.type === "creditCardNumber" ? "card" : "other";
 
 type OnUsage = (action: PopupUsage, field?: ItemUsageField) => void;
+
+/** Lets a value that's shown be dragged onto the page (into a field OpenPassword doesn't recognise, say). Never one that's hidden. */
+const dragged = (value: string, onDropped?: () => void) => ({
+  draggable: true,
+  onDragStart: (e: DragEvent) => {
+    e.dataTransfer.setData("text/plain", value);
+    e.dataTransfer.effectAllowed = "copy";
+  },
+  onDragEnd: (e: DragEvent) => e.dataTransfer.dropEffect !== "none" && onDropped?.(),
+});
 
 function ItemRow({ item, selected, onOpen }: { item: Item; selected?: boolean; onOpen: () => void }) {
   return (
@@ -103,31 +117,32 @@ export function useSuggestions(items: Item[], tab: ActiveTab | null, forms?: For
   return { active, suggestions, sorted };
 }
 
-/** what the list shows: what fits the page, everything, favorites, or one vault ("vault:<id>") */
-export type Scope = "suggestions" | "all" | "favorites" | `vault:${string}`;
+/** what the list shows: what fits the page, everything, favorites, one vault ("vault:<id>") or one tag with those nested in it ("tag:<path>") */
+export type Scope = "suggestions" | "all" | "favorites" | `vault:${string}` | `tag:${string}`;
 
 export const scopeItems = (scope: Scope, suggestions: Item[], sorted: Item[]): Item[] =>
-  scope === "suggestions" ? suggestions : scope === "favorites" ? sorted.filter((i) => i.favorite) : scope.startsWith("vault:") ? sorted.filter((i) => i.vaultId === scope.slice(6)) : sorted;
+  scope === "suggestions" ? suggestions : scope === "favorites" ? sorted.filter((i) => i.favorite) : scope.startsWith("vault:") ? sorted.filter((i) => i.vaultId === scope.slice(6)) : scope.startsWith("tag:") ? sorted.filter((i) => itemHasTag(i, scope.slice(4))) : sorted;
 
 /** a scope that still has something behind it (no suggestions here, a vault that's gone…), else everything */
-export const validScope = (scope: Scope, o: { hasSuggestions: boolean; hasFavorites: boolean; vaults: VaultSummary[] }): Scope =>
-  (scope === "suggestions" && !o.hasSuggestions) || (scope === "favorites" && !o.hasFavorites) || (scope.startsWith("vault:") && !o.vaults.some((v) => v.id === scope.slice(6))) ? "all" : scope;
+export const validScope = (scope: Scope, o: { hasSuggestions: boolean; hasFavorites: boolean; vaults: VaultSummary[]; tags: string[] }): Scope =>
+  (scope === "suggestions" && !o.hasSuggestions) || (scope.startsWith("tag:") && !o.tags.includes(scope.slice(4))) || (scope === "favorites" && !o.hasFavorites) || (scope.startsWith("vault:") && !o.vaults.some((v) => v.id === scope.slice(6))) ? "all" : scope;
 
 /** "Suggestions ⌃⌄": switches the list between what fits this page and everything */
 function ScopeMenu({ scope, options, vaults, onScope }: { scope: Scope; options: Scope[]; vaults: VaultSummary[]; onScope: (s: Scope) => void }) {
   const [open, setOpen] = useState(false);
-  const name = (s: Scope) => (s === "suggestions" ? t("Suggestions") : s === "favorites" ? t("Favorites") : s === "all" ? t("All Items") : (vaults.find((v) => v.id === s.slice(6))?.name ?? ""));
+  const name = (s: Scope) => (s === "suggestions" ? t("Suggestions") : s === "favorites" ? t("Favorites") : s === "all" ? t("All Items") : s.startsWith("tag:") ? s.slice(4) : (vaults.find((v) => v.id === s.slice(6))?.name ?? ""));
   return (
     <div className="scope-wrap" onMouseLeave={() => setOpen(false)}>
       <button className="scope" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Icon name={scope === "suggestions" ? "wand" : "vault"} size={15} />
+        <Icon name={scope === "suggestions" ? "wand" : scope.startsWith("tag:") ? "tag" : "vault"} size={15} />
         <span className="grow">{name(scope)}</span>
         <Icon name="updown" size={14} />
       </button>
       {open && (
         <div className="scope-pop" role="listbox">
-          {options.map((s) => (
-            <button key={s} role="option" aria-selected={s === scope} className={s === scope ? "on" : ""} onClick={() => (onScope(s), setOpen(false))}>
+          {options.map((s, i) => (
+            <button key={s} role="option" data-scope={s} data-first={s.startsWith("tag:") && !options[i - 1]?.startsWith("tag:") ? "" : undefined} aria-selected={s === scope} className={s === scope ? "on" : ""} onClick={() => (onScope(s), setOpen(false))}>
+              {s.startsWith("tag:") && <Icon name="tag" size={13} />}
               <span className="grow" title={name(s)}>
                 {name(s)}
               </span>
@@ -148,6 +163,7 @@ export function ItemList({
   forms,
   social,
   selectedId,
+  recents,
   scope,
   onScope,
   onOpen,
@@ -162,6 +178,8 @@ export function ItemList({
   /** saved "Sign in with …" methods for the tab's site */
   social?: SocialEntry[];
   selectedId?: string | null;
+  /** items opened last, while the search field is focused and empty */
+  recents: Item[];
   scope: Scope;
   onScope: (s: Scope) => void;
   onOpen: (id: string) => void;
@@ -172,8 +190,18 @@ export function ItemList({
   const searching = !!query.trim();
   const hasSuggestions = suggestions.length > 0 || !!social?.length;
   const hasFavorites = active.some((i) => i.favorite);
-  const shown = validScope(scope, { hasSuggestions, hasFavorites, vaults });
-  const options: Scope[] = [...(hasSuggestions ? (["suggestions"] as const) : []), "all", ...(hasFavorites ? (["favorites"] as const) : []), ...(vaults.length > 1 ? vaults.map((v): Scope => `vault:${v.id}`) : [])];
+  const tags = useMemo(() => allTags(active), [active]);
+  const shown = validScope(scope, { hasSuggestions, hasFavorites, vaults, tags });
+  const options: Scope[] = [...(hasSuggestions ? (["suggestions"] as const) : []), "all", ...(hasFavorites ? (["favorites"] as const) : []), ...(vaults.length > 1 ? vaults.map((v): Scope => `vault:${v.id}`) : []), ...tags.map((tag): Scope => `tag:${tag}`)];
+
+  const recent = !searching && recents.length > 0 && (
+    <div data-recents>
+      <div className="section-label">{t("Recently opened")}</div>
+      {recents.map((i) => (
+        <ItemRow key={`r-${i.id}`} item={i} selected={selectedId === i.id && !(shown === "suggestions" && suggestions.includes(i))} onOpen={() => onOpen(i.id)} />
+      ))}
+    </div>
+  );
 
   if (!active.length)
     return (
@@ -195,16 +223,23 @@ export function ItemList({
             {suggestions.map((i) => (
               <ItemRow key={`s-${i.id}`} item={i} selected={selectedId === i.id} onOpen={() => onOpen(i.id)} />
             ))}
+            {recent}
           </>
         )}
-        {(searching || shown !== "suggestions") && (searching ? results : scopeItems(shown, suggestions, sorted)).map((i) => <ItemRow key={i.id} item={i} selected={selectedId === i.id} onOpen={() => onOpen(i.id)} />)}
+        {shown === "all" && recent && (
+          <>
+            {recent}
+            <div className="section-label">{t("All Items")}</div>
+          </>
+        )}
+        {(searching || shown !== "suggestions") && (searching ? results : scopeItems(shown, suggestions, sorted)).map((i) => <ItemRow key={i.id} item={i} selected={selectedId === i.id && (searching || !recents.includes(i))} onOpen={() => onOpen(i.id)} />)}
         {searching && !results.length && <div className="empty">{t("No items match “{query}”.", { query })}</div>}
       </div>
     </>
   );
 }
 
-function TotpValue({ value, onCopy }: { value: string; onCopy?: () => void }) {
+function TotpValue({ value, onCopy, onLarge }: { value: string; onCopy?: () => void; onLarge?: () => void }) {
   const params = useMemo(() => parseOtp(value), [value]);
   const [code, setCode] = useState<{ code: string; remaining: number } | null>(null);
   const copy = useCopy();
@@ -223,7 +258,7 @@ function TotpValue({ value, onCopy }: { value: string; onCopy?: () => void }) {
   const frac = code ? code.remaining / params.period : 1;
   return (
     <div className="otp">
-      <span className="mono" style={{ fontWeight: 600 }}>
+      <span className="mono" style={{ fontWeight: 600 }} {...(code ? dragged(code.code, onCopy) : {})}>
         {code ? formatOtp(code.code) : "··· ···"}
       </span>
       <svg className="ring" width="18" height="18" viewBox="0 0 20 20" aria-label={t("{seconds} seconds left", { seconds: code?.remaining ?? "" })}>
@@ -240,11 +275,12 @@ function TotpValue({ value, onCopy }: { value: string; onCopy?: () => void }) {
           strokeLinecap="round"
         />
       </svg>
+      <span className="grow" />
+      {code && <LargeTypeButton otp={value} onOpen={onLarge} />}
       {code && (
         <button
           className="iconbtn small"
           title={t("Copy one-time code")}
-          style={{ marginLeft: "auto" }}
           onClick={() => {
             void copy(code.code, t("One-time code copied"));
             onCopy?.();
@@ -291,7 +327,7 @@ function FieldRow({ field, canReveal, onSignIn, onUsage }: { field: Field; canRe
         <div className="fbody">
           <div className="flabel">{label === "one-time password" ? templateText(label) : t("{label} (one-time password)", { label: templateText(label) })}</div>
           {canReveal ? (
-            <TotpValue value={field.value} onCopy={() => onUsage("copy", "otp")} />
+            <TotpValue value={field.value} onCopy={() => onUsage("copy", "otp")} onLarge={() => onUsage("reveal", "otp")} />
           ) : (
             <div className="fvalue note hidden-value">{t("Hidden · OpenPassword can still fill it")}</div>
           )}
@@ -334,13 +370,17 @@ function FieldRow({ field, canReveal, onSignIn, onUsage }: { field: Field; canRe
           ) : concealed && !reveal ? (
             <span className="mono">••••••••••</span>
           ) : concealed ? (
-            <ColoredPassword value={value} />
+            <span {...dragged(value, () => onUsage("copy", usageField(field)))}>
+              <ColoredPassword value={value} />
+            </span>
           ) : field.type === "url" ? (
             <a href={normalizeUrl(value)} target="_blank" rel="noreferrer">
               {value}
             </a>
-          ) : (
+          ) : field.type === "file" || field.type === "reference" ? (
             value
+          ) : (
+            <span {...dragged(value, () => onUsage("copy", usageField(field)))}>{value}</span>
           )}
         </div>
       </div>
@@ -356,6 +396,7 @@ function FieldRow({ field, canReveal, onSignIn, onUsage }: { field: Field; canRe
           <Icon name={reveal ? "eyeOff" : "eye"} />
         </button>
       )}
+      {!hidden && field.type !== "file" && field.type !== "reference" && <LargeTypeButton value={value} onOpen={concealed && !reveal ? () => onUsage("reveal", usageField(field)) : undefined} />}
       {!hidden && field.type !== "file" && field.type !== "reference" && (
         <button
           className="iconbtn small"
@@ -376,7 +417,7 @@ export const opensAndFills = (i: Item) => isLoginLike(i) && i.websites.some((w) 
 
 type AlertRow = { key: string; title: string; text: string; bad: boolean };
 
-/** Watchtower for one item, from what the popup has (breach lookups need the web app) */
+/** Watchtower for one item, from what the popup has (known breaches: see breaches.ts in the background) */
 function itemAlerts(item: Item, items: Item[]): AlertRow[] {
   const pw = getPassword(item);
   const r = analyzeWatchtower(pw ? [item, ...items.filter((i) => i.id !== item.id && getPassword(i) === pw)] : [item], { strengthOf: (p) => strengthFromBits(estimateBits(p)) });
@@ -390,8 +431,31 @@ function itemAlerts(item: Item, items: Item[]): AlertRow[] {
   return out;
 }
 
-function Alerts({ item, items }: { item: Item; items: Item[] }) {
-  const alerts = useMemo(() => itemAlerts(item, items), [item, items]);
+/** "2 Jan 2031" */
+const dayText = (iso: string) => {
+  const d = new Date(`${iso}T12:00:00`);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(dateLocale(), { dateStyle: "medium" });
+};
+
+function breachAlerts(b: BreachResult | null): AlertRow[] {
+  const out: AlertRow[] = [];
+  if (b?.site) out.push({ key: "compromised", bad: true, title: t("Compromised website"), text: t("{site} reported a breach on {date}, after this password was last changed. Change it now.", { site: b.site.title, date: dayText(b.site.date) }) });
+  if (b?.pwned) out.push({ key: "vulnerable", bad: true, title: t("Vulnerable password"), text: tn("This password has appeared {count} time in known data breaches. Change it.", "This password has appeared {count} times in known data breaches. Change it.", b.pwned) });
+  return out;
+}
+
+function Alerts({ item, items, breaches, accountId }: { item: Item; items: Item[]; breaches: boolean; accountId?: string }) {
+  const [found, setFound] = useState<BreachResult | null>(null);
+  useEffect(() => {
+    setFound(null);
+    if (!breaches) return;
+    let alive = true;
+    send("breachCheck", { itemId: item.id, accountId }).then((r) => alive && setFound(r), () => {});
+    return () => {
+      alive = false;
+    };
+  }, [item.id, item.version, breaches, accountId]);
+  const alerts = useMemo(() => [...breachAlerts(found), ...itemAlerts(item, items)], [found, item, items]);
   return alerts.map((a) => (
     <div key={a.key} className={a.bad ? "wt bad" : "wt"} role="note" data-alert={a.key}>
       <strong>{a.title}</strong>
@@ -412,7 +476,10 @@ export function ItemDetail({
   vault,
   tab,
   serverUrl,
+  breaches,
   banner,
+  onEdit,
+  onAction,
   onBack,
   onFill,
   onOpenFill,
@@ -423,7 +490,11 @@ export function ItemDetail({
   vault: VaultSummary | undefined;
   tab: ActiveTab | null;
   serverUrl: string;
+  /** look the item up in known breaches (Settings) */
+  breaches: boolean;
   banner?: ReactNode;
+  onEdit: () => void;
+  onAction: (action: ItemAction) => void;
   /** narrow windows show the detail instead of the list: a way back */
   onBack?: () => void;
   onFill: () => void;
@@ -433,6 +504,10 @@ export function ItemDetail({
   onSignIn?: (fieldId: string) => void;
 }) {
   const [more, setMore] = useState(false);
+  const act = (action: ItemAction) => {
+    setMore(false);
+    onAction(action);
+  };
   const url = primaryUrl(item);
   const canReveal = vaultCan(vault, "view_and_copy_passwords");
   const onUsage: OnUsage = (action, field) => void send("usage", { itemId: item.id, action, field }).catch(() => {});
@@ -456,6 +531,11 @@ export function ItemDetail({
           <span>{vault?.name ?? ""}</span>
         </div>
         <div className="grow" />
+        {vaultCan(vault, "edit_items") && (
+          <button className="iconbtn" id="edit-item" title={t("Edit")} aria-label={t("Edit")} onClick={onEdit}>
+            <Icon name="edit" />
+          </button>
+        )}
         {fillsHere ? (
           <button className="btn outline" onClick={onFill} title={t("Fill on {host}", { host: displayHost(tab!.url) })}>
             {t("Autofill")}
@@ -476,6 +556,22 @@ export function ItemDetail({
               <button onClick={() => chrome.tabs.create({ url: `${serverUrl}/app#/AllItems?itemId=${encodeURIComponent(item.id)}` })}>
                 <Icon name="external" size={14} /> {t("Open in OpenPassword")}
               </button>
+              {vaultCan(vault, "edit_items") && (
+                <button onClick={() => act(item.favorite ? "unfavorite" : "favorite")}>
+                  <Icon name="star" size={14} /> {item.favorite ? t("Remove from Favorites") : t("Add to Favorites")}
+                </button>
+              )}
+              {(vaultCan(vault, "archive_items") || vaultCan(vault, "delete_items")) && <hr />}
+              {vaultCan(vault, "archive_items") && (
+                <button data-action="archive" onClick={() => act("archive")}>
+                  <Icon name="archive" size={14} /> {t("Archive")}
+                </button>
+              )}
+              {vaultCan(vault, "delete_items") && (
+                <button data-action="trash" className="danger" onClick={() => act("trash")}>
+                  <Icon name="trash" size={14} /> {t("Move to Recently Deleted")}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -494,7 +590,7 @@ export function ItemDetail({
             {t("You can fill this item, but you can't view or copy its passwords: “{vault}” doesn't allow it.", { vault: vault?.name ?? t("this vault") })}
           </div>
         )}
-        {canReveal && <Alerts item={item} items={items} />}
+        {canReveal && <Alerts item={item} items={items} breaches={breaches} accountId={vault?.accountId} />}
         {sections.map((s) => (
           <div key={s.id}>
             {s.title && <div className="section-label">{templateText(s.title)}</div>}
@@ -518,6 +614,7 @@ export function ItemDetail({
                     {w.autofill !== "default" && <span className="note"> · {w.autofill === "never" ? t("never fill") : t("exact host only")}</span>}
                   </div>
                 </div>
+                <LargeTypeButton value={w.url} />
               </div>
             ))}
           </div>
@@ -527,11 +624,15 @@ export function ItemDetail({
             <div className="field">
               <div className="fbody">
                 <div className="flabel">{t("notes")}</div>
-                <div className="fvalue wrap">{item.notes}</div>
+                <div className="fvalue wrap" {...dragged(item.notes)}>
+                  {item.notes}
+                </div>
               </div>
+              <LargeTypeButton value={item.notes} />
             </div>
           </div>
         )}
+        <Places item={item} />
         {item.tags.length > 0 && <div className="note" style={{ padding: "0 14px 14px" }}>{t("Tags: {tags}", { tags: item.tags.join(", ") })}</div>}
       </div>
     </>

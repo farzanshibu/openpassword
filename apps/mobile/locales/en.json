@@ -1,6 +1,7 @@
 {
   "ios": {
     "NSFaceIDUsageDescription": "Unlock OpenPassword and fill passwords with Face ID.",
-    "NSCameraUsageDescription": "Scan the setup code shown by OpenPassword on another device."
+    "NSCameraUsageDescription": "Scan OpenPassword setup codes and the QR codes sites show for one-time passwords.",
+    "NSLocationWhenInUseUsageDescription": "Show the items you saved near where you are, and add your position to an item when you ask. It isn't used for anything else."
   }
 }

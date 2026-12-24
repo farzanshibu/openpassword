@@ -1,6 +1,8 @@
 import { router } from "expo-router";
+import { useEffect, useState } from "react";
 import { Alert, Platform, Text, View } from "react-native";
 import { lock, signOut, useVault } from "@/lib/vault";
+import { watchStatus } from "@/lib/system-hooks";
 import { Avatar, I, Row, Screen, Section } from "@/ui/kit";
 import { useColors } from "@/ui/theme";
 import { LOCALES, t } from "@openpassword/core";
@@ -13,6 +15,8 @@ export default function Settings() {
   const currentId = useVault((s) => s.settings.currentAccountId);
   const travel = useVault((s) => s.travelMode);
   const language = useVault((s) => s.settings.language);
+  const [watch, setWatch] = useState(false);
+  useEffect(() => void watchStatus().then((s) => setWatch(!!s?.supported)), []);
   const go = (p: string) => router.push(`/settings/${p}` as never);
   return (
     <Screen testID="settings">
@@ -30,6 +34,8 @@ export default function Settings() {
       <Section>
         <Row icon={I.lock} title={t("Security")} subtitle={Platform.OS === "ios" ? t("Face ID, auto-lock, clipboard") : t("Fingerprint, auto-lock, clipboard")} onPress={() => go("security")} testID="settings-security" />
         <Row icon={I.autofill} title={t("Autofill & Passkeys")} onPress={() => go("autofill")} testID="settings-autofill" />
+        <Row icon={I.bell} title={t("Items & Reminders")} subtitle={t("Default vault, nearby items, expiry reminders")} onPress={() => go("items")} testID="settings-items" />
+        {watch ? <Row icon={I.watch} title={Platform.OS === "ios" ? t("Apple Watch") : t("Watch")} onPress={() => go("watch")} testID="settings-watch" /> : null}
         <Row icon={I.palette} title={t("Appearance")} onPress={() => go("appearance")} />
         <Row icon={I.language} title={t("Language")} value={LOCALES.find((l) => l.code === language)?.name ?? t("System")} onPress={() => go("language")} testID="settings-language" />
         <Row icon={I.plane} title={t("Travel Mode")} value={travel ? t("On") : t("Off")} onPress={() => go("travel")} />

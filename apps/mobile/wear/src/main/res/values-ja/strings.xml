@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="set_lock_title">画面ロックを設定してください</string>
+  <string name="set_lock_text">OpenPassword は、画面ロックが設定されている間だけアイテムを時計に保存します。「設定」→「セキュリティ」で設定してください。</string>
+  <string name="empty_title">アイテムがありません</string>
+  <string name="empty_text">スマートフォンで OpenPassword を開き、「設定」→「ウォッチ」をオンにして、アイテムで「ウォッチに表示」を選んでください。</string>
+  <string name="nearby">近く</string>
+  <string name="nearby_find">近くのアイテムを探す</string>
+  <string name="nearby_none">近くにありません。もう一度探す</string>
+  <string name="all_items">すべてのアイテム</string>
+  <string name="reveal">表示または非表示</string>
+  <string name="large_type">大きな文字</string>
+  <string name="bad_code">ワンタイムパスワードが無効です</string>
+</resources>

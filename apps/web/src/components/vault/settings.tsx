@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LifeBuoy, Copy, Download, Eye, EyeOff, Laptop, LogOut, Palette, Shield, ShieldCheck, Upload, User, FileDown, Smartphone } from "lucide-react";
-import type { DeviceInfo, DeviceSession } from "@openpassword/core";
+import { LifeBuoy, Copy, Download, Eye, EyeOff, Laptop, LogOut, Palette, Shield, ShieldCheck, Upload, User, FileDown, SlidersHorizontal, Smartphone } from "lucide-react";
+import { vaultCan, type DeviceInfo, type DeviceSession, type Vault } from "@openpassword/core";
 import { Avatar, Button, Input, Label, SegmentedControl, SelectMenu, Toggle, cx } from "@/components/ui";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,7 +13,9 @@ import { StrengthMeter } from "@/components/auth/strength-meter";
 import { downloadEmergencyKit } from "@/components/auth/emergency-kit";
 import { api } from "@/lib/client";
 import { copyText } from "@/lib/clipboard";
+import { clearUses, defaultVault, setAccountPrefs, useAccountPrefs, type OpenTo } from "@/lib/account-prefs";
 import { setPrefs, usePrefs, type Theme } from "@/lib/prefs";
+import { VaultIcon } from "@/components/icons/vault-icon";
 import { strengthOf } from "@/lib/strength";
 import { DeviceApproval, activeKnown, changePassword, deleteAccount, deviceFor, setOfflineAccess, updateProfile, useVault } from "@/lib/vault";
 import { SetupAnotherDevice } from "./setup-device";
@@ -34,6 +36,7 @@ import { LanguagePicker } from "@/components/i18n/language-picker";
 
 const TABS: { id: SettingsTab; label: string; icon: typeof User }[] = [
   { id: "account", label: msg("Account"), icon: User },
+  { id: "general", label: msg("General"), icon: SlidersHorizontal },
   { id: "security", label: msg("Security"), icon: Shield },
   { id: "recovery", label: msg("Recovery"), icon: LifeBuoy },
   { id: "appearance", label: msg("Appearance"), icon: Palette },
@@ -275,6 +278,36 @@ function SecurityTab() {
   );
 }
 
+function GeneralTab() {
+  const vaults = useVault((s) => s.vaults);
+  const prefs = useAccountPrefs((p) => p);
+  const addable = vaults.filter((v) => vaultCan(v, "create_items"));
+  const option = (v: Vault) => ({ value: v.id, label: v.name, icon: <VaultIcon icon={v.icon} color={v.color} size={16} /> });
+  const openVault = prefs.openTo.startsWith("vault:") && !vaults.some((v) => prefs.openTo === `vault:${v.id}`);
+  const used = Object.keys(prefs.uses).length;
+  return (
+    <div className="divide-y divide-line">
+      <Row title={t("Save new items in")} description={t("The vault chosen first for new items, imports, and logins and passkeys saved by the desktop app. You can still pick another one each time.")}>
+        <SelectMenu label={t("Save new items in")} value={defaultVault()?.id ?? ""} options={addable.map(option)} onChange={(id) => setAccountPrefs(() => ({ defaultVault: id }))} />
+      </Row>
+      <Row title={t("Open to")} description={t("What you see first after unlocking.")}>
+        <SelectMenu<string>
+          label={t("Open to")}
+          value={openVault ? "all" : prefs.openTo}
+          options={[{ value: "last", label: t("Where I left off") }, { value: "all", label: t("All Items") }, { value: "favorites", label: t("Favorites") }, ...vaults.map((v) => ({ ...option(v), value: `vault:${v.id}` }))]}
+          onChange={(v) => setAccountPrefs(() => ({ openTo: v as OpenTo }))}
+        />
+      </Row>
+      <Row title={t("Recently used items")} description={t("Used for search suggestions and for sorting by use. Only item ids, counts and times are kept, on this device, until you sign out.")}>
+        <Button size="sm" disabled={!used} onClick={() => (clearUses(), toast(t("Recently used items cleared")))}>
+          {t("Clear")}
+        </Button>
+      </Row>
+      <p className="pt-3.5 text-[12.5px] text-fg3">{t("These settings are for this account on this device.")}</p>
+    </div>
+  );
+}
+
 function AppearanceTab() {
   const prefs = usePrefs();
   const iconsAllowed = useVault((s) => s.policies.websiteIcons !== false);
@@ -491,6 +524,7 @@ export function SettingsDialog() {
             {current === t_.id && (
               <div className="animate-fade">
                 {t_.id === "account" && <AccountTab />}
+                {t_.id === "general" && <GeneralTab />}
                 {t_.id === "security" && <SecurityTab />}
                 {t_.id === "recovery" && <RecoveryTab />}
                 {t_.id === "appearance" && <AppearanceTab />}

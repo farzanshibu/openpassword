@@ -26,7 +26,7 @@ import {
   onForgetAccount,
   onTravelModeStarted,
   onVaultChanged,
-  personalVault,
+  defaultVault,
   saveSettings,
   session,
   updateItem,
@@ -196,14 +196,14 @@ let retry = false;
 
 /**
  * An iOS save that needs no question: already in the vault (dropped), or confirmed in the extension and new (added
- * to the Personal vault). False: the Save screen asks.
+ * to the default vault). False: the Save screen asks.
  */
 async function settleIosSave(ev: SaveRequest): Promise<boolean> {
   const st = getState();
   const verdict = classifySave(ev, Object.values(st.items));
   if (verdict === "duplicate") return true;
   if (verdict !== "new") return false;
-  const vault = personalVault();
+  const vault = defaultVault();
   if (!vault) return false;
   try {
     await createItem(draftFor(ev, vault.id, st.user?.id));
@@ -243,7 +243,7 @@ async function savePasskey(ev: PasskeyEvent) {
     }, { history: false });
     return;
   }
-  const vault = personalVault();
+  const vault = defaultVault();
   if (!vault) throw new Error("no writable vault");
   const item = newItem("LOGIN", vault.id, st.user?.id);
   item.title = pk.rpName && pk.rpName !== pk.rpId ? pk.rpName : pk.rpId;

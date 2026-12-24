@@ -1,5 +1,5 @@
 /**
- * Secret references:  opw://<vault>/<item>/[<section>/]<field>[?attribute=<attribute>]
+ * Secret references:  opw://<vault>/<item>/[<section>/]<field>[?attribute=<attribute> or ?ssh-format=<format>]
  *
  *   vault, item     name or id (names are matched case-insensitively; use ids when names are ambiguous)
  *   section, field  label or id. Without a section, the primary section is searched first, then the others.
@@ -7,6 +7,7 @@
  *                   "website"/"url" (primary website).
  *   attribute       value (default) · otp / totp (current one-time code) · type · id · label
  *                   · public-key / fingerprint (SSH keys)
+ *   ssh-format      SSH private keys only: openssh or pkcs8, whatever format the key was saved in
  *
  * Segments may be percent-encoded (e.g. %2F for a "/" in a name). `$VAR` and `${VAR}` can be replaced with
  * environment variables before parsing (expandEnv), so one template can serve several environments:
@@ -14,7 +15,7 @@
  *
  * Shared by the CLI (read, inject, run, plugins) and the SDK client, so both resolve references the same way.
  */
-import { allFields, fieldByPurpose, inspectSshKey, isConcealedField, parseOtp, primaryUrl, socialProvider, totp, vaultCan, type Field, type Item, type Section } from "@openpassword/core";
+import { SSH_KEY_FORMATS, allFields, convertSshKey, fieldByPurpose, inspectSshKey, isConcealedField, parseOtp, primaryUrl, socialProvider, totp, vaultCan, type Field, type Item, type Section, type SshKeyFormat } from "@openpassword/core";
 import { OpenPasswordError, invalid, notFound } from "./errors.ts";
 import { findItem, findVault, type Data } from "./lookup.ts";
 
@@ -26,6 +27,8 @@ export interface SecretRef {
   section: string | null;
   field: string;
   attribute: string;
+  /** null: as it was saved */
+  sshFormat: SshKeyFormat | null;
   raw: string;
 }
 
@@ -47,12 +50,16 @@ export function parseRef(ref: string): SecretRef {
   if (segs.length < 3 || segs.length > 4 || segs.some((s) => !s.trim())) {
     throw invalid(`Invalid secret reference "${raw}"`, "Use opw://<vault>/<item>/<field> or opw://<vault>/<item>/<section>/<field>");
   }
-  for (const k of query.keys()) if (k !== "attribute") throw invalid(`Unknown parameter "${k}" in "${raw}"`, `Supported: ?attribute=${REF_ATTRIBUTES.join("|")}`);
+  for (const k of query.keys()) if (k !== "attribute" && k !== "ssh-format") throw invalid(`Unknown parameter "${k}" in "${raw}"`, `Supported: ?attribute=${REF_ATTRIBUTES.join("|")}, ?ssh-format=${SSH_KEY_FORMATS.join("|")}`);
   const attribute = (query.get("attribute") ?? "value").toLowerCase();
   if (!REF_ATTRIBUTES.includes(attribute)) throw invalid(`Unknown attribute "${attribute}" in "${raw}"`, `Use one of: ${REF_ATTRIBUTES.join(", ")}`);
+  const format = query.get("ssh-format")?.toLowerCase() ?? null;
+  const sshFormat = SSH_KEY_FORMATS.find((f) => f === format) ?? null;
+  if (format !== null && !sshFormat) throw invalid(`Unknown SSH key format "${format}" in "${raw}"`, `Use one of: ${SSH_KEY_FORMATS.join(", ")}`);
+  if (sshFormat && attribute !== "value") throw invalid(`"ssh-format" can't be combined with "attribute=${attribute}" in "${raw}"`);
   const [vault, item] = segs;
   const [section, field] = segs.length === 4 ? [segs[2], segs[3]] : [null, segs[2]];
-  return { vault, item, section, field, attribute, raw };
+  return { vault, item, section, field, attribute, sshFormat, raw };
 }
 
 /** Replaces $VAR / ${VAR} with environment variables (unset variables are an error). */
@@ -155,6 +162,10 @@ async function lookupRef(deps: ResolveDeps, ref: SecretRef): Promise<Resolved> {
       if (!info) throw notFound(`"${field.label}" in "${item.title}" isn't an SSH key (${ref.raw})`);
       return { item, field, value: ref.attribute === "public-key" ? info.publicKey : info.fingerprint };
     }
+  }
+  if (ref.sshFormat) {
+    if (field.type !== "sshKey" || !field.value) throw notFound(`"${field.label}" in "${item.title}" isn't an SSH key (${ref.raw})`);
+    return { item, field, value: await convertSshKey(field.value, ref.sshFormat).catch((e: Error) => Promise.reject(invalid(`${e.message} (${ref.raw})`))) };
   }
   if (field.type === "passkey") throw invalid(`"${field.label}" is a passkey: its private key never leaves OpenPassword (${ref.raw})`);
 

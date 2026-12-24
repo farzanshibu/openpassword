@@ -228,7 +228,7 @@
   "The one-time password \"{label}\" isn't a TOTP secret and was left out.": "ワンタイムパスワード「{label}」は TOTP シークレットではないため、除外しました。",
   "The passkey for {rpId} couldn't be exported.": "{rpId} のパスキーをエクスポートできませんでした。",
   "The passkey for {rpId} has WebAuthn extension data (hmac-secret, large blob…) that OpenPassword doesn't support; it was left out.": "{rpId} のパスキーには、OpenPassword が対応していない WebAuthn 拡張データ（hmac-secret、large blob など）があるため、除外しました。",
-  "The passkey for {rpId} uses a key type OpenPassword doesn't support (only ES256 / P-256).": "{rpId} のパスキーは、OpenPassword が対応していない鍵の種類を使用しています（ES256 / P-256 のみ対応）。",
+  "The passkey for {rpId} uses a key type OpenPassword doesn't support (only ES256 and ML-DSA).": "{rpId} のパスキーは、OpenPassword が対応していない鍵の種類を使用しています（ES256, ML-DSA のみ対応）。",
   "The public key of {name} changed, so nothing was shared with it.": "{name} の公開鍵が変更されたため、何も共有されませんでした。",
   "The server couldn't prove it knows your account. Don't continue signing in.": "サーバーはあなたのアカウントを知っていることを証明できませんでした。サインインを続けないでください。",
   "The server refuses changes to existing items. Editing shows every field, so it includes View and copy passwords.": "サーバーは既存アイテムの変更を拒否します。編集するとすべてのフィールドが表示されるため、「パスワードの表示とコピー」が含まれます。",

@@ -7,7 +7,8 @@
 "No one-time password." = "Nenhuma senha de uso único.";
 "Not yet saved" = "Ainda não salvo";
 "Turn on autofill in OpenPassword first." = "Primeiro ative o preenchimento automático no OpenPassword.";
-"This site doesn't accept the passkey type OpenPassword creates (ES256)." = "Este site não aceita o tipo de chave de acesso que o OpenPassword cria (ES256).";
+"This site doesn't accept any passkey type OpenPassword can create on this device." = "Este site não aceita nenhum tipo de chave de acesso que o OpenPassword possa criar neste aparelho.";
+"This device can't use this kind of passkey." = "Este aparelho não pode usar este tipo de chave de acesso.";
 "Save Passkey" = "Salvar chave de acesso";
 "Verification Codes" = "Códigos de verificação";
 "Insert from OpenPassword" = "Inserir do OpenPassword";

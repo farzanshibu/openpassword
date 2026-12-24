@@ -27,7 +27,7 @@ import { isPublicSuffix, registrableDomain, rpIdAllowed } from "../shared/psl.ts
 import { relatedOriginListed } from "../shared/signin.ts";
 import { ExtError, type CreateOptionsJSON, type CredentialJSON, type GetOptionsJSON, type PasskeyCreateBegin, type PasskeyGetBegin } from "../shared/messages.ts";
 import { noSaveVault, senderOrigin } from "./autofill.ts";
-import { S, canEdit, createItem, ensureOnline, onLock, onSync, phase, reportUsage, saveVault, updateItem } from "./session.ts";
+import { S, accountById, accounts, heldItems, onLock, onSync, phase, saveTarget, type Account, type Held } from "./session.ts";
 import { t } from "@openpassword/core/i18n/index";
 
 interface CreateRequest {
@@ -43,6 +43,8 @@ interface CreateRequest {
   /** COSE algorithm of the new key */
   alg: number;
   targetItemId: string | null;
+  /** the account it's saved in */
+  accountId: string;
   credProps: boolean;
   createdAt: number;
 }
@@ -73,39 +75,53 @@ function restore() {
 }
 const persist = () => chrome.storage.session.set({ pkRequests: [...requests.values()] });
 
-onLock(() => requests.clear());
+onLock(async (acc, last) => {
+  await restore();
+  for (const [id, q] of requests) if (last || (q.kind === "create" && q.accountId === acc.id)) requests.delete(id);
+  await persist();
+});
 
-function stored(): { item: Item; field: Field & { passkey: PasskeyData } }[] {
-  const out: { item: Item; field: Field & { passkey: PasskeyData } }[] = [];
-  for (const item of Object.values(S.items)) {
+function stored(held: Held[] = heldItems()): (Held & { field: Field & { passkey: PasskeyData } })[] {
+  const out: (Held & { field: Field & { passkey: PasskeyData } })[] = [];
+  for (const { acc, item } of held) {
     if (item.trashedAt || item.archivedAt) continue;
-    for (const f of allFields(item)) if (f.type === "passkey" && f.passkey) out.push({ item, field: f as Field & { passkey: PasskeyData } });
+    for (const f of allFields(item)) if (f.type === "passkey" && f.passkey) out.push({ acc, item, field: f as Field & { passkey: PasskeyData } });
   }
   return out;
 }
 
 // ───────────── locked-state hint: which RP IDs have passkeys ─────────────
 // Salted hashes in chrome.storage.session: memory only (never on disk), kept while locked so a passkey
-// sign-in can ask to unlock, gone after a browser restart or sign-out.
+// sign-in can ask to unlock, gone after a browser restart or sign-out. One list per account.
 
 async function rpHash(salt: string, rpId: string) {
   return toB64(await sha256(`${salt}|${rpId.toLowerCase()}`));
 }
 
-async function updateIndex() {
-  let { pkIndex } = (await chrome.storage.session.get("pkIndex")) as { pkIndex?: { salt: string; hashes: string[] } };
+interface Index {
+  salt: string;
+  hashes: string[];
+}
+const readIndex = async (acc: Account) => ((await chrome.storage.session.get(acc.key("pkIndex"))) as Record<string, Index | undefined>)[acc.key("pkIndex")];
+
+async function updateIndex(acc: Account) {
+  let pkIndex = await readIndex(acc);
   const salt = pkIndex?.salt ?? toB64(randomBytes(16));
-  const rpIds = [...new Set(stored().map((s) => s.field.passkey.rpId.toLowerCase()))];
+  const rpIds = [...new Set(stored(Object.values(acc.items).map((item) => ({ acc, item }))).map((s) => s.field.passkey.rpId.toLowerCase()))];
   const hashes = await Promise.all(rpIds.map((r) => rpHash(salt, r)));
   if (pkIndex && pkIndex.hashes.length === hashes.length && hashes.every((h) => pkIndex!.hashes.includes(h))) return;
   pkIndex = { salt, hashes };
-  await chrome.storage.session.set({ pkIndex });
+  if (acc.sess) await chrome.storage.session.set({ [acc.key("pkIndex")]: pkIndex });
 }
 onSync(updateIndex);
 
-async function indexHas(rpId: string): Promise<boolean> {
-  const { pkIndex } = (await chrome.storage.session.get("pkIndex")) as { pkIndex?: { salt: string; hashes: string[] } };
-  return !!pkIndex && pkIndex.hashes.includes(await rpHash(pkIndex.salt, rpId));
+/** Does a locked account have a passkey for this RP ID? */
+async function lockedHas(rpId: string): Promise<boolean> {
+  for (const acc of accounts) {
+    const index = acc.phase() === "locked" ? await readIndex(acc) : undefined;
+    if (index?.hashes.includes(await rpHash(index.salt, rpId))) return true;
+  }
+  return false;
 }
 
 // ───────────── validation ─────────────
@@ -154,17 +170,17 @@ function takeRequest<K extends PkRequest["kind"]>(sender: chrome.runtime.Message
 // ───────────── registration ─────────────
 
 /** The site's existing login to store the passkey in, or null to create a new one. */
-function targetLogin(origin: string, rpId: string, user: { id: string; name: string }): Item | null {
+function targetLogin(origin: string, rpId: string, user: { id: string; name: string }): Held | null {
   // only logins I may edit (Edit items in their vault) can take the passkey
-  const logins = Object.values(S.items).filter(
-    (i) => i.category === "LOGIN" && !i.trashedAt && !i.archivedAt && canEdit(i) && (itemMatch(i, origin) || itemMatch(i, `https://${rpId}`)),
+  const logins = heldItems().filter(
+    ({ acc, item: i }) => i.category === "LOGIN" && !i.trashedAt && !i.archivedAt && acc.canEdit(i) && (itemMatch(i, origin) || itemMatch(i, `https://${rpId}`)),
   );
-  const passkeyOf = (i: Item) => allFields(i).find((f) => f.type === "passkey" && f.passkey?.rpId === rpId)?.passkey;
+  const passkeyOf = ({ item }: Held) => allFields(item).find((f) => f.type === "passkey" && f.passkey?.rpId === rpId)?.passkey;
   const sameHandle = logins.find((i) => passkeyOf(i)?.userHandle === user.id);
   if (sameHandle) return sameHandle; // re-registering the same account replaces its passkey
   const free = logins.filter((i) => !passkeyOf(i));
   const name = user.name.toLowerCase();
-  return free.find((i) => getUsername(i).toLowerCase() === name) ?? free.find((i) => !getUsername(i)) ?? free[0] ?? null;
+  return free.find((h) => getUsername(h.item).toLowerCase() === name) ?? free.find((h) => !getUsername(h.item)) ?? free[0] ?? null;
 }
 
 export async function beginCreate(sender: chrome.runtime.MessageSender, o: CreateOptionsJSON): Promise<PasskeyCreateBegin> {
@@ -178,21 +194,23 @@ export async function beginCreate(sender: chrome.runtime.MessageSender, o: Creat
   if (alg === null) return { status: "fallback" };
   if (o.authenticatorSelection?.authenticatorAttachment === "cross-platform") return { status: "fallback" };
   if (phase() !== "unlocked") return { status: "locked" };
-  if (S.offline) {
-    // read-only offline copy: try to reconnect once, otherwise say so (the site can fall back to another device)
-    try {
-      await ensureOnline();
-    } catch {
-      if (phase() === "unlocked") return { status: "offline", rpId, reconnect: S.reconnect };
-    }
-    if (phase() !== "unlocked") return { status: "locked" };
-  }
   const userId = toB64Url(fromB64(o.user.id));
   const exclude = new Set((o.excludeCredentials ?? []).map((c) => c.id));
   const excluded = stored().some((s) => s.field.passkey.rpId === rpId && exclude.has(s.field.passkey.credentialId));
   const target = targetLogin(caller.origin, rpId, { id: userId, name: o.user.name });
   // nowhere to save it (no editable login for the site, no vault I can create items in): the browser handles it
-  if (!target && !saveVault()) return { status: "fallback" };
+  const acc = target?.acc ?? saveTarget()?.acc;
+  if (!acc) return { status: "fallback" };
+  if (acc.offline) {
+    // read-only offline copy: try to reconnect once, otherwise say so (the site can fall back to another device)
+    try {
+      await acc.ensureOnline();
+    } catch {
+      if (acc.ring) return { status: "offline", rpId, reconnect: acc.reconnect };
+    }
+    if (!acc.ring) return { status: "locked" };
+    return beginCreate(sender, o); // the reconnect brought the latest items
+  }
   const req: CreateRequest = {
     kind: "create",
     id: newId(),
@@ -202,7 +220,8 @@ export async function beginCreate(sender: chrome.runtime.MessageSender, o: Creat
     user: { id: userId, name: o.user.name ?? "", displayName: o.user.displayName ?? "" },
     challenge: o.challenge,
     alg,
-    targetItemId: target?.id ?? null,
+    targetItemId: target?.item.id ?? null,
+    accountId: acc.id,
     credProps: !!o.extensions?.credProps,
     createdAt: Date.now(),
   };
@@ -210,20 +229,21 @@ export async function beginCreate(sender: chrome.runtime.MessageSender, o: Creat
     requests.set(req.id, req);
     await persist();
   }
-  return { status: "ok", requestId: req.id, rpId, rpName: req.rpName, userName: req.user.name || req.user.displayName, targetTitle: target?.title ?? null, excluded };
+  return { status: "ok", requestId: req.id, rpId, rpName: req.rpName, userName: req.user.name || req.user.displayName, targetTitle: target?.item.title ?? null, excluded };
 }
 
 export async function confirmCreate(sender: chrome.runtime.MessageSender, requestId: string): Promise<{ credential: CredentialJSON }> {
   await restore();
   const q = takeRequest(sender, requestId, "create");
-  if (phase() !== "unlocked") throw new ExtError(t("OpenPassword is locked."), "NotAllowedError");
+  const acc = accountById(q.accountId);
+  if (!acc?.ring) throw new ExtError(t("OpenPassword is locked."), "NotAllowedError");
   const c = await createPasskey({ rp: { id: q.rpId, name: q.rpName }, user: q.user, challenge: q.challenge, origin: q.origin, alg: q.alg });
   const field: Field = { id: newId(), type: "passkey", label: "passkey", value: c.passkey.userName || q.rpId, passkey: c.passkey };
-  const userId = S.config.userId ?? undefined;
+  const userId = acc.config.userId ?? undefined;
 
   // store it first: a credential the vault doesn't have must never reach the site
-  if (q.targetItemId && S.items[q.targetItemId]) {
-    await updateItem(q.targetItemId, (cur) => {
+  if (q.targetItemId && acc.items[q.targetItemId]) {
+    await acc.updateItem(q.targetItemId, (cur) => {
       const next = structuredClone(cur);
       const main = next.sections[0];
       const existing = main.fields.findIndex((f) => f.type === "passkey" && f.passkey?.rpId === q.rpId && f.passkey.userHandle === q.user.id);
@@ -234,7 +254,7 @@ export async function confirmCreate(sender: chrome.runtime.MessageSender, reques
       return withHistory(cur, next, userId);
     });
   } else {
-    const vault = saveVault();
+    const vault = acc.saveVault();
     if (!vault) throw new ExtError(noSaveVault().message, "NotAllowedError");
     const item = newItem("LOGIN", vault.id, userId);
     item.title = q.rpName && q.rpName !== q.rpId ? q.rpName : displayHost(q.origin);
@@ -242,9 +262,9 @@ export async function confirmCreate(sender: chrome.runtime.MessageSender, reques
     if (uf) uf.value = q.user.name;
     item.sections[0].fields.push(field);
     item.websites = [websiteFor(q.origin)];
-    await createItem(item);
+    await acc.createItem(item);
   }
-  await updateIndex();
+  await updateIndex(acc);
 
   const credentialId = c.passkey.credentialId;
   return {
@@ -274,10 +294,11 @@ export async function beginGet(sender: chrome.runtime.MessageSender, o: GetOptio
   if (!caller || !S.settings.passkeys) return { status: "fallback" };
   const rpId = (o.rpId || new URL(caller.origin).hostname).toLowerCase();
   if (!(await rpIdOk(rpId, caller.origin))) return { status: "fallback" };
-  if (phase() !== "unlocked") return { status: "locked", known: await indexHas(rpId) };
+  if (phase() !== "unlocked") return { status: "locked", known: await lockedHas(rpId) };
   const allow = (o.allowCredentials ?? []).map((c) => c.id);
   const matches = stored().filter((s) => s.field.passkey.rpId.toLowerCase() === rpId && (!allow.length || allow.includes(s.field.passkey.credentialId)));
-  if (!matches.length) return { status: "none" };
+  // not in an unlocked account, but in a locked one: that one can be unlocked
+  if (!matches.length) return (await lockedHas(rpId)) ? { status: "locked", known: true } : { status: "none" };
   const req: GetRequest = { kind: "get", id: newId(), ...caller, rpId, challenge: o.challenge, allow, createdAt: Date.now() };
   requests.set(req.id, req);
   await persist();
@@ -301,7 +322,7 @@ export async function confirmGet(sender: chrome.runtime.MessageSender, requestId
   const hit = stored().find((s) => s.field.passkey.credentialId === credentialId && s.field.passkey.rpId.toLowerCase() === q.rpId);
   if (!hit) throw new ExtError(t("That passkey is no longer in your vault."), "NotAllowedError");
   const a = await assertPasskey(hit.field.passkey, { challenge: q.challenge, origin: q.origin });
-  reportUsage(hit.item.id, "fill", "other");
+  hit.acc.reportUsage(hit.item.id, "fill", "other");
   return {
     credential: {
       id: credentialId,

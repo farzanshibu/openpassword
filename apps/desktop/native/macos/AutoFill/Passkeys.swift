@@ -1,5 +1,7 @@
 // Mirrors packages/core/src/passkey.ts: ES256 (P-256) WebAuthn credentials with "none" attestation, stored in
 // the vault as a `passkey` field (PasskeyData). Synced credentials set BE + BS and keep signCount at 0.
+// Post-quantum (ML-DSA) passkeys made elsewhere can sign here where CryptoKit has the algorithm: ML-DSA-65 and -87 on
+// macOS 26 and later. New passkeys are always ES256.
 import CryptoKit
 import Foundation
 
@@ -7,10 +9,15 @@ import Foundation
 struct PasskeyData: Codable {
     struct Jwk: Codable {
         var kty: String
-        var crv: String
-        var x: String
-        var y: String
-        var d: String
+        /** kty "EC" (P-256) */
+        var crv: String?
+        var x: String?
+        var y: String?
+        var d: String?
+        /** kty "AKP": ML-DSA with its 32-byte seed as `priv` (packages/core/src/mldsa.ts) */
+        var alg: String?
+        var pub: String?
+        var priv: String?
     }
 
     var credentialId: String // base64url
@@ -101,16 +108,34 @@ enum Passkeys {
 
     struct Assertion {
         var authenticatorData: Data
-        /** DER-encoded ECDSA signature over authenticatorData ‖ clientDataHash */
+        /** DER-encoded ECDSA signature, or the ML-DSA signature, over authenticatorData ‖ clientDataHash */
         var signature: Data
+    }
+
+    /** Whether this Mac can sign with the key: passkeys it can't use aren't offered. */
+    static func canSign(_ jwk: PasskeyData.Jwk) -> Bool {
+        if jwk.kty == "EC" { return jwk.d != nil }
+        if #available(macOS 26.0, *) { return jwk.kty == "AKP" && (jwk.alg == "ML-DSA-65" || jwk.alg == "ML-DSA-87") && jwk.priv != nil }
+        return false
     }
 
     /** authenticatorGetAssertion with a stored passkey; the system supplies clientDataHash. */
     static func assert(rpId: String, jwk: PasskeyData.Jwk, signCount: Int, clientDataHash: Data) throws -> Assertion {
-        guard let d = B64.decode(jwk.d) else { throw OpwError.badData("passkey") }
-        let key = try P256.Signing.PrivateKey(rawRepresentation: d)
         let authData = authenticatorData(rpId: rpId, flags: UP | UV | BE | BS, signCount: signCount)
-        let sig = try key.signature(for: authData + clientDataHash)
-        return Assertion(authenticatorData: authData, signature: sig.derRepresentation)
+        return Assertion(authenticatorData: authData, signature: try sign(jwk, authData + clientDataHash))
+    }
+
+    private static func sign(_ jwk: PasskeyData.Jwk, _ message: Data) throws -> Data {
+        if jwk.kty == "AKP" {
+            guard #available(macOS 26.0, *), let seed = jwk.priv.flatMap(B64.decode), let pub = jwk.pub.flatMap(B64.decode) else { throw OpwError.badData("passkey") }
+            // giving the public key makes CryptoKit refuse a seed that doesn't belong to it
+            switch jwk.alg {
+            case "ML-DSA-65": return try MLDSA65.PrivateKey(seedRepresentation: seed, publicKey: MLDSA65.PublicKey(rawRepresentation: pub)).signature(for: message)
+            case "ML-DSA-87": return try MLDSA87.PrivateKey(seedRepresentation: seed, publicKey: MLDSA87.PublicKey(rawRepresentation: pub)).signature(for: message)
+            default: throw OpwError.badData("passkey")
+            }
+        }
+        guard let d = jwk.d.flatMap(B64.decode) else { throw OpwError.badData("passkey") }
+        return try P256.Signing.PrivateKey(rawRepresentation: d).signature(for: message).derRepresentation
     }
 }

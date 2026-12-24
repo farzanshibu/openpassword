@@ -11,6 +11,12 @@ const APP_GROUP = `group.${BUNDLE_ID}`;
  * and its entitlement, for a free Personal Team (docs/CODE_SIGNING.md). Anything else keeps it.
  */
 const IOS_AUTOFILL = process.env.OPENPASSWORD_IOS_AUTOFILL !== "0";
+/**
+ * OPENPASSWORD_WATCH=1 adds the Apple Watch app (targets/watch). Off unless asked for: Xcode then needs the watchOS
+ * platform, xcodebuild must run without -sdk, and there's one more identifier to sign. It comes with
+ * @bacons/apple-targets, so not without AutoFill. The Wear OS app is OPENPASSWORD_WEAR=1 (modules/opw-system/plugin).
+ */
+const WATCH = IOS_AUTOFILL && process.env.OPENPASSWORD_WATCH === "1";
 /** keychain access group shared by the app and the AutoFill extension (the prefix is the Team ID) */
 const SHARED_KEYCHAIN_GROUP = `$(AppIdentifierPrefix)${BUNDLE_ID}.shared`;
 
@@ -34,7 +40,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     supportsTablet: true,
     infoPlist: {
       NSFaceIDUsageDescription: "Unlock OpenPassword and fill passwords with Face ID.",
-      NSCameraUsageDescription: "Scan the setup code shown by OpenPassword on another device.",
+      NSCameraUsageDescription: "Scan OpenPassword setup codes and the QR codes sites show for one-time passwords.",
       ITSAppUsesNonExemptEncryption: false,
       // development builds: no floating dev-menu button over the navigation bar (shake / ⌃⌘Z opens the menu)
       EXDevMenuShowFloatingActionButton: false,
@@ -68,13 +74,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     ["expo-secure-store", { faceIDPermission: "Unlock OpenPassword and fill passwords with Face ID." }],
     ["expo-local-authentication", { faceIDPermission: "Unlock OpenPassword and fill passwords with Face ID." }],
-    ["expo-camera", { cameraPermission: "Scan the setup code shown by OpenPassword on another device.", recordAudioAndroid: false }],
+    ["expo-camera", { cameraPermission: "Scan OpenPassword setup codes and the QR codes sites show for one-time passwords.", recordAudioAndroid: false }],
     "react-native-quick-crypto",
     "expo-sharing",
     ["expo-build-properties", { ios: { deploymentTarget: "17.0" }, android: { minSdkVersion: 28 } }],
-    ...(IOS_AUTOFILL ? ["@bacons/apple-targets"] : []),
+    ...(IOS_AUTOFILL ? [["@bacons/apple-targets", { match: WATCH ? "*" : "autofill" }] as [string, { match: string }]] : []),
     "./plugins/with-release-signing.js",
     ["./modules/opw-autofill/app.plugin.js", { appGroup: APP_GROUP, sharedKeychainGroup: `${BUNDLE_ID}.shared` }],
+    "./modules/opw-system/app.plugin.js",
   ],
   extra: { appGroup: APP_GROUP, sharedKeychainGroup: `${BUNDLE_ID}.shared` },
   experiments: { typedRoutes: true, reactCompiler: true },

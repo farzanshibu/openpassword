@@ -88,12 +88,13 @@ for new accounts): expect a fraction of a second of CPU.
 Secret references are resolved exactly as by `opw read`, Connect and the TypeScript SDK:
 
 ```
-opw://<vault>/<item>/[<section>/]<field>[?attribute=value|otp|totp|type|id|label|public-key|fingerprint]
+opw://<vault>/<item>/[<section>/]<field>[?attribute=value|otp|totp|type|id|label|public-key|fingerprint or ?ssh-format=openssh|pkcs8]
 ```
 
 Vaults and items by name (case-insensitive) or id; fields by label or id, the primary section first; also `username`,
 `password`, `notesPlain`, `title`, `website`. Segments may be percent-encoded (`%2F` for a `/` in a name).
-`?attribute=otp` gives the current one-time code; `public-key` and `fingerprint` work on SSH key fields. Concealed
+`?attribute=otp` gives the current one-time code; `public-key` and `fingerprint` work on SSH key fields, and
+`?ssh-format=openssh` (or `pkcs8`) gives an SSH private key in that format. Concealed
 values (passwords, one-time codes, SSH keys, card numbers) need the vault permission *View and copy passwords*.
 `ParseRef` checks a reference without resolving it.
 

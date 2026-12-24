@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="set_lock_title">请设置屏幕锁定</string>
+  <string name="set_lock_text">只有手表设有屏幕锁定时，OpenPassword 才会在手表上保存项目。请在“设置”→“安全”中设置。</string>
+  <string name="empty_title">还没有项目</string>
+  <string name="empty_text">在手机上打开 OpenPassword，开启“设置”→“手表”，然后在项目中选择“在手表上显示”。</string>
+  <string name="nearby">附近</string>
+  <string name="nearby_find">查找附近的项目</string>
+  <string name="nearby_none">附近没有项目，再找一次</string>
+  <string name="all_items">所有项目</string>
+  <string name="reveal">显示或隐藏</string>
+  <string name="large_type">大字体</string>
+  <string name="bad_code">一次性密码无效</string>
+</resources>

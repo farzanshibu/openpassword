@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="set_lock_title">Set a screen lock</string>
+  <string name="set_lock_text">OpenPassword keeps items on your watch only while it has a screen lock. Set one in Settings → Security.</string>
+  <string name="empty_title">No items yet</string>
+  <string name="empty_text">On your phone, open OpenPassword, turn on Settings → Watch and choose “Show on Watch” in an item.</string>
+  <string name="nearby">Nearby</string>
+  <string name="nearby_find">Find nearby items</string>
+  <string name="nearby_none">Nothing nearby. Look again</string>
+  <string name="all_items">All items</string>
+  <string name="reveal">Reveal or conceal</string>
+  <string name="large_type">Large type</string>
+  <string name="bad_code">Invalid one-time password</string>
+</resources>

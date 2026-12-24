@@ -90,10 +90,13 @@ export class PasskeyBridge {
 
   /** polls until the vault is unlocked (the popup is open), or the dialog closes */
   private async waitUnlocked(isOpen: () => boolean, st: Active): Promise<boolean> {
+    // with several accounts, the one that has the passkey may be locked while another is open: wait for one to unlock
+    const before = (await send("cs:state").catch(() => null))?.lockedAccounts ?? Infinity;
     while (isOpen() && !st.aborted) {
       await new Promise((r) => setTimeout(r, 800));
       try {
-        if ((await send("cs:state")).phase === "unlocked") return true;
+        const now = await send("cs:state");
+        if (now.phase === "unlocked" && now.lockedAccounts < before) return true;
       } catch {
         return false;
       }

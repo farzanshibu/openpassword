@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="set_lock_title">Defina um bloqueio de tela</string>
+  <string name="set_lock_text">O OpenPassword só guarda itens no relógio enquanto ele tiver bloqueio de tela. Defina um em Configurações → Segurança.</string>
+  <string name="empty_title">Nenhum item ainda</string>
+  <string name="empty_text">No telefone, abra o OpenPassword, ative Ajustes → Relógio e escolha “Mostrar no relógio” em um item.</string>
+  <string name="nearby">Por perto</string>
+  <string name="nearby_find">Buscar itens por perto</string>
+  <string name="nearby_none">Nada por perto. Buscar de novo</string>
+  <string name="all_items">Todos os itens</string>
+  <string name="reveal">Mostrar ou ocultar</string>
+  <string name="large_type">Letra grande</string>
+  <string name="bad_code">Senha de uso único inválida</string>
+</resources>

@@ -8,7 +8,8 @@ import { AuthGate } from "@/components/auth/auth-gate";
 import { copyText } from "@/lib/clipboard";
 import { onActivity } from "@/lib/activity";
 import { setPrefs, usePrefs } from "@/lib/prefs";
-import { getRoute, navigate, useRoute } from "@/lib/router";
+import { accountPrefs, setAccountPrefs } from "@/lib/account-prefs";
+import { getRoute, navigate, useRoute, type View } from "@/lib/router";
 import { loadZxcvbn } from "@/lib/strength";
 import { DeviceApproval, canEdit, denyDevice, lock, saveItem, setFavorite, sync, useVault } from "@/lib/vault";
 import { can, reportUsage } from "@/lib/vault-model";
@@ -28,6 +29,7 @@ import { NewItemModal } from "./new-item";
 import { GeneratorDialog } from "./generator";
 import { HistoryDialog, LargeType, MoveDialog, ShareDialog, ShortcutsDialog, VaultDialog } from "./dialogs";
 import { SettingsDialog } from "./settings";
+import { ShareHistoryDialog } from "./share-history";
 import { StartHereDialog } from "./start-here";
 import { ui, useUI } from "./ui-store";
 import { CommandPalette } from "./command-palette";
@@ -181,6 +183,20 @@ function useNarrow() {
   return narrow;
 }
 
+/** A view as it's remembered on this device; null for tags, whose names come from the items. */
+const viewName = (v: View) => (v.kind === "vault" ? `vault:${v.id}` : v.kind === "tag" ? null : v.kind);
+
+/** What the app opens to (Settings → General); All Items when that vault isn't there. */
+function startView(): View {
+  const { openTo, lastView } = accountPrefs();
+  const name = openTo === "last" ? lastView : openTo;
+  if (name.startsWith("vault:")) {
+    const id = name.slice(6);
+    return useVault.getState().vaults.some((v) => v.id === id) ? { kind: "vault", id } : { kind: "all" };
+  }
+  return name === "favorites" || name === "watchtower" || name === "environments" || name === "archive" || name === "trash" ? { kind: name } : { kind: "all" };
+}
+
 function Layout() {
   const searchRef = useRef<HTMLInputElement>(null);
   const route = useRoute();
@@ -195,8 +211,12 @@ function Layout() {
   useTitle();
   useEffect(() => {
     loadZxcvbn();
-    if (!window.location.hash) navigate({ view: { kind: "all" } }, { replace: true });
+    if (!window.location.hash) navigate({ view: startView() }, { replace: true });
   }, []);
+  useEffect(() => {
+    const name = viewName(route.view);
+    if (name) setAccountPrefs((p) => (p.lastView === name ? {} : { lastView: name }));
+  }, [route.view]);
   const watchtowerHome = route.view.kind === "watchtower" && !route.view.issue && !query;
 
   return (
@@ -236,6 +256,7 @@ function Layout() {
       <NewItemModal />
       <GeneratorDialog />
       <ShareDialog />
+      <ShareHistoryDialog />
       <HistoryDialog />
       <MoveDialog />
       <VaultDialog />

@@ -1,0 +1,12 @@
+"Set a passcode" = "パスコードを設定してください";
+"OpenPassword keeps items on your watch only while it has a passcode. Set one in Settings → Passcode." = "OpenPassword は、パスコードが設定されている間だけアイテムを時計に保存します。「設定」→「パスコード」で設定してください。";
+"No items yet" = "アイテムがありません";
+"On your iPhone, open OpenPassword, turn on Settings → Apple Watch and choose “Show on Apple Watch” in an item." = "iPhone で OpenPassword を開き、「設定」→「Apple Watch」をオンにして、アイテムで「Apple Watch に表示」を選んでください。";
+"Nearby" = "近く";
+"Find Nearby Items" = "近くのアイテムを探す";
+"Nothing nearby. Look again" = "近くにありません。もう一度探す";
+"Allow location access in the watch's Settings → Privacy." = "時計の「設定」→「プライバシー」で位置情報を許可してください。";
+"Conceal" = "隠す";
+"Reveal" = "表示";
+"Large Type" = "大きな文字";
+"Invalid one-time password" = "ワンタイムパスワードが無効です";

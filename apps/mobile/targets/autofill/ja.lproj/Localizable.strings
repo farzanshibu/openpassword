@@ -7,7 +7,8 @@
 "No one-time password." = "ワンタイムパスワードがありません。";
 "Not yet saved" = "未保存";
 "Turn on autofill in OpenPassword first." = "まず OpenPassword で自動入力をオンにしてください。";
-"This site doesn't accept the passkey type OpenPassword creates (ES256)." = "このサイトは OpenPassword が作成する形式（ES256）のパスキーに対応していません。";
+"This site doesn't accept any passkey type OpenPassword can create on this device." = "このサイトは、このデバイスで OpenPassword が作成できる種類のパスキーに対応していません。";
+"This device can't use this kind of passkey." = "このデバイスではこの種類のパスキーを使用できません。";
 "Save Passkey" = "パスキーを保存";
 "Verification Codes" = "確認コード";
 "Insert from OpenPassword" = "OpenPassword から挿入";

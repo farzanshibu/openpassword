@@ -2,10 +2,10 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Alert, Share, Text, View } from "react-native";
 import { copyText } from "@/lib/clipboard";
-import { createShareLink, revokeShareLink, shareUrl, UserError, useVault } from "@/lib/vault";
+import { createShareLink, UserError, useVault } from "@/lib/vault";
+import { ShareHistory } from "@/components/share-history";
 import { Button, Field, I, Row, Screen, Section, ToggleRow, useToast } from "@/ui/kit";
 import { useColors } from "@/ui/theme";
-import { dateLocale } from "@/lib/i18n";
 import { t, tn } from "@openpassword/core";
 
 const DAYS = [1, 7, 14, 30];
@@ -21,10 +21,8 @@ export default function ShareItem() {
   const [emails, setEmails] = useState("");
   const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [now] = useState(() => Date.now());
   if (!item) return null;
   const maxDays = policies.maxShareDays || 30;
-  const existing = (item.shares ?? []).filter((s) => s.expiresAt > now);
 
   async function create() {
     setBusy(true);
@@ -71,20 +69,7 @@ export default function ShareItem() {
           </View>
         </>
       )}
-      {existing.length ? (
-        <Section title={t("Active Links")}>
-          {existing.map((s) => (
-            <Row
-              key={s.id}
-              icon={I.link}
-              title={t("Expires {date}", { date: new Date(s.expiresAt).toLocaleDateString(dateLocale()) })}
-              subtitle={s.oneTime ? t("One view") : s.emails.join(", ") || t("Anyone with the link")}
-              onPress={async () => { await copyText(shareUrl(s), false); toast(t("Copied link")); }}
-              onLongPress={() => Alert.alert(t("Revoke link?"), undefined, [{ text: t("Cancel"), style: "cancel" }, { text: t("Revoke"), style: "destructive", onPress: () => void revokeShareLink(item, s.id).catch((e) => Alert.alert(String(e))) }])}
-            />
-          ))}
-        </Section>
-      ) : null}
+      <ShareHistory item={item} onlyActive />
       <Button title={t("Done")} kind="plain" onPress={() => router.back()} style={{ marginTop: 16 }} />
     </Screen>
   );

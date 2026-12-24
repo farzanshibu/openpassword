@@ -9,6 +9,7 @@ import { parseUrl, registrableDomain } from "../shared/match.ts";
 
 interface Pending {
   itemId: string;
+  accountId?: string;
   /** "Open and fill": the whole login, not just the second step */
   open?: boolean;
   site: string;
@@ -40,14 +41,14 @@ function siteOf(url: string): string {
 }
 
 export type BarRequest =
-  | { op: "finish-set"; itemId: string }
+  | { op: "finish-set"; itemId: string; accountId?: string }
   | { op: "finish-get" }
   | { op: "finish-clear" }
   | { op: "dismissed" }
   | { op: "dismiss" }
   | { op: "announce" };
 
-export async function handleBar(m: BarRequest, tabId: number | undefined, url: string): Promise<{ itemId?: string | null; open?: boolean; dismissed?: boolean; announce?: string | null }> {
+export async function handleBar(m: BarRequest, tabId: number | undefined, url: string): Promise<{ itemId?: string | null; accountId?: string; open?: boolean; dismissed?: boolean; announce?: string | null }> {
   const site = siteOf(url);
   if (m.op === "announce") {
     const { announced } = (await chrome.storage.local.get("announced").catch(() => ({}))) as { announced?: string[] };
@@ -59,12 +60,12 @@ export async function handleBar(m: BarRequest, tabId: number | undefined, url: s
   const mem = await load();
   switch (m.op) {
     case "finish-set":
-      mem.pending[tabId] = { itemId: m.itemId, site, until: Date.now() + FINISH_MS };
+      mem.pending[tabId] = { itemId: m.itemId, accountId: m.accountId, site, until: Date.now() + FINISH_MS };
       await save(mem);
       return {};
     case "finish-get": {
       const p = mem.pending[tabId];
-      return p && p.site === site ? { itemId: p.itemId, open: !!p.open } : { itemId: null };
+      return p && p.site === site ? { itemId: p.itemId, accountId: p.accountId, open: !!p.open } : { itemId: null };
     }
     case "finish-clear":
       delete mem.pending[tabId];
@@ -80,10 +81,16 @@ export async function handleBar(m: BarRequest, tabId: number | undefined, url: s
 }
 
 /** the login to fill once the tab shows its website (only on that site) */
-export async function openPending(tabId: number, itemId: string, url: string) {
+export async function openPending(tabId: number, itemId: string, accountId: string, url: string) {
   const mem = await load();
-  mem.pending[tabId] = { itemId, open: true, site: siteOf(url), until: Date.now() + FINISH_MS };
+  mem.pending[tabId] = { itemId, accountId, open: true, site: siteOf(url), until: Date.now() + FINISH_MS };
   await save(mem);
+}
+
+/** Did the person choose this login in the popup for the page the tab opened with ("Open and fill")? */
+export async function openedFor(tabId: number, itemId: string, url: string): Promise<boolean> {
+  const p = (await load()).pending[tabId];
+  return !!p?.open && p.itemId === itemId && p.site === siteOf(url);
 }
 
 export async function forgetTab(tabId: number) {

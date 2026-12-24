@@ -68,7 +68,8 @@ await tp.secrets.resolveAll({ DB_PASSWORD: "opw://Production/Main DB/password", 
 await tp.secrets.inject("postgres://app:{{ opw://Production/Main DB/password }}@db/app");
 ```
 
-References are the same as the CLI's: `opw://<vault>/<item>/[<section>/]<field>[?attribute=otp|totp|type|id|label|public-key|fingerprint]`,
+References are the same as the CLI's: `opw://<vault>/<item>/[<section>/]<field>[?attribute=otp|totp|type|id|label|public-key|fingerprint]`
+(or `?ssh-format=openssh|pkcs8` for an SSH private key in that format),
 names or ids, `$VAR` / `${VAR}` from the environment in `inject` (or the `env` you pass).
 
 ### `tp.vaults`

@@ -82,6 +82,8 @@ export function matchingLogins(items: Iterable<Item>, pageUrl: string, lastUsed:
 }
 
 export interface LoginSummary {
+  /** the account it is in (set by the background) */
+  accountId?: string;
   id: string;
   title: string;
   username: string;

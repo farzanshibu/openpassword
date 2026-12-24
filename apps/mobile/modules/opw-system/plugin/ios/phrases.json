@@ -1,0 +1,65 @@
+{
+  "en": {
+    "Search ${applicationName}": "Search ${applicationName}",
+    "Find something in ${applicationName}": "Find something in ${applicationName}",
+    "New login in ${applicationName}": "New login in ${applicationName}",
+    "Add a login to ${applicationName}": "Add a login to ${applicationName}",
+    "New secure note in ${applicationName}": "New secure note in ${applicationName}",
+    "Open the password generator in ${applicationName}": "Open the password generator in ${applicationName}",
+    "Generate a password with ${applicationName}": "Generate a password with ${applicationName}"
+  },
+  "es": {
+    "Search ${applicationName}": "Buscar en ${applicationName}",
+    "Find something in ${applicationName}": "Encontrar algo en ${applicationName}",
+    "New login in ${applicationName}": "Nuevo inicio de sesión en ${applicationName}",
+    "Add a login to ${applicationName}": "Añadir un inicio de sesión a ${applicationName}",
+    "New secure note in ${applicationName}": "Nueva nota segura en ${applicationName}",
+    "Open the password generator in ${applicationName}": "Abrir el generador de contraseñas de ${applicationName}",
+    "Generate a password with ${applicationName}": "Generar una contraseña con ${applicationName}"
+  },
+  "fr": {
+    "Search ${applicationName}": "Rechercher dans ${applicationName}",
+    "Find something in ${applicationName}": "Trouver quelque chose dans ${applicationName}",
+    "New login in ${applicationName}": "Nouvel identifiant dans ${applicationName}",
+    "Add a login to ${applicationName}": "Ajouter un identifiant à ${applicationName}",
+    "New secure note in ${applicationName}": "Nouvelle note sécurisée dans ${applicationName}",
+    "Open the password generator in ${applicationName}": "Ouvrir le générateur de mots de passe de ${applicationName}",
+    "Generate a password with ${applicationName}": "Générer un mot de passe avec ${applicationName}"
+  },
+  "de": {
+    "Search ${applicationName}": "${applicationName} durchsuchen",
+    "Find something in ${applicationName}": "Etwas in ${applicationName} finden",
+    "New login in ${applicationName}": "Neue Anmeldung in ${applicationName}",
+    "Add a login to ${applicationName}": "Anmeldung zu ${applicationName} hinzufügen",
+    "New secure note in ${applicationName}": "Neue sichere Notiz in ${applicationName}",
+    "Open the password generator in ${applicationName}": "Passwortgenerator in ${applicationName} öffnen",
+    "Generate a password with ${applicationName}": "Passwort mit ${applicationName} generieren"
+  },
+  "pt-BR": {
+    "Search ${applicationName}": "Buscar no ${applicationName}",
+    "Find something in ${applicationName}": "Encontrar algo no ${applicationName}",
+    "New login in ${applicationName}": "Novo login no ${applicationName}",
+    "Add a login to ${applicationName}": "Adicionar um login ao ${applicationName}",
+    "New secure note in ${applicationName}": "Nova nota segura no ${applicationName}",
+    "Open the password generator in ${applicationName}": "Abrir o gerador de senhas do ${applicationName}",
+    "Generate a password with ${applicationName}": "Gerar uma senha com o ${applicationName}"
+  },
+  "ja": {
+    "Search ${applicationName}": "${applicationName}を検索",
+    "Find something in ${applicationName}": "${applicationName}で探す",
+    "New login in ${applicationName}": "${applicationName}で新しいログイン",
+    "Add a login to ${applicationName}": "${applicationName}にログインを追加",
+    "New secure note in ${applicationName}": "${applicationName}で新しいセキュアノート",
+    "Open the password generator in ${applicationName}": "${applicationName}のパスワード生成を開く",
+    "Generate a password with ${applicationName}": "${applicationName}でパスワードを生成"
+  },
+  "zh-Hans": {
+    "Search ${applicationName}": "搜索${applicationName}",
+    "Find something in ${applicationName}": "在${applicationName}中查找",
+    "New login in ${applicationName}": "在${applicationName}中新建登录信息",
+    "Add a login to ${applicationName}": "将登录信息添加到${applicationName}",
+    "New secure note in ${applicationName}": "在${applicationName}中新建安全笔记",
+    "Open the password generator in ${applicationName}": "打开${applicationName}的密码生成器",
+    "Generate a password with ${applicationName}": "用${applicationName}生成密码"
+  }
+}

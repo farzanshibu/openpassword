@@ -82,6 +82,7 @@ test("passkeys: ids in meta, private key in secrets; native readers can sign wit
   assert.deepEqual(meta.entries[0].passkeys, [{ credentialId: c.passkey.credentialId, rpId: "acme.test", userName: "alice", userHandle: c.passkey.userHandle }]);
   assert.equal(JSON.stringify(meta).includes(c.passkey.privateKeyJwk.d!), false, "private key not in meta");
   const s = secrets.entries[login.id].passkeys![0];
+  assert.ok("d" in s);
   assert.equal(s.d, c.passkey.privateKeyJwk.d);
   // what Kotlin/Swift rebuild from (d, x, y) must be the same key: sign with core, verify with the public x/y
   const a = await assertPasskey({ ...c.passkey, privateKeyJwk: { kty: "EC", crv: "P-256", d: s.d, x: s.x, y: s.y } }, { challenge: "YQ", origin: "https://acme.test" });
@@ -92,6 +93,18 @@ test("passkeys: ids in meta, private key in secrets; native readers can sign wit
   assert.equal(a.authenticatorData[32], 0x1d);
   assert.deepEqual([...a.authenticatorData.slice(0, 32)], [...(await sha256("acme.test"))]);
   void fromB64;
+});
+
+test("post-quantum passkeys: algorithm in meta, seed in secrets; unusable keys are left out", async () => {
+  const { login } = fixtures();
+  const c = await createPasskey({ rp: { id: "acme.test" }, user: { id: "dXNlcg", name: "alice" }, challenge: "Y2g", origin: "https://acme.test", alg: -49 });
+  const jwk = c.passkey.privateKeyJwk as unknown as { pub: string; priv: string };
+  login.sections[0].fields.push({ id: newId(), type: "passkey", label: "passkey", value: "alice", passkey: c.passkey });
+  login.sections[0].fields.push({ id: newId(), type: "passkey", label: "passkey", value: "broken", passkey: { ...c.passkey, credentialId: "x", privateKeyJwk: { kty: "OKP" } } });
+  const { meta, secrets } = buildIndex([login], { id: "a", name: "n", email: "e" });
+  assert.deepEqual(meta.entries[0].passkeys, [{ credentialId: c.passkey.credentialId, rpId: "acme.test", userName: "alice", userHandle: c.passkey.userHandle, alg: "ML-DSA-65" }]);
+  assert.equal(JSON.stringify(meta).includes(jwk.priv), false, "seed not in meta");
+  assert.deepEqual(secrets.entries[login.id].passkeys, [{ credentialId: c.passkey.credentialId, rpId: "acme.test", userHandle: c.passkey.userHandle, userName: "alice", alg: "ML-DSA-65", seed: jwk.priv, signCount: 0 }]);
 });
 
 test("sign-in methods: listed on the login entry (reminders), nothing secret", () => {

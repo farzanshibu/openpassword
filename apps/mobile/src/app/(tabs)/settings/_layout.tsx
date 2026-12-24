@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
 import { useStackOptions } from "@/ui/nav";
+import { Platform } from "react-native";
 import { t } from "@openpassword/core";
 
 export default function SettingsLayout() {
@@ -8,6 +9,8 @@ export default function SettingsLayout() {
     <Stack screenOptions={stack}>
       <Stack.Screen name="index" options={{ title: t("Settings"), headerLargeTitleEnabled: true }} />
       <Stack.Screen name="security" options={{ title: t("Security") }} />
+      <Stack.Screen name="items" options={{ title: t("Items & Reminders") }} />
+      <Stack.Screen name="watch" options={{ title: Platform.OS === "ios" ? t("Apple Watch") : t("Watch") }} />
       <Stack.Screen name="autofill" options={{ title: t("Autofill & Passkeys") }} />
       <Stack.Screen name="appearance" options={{ title: t("Appearance") }} />
       <Stack.Screen name="language" options={{ title: t("Language") }} />

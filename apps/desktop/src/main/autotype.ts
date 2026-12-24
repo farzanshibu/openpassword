@@ -43,6 +43,41 @@ export async function captureTarget(): Promise<AutoTypeTarget> {
   return {};
 }
 
+export interface FrontApp {
+  name?: string;
+  /** the address of the page it shows, for a browser we may ask */
+  url?: Promise<string | undefined>;
+}
+
+/** Browsers that tell their front page's address, and how; Chromium's private windows are left out. */
+const CHROMIUM = ["com.google.Chrome", "com.google.Chrome.beta", "org.chromium.Chromium", "com.microsoft.edgemac", "com.brave.Browser", "com.vivaldi.Vivaldi"];
+const pageScript = (bundle: string) =>
+  bundle === "com.apple.Safari"
+    ? 'tell application id "com.apple.Safari" to get URL of front document'
+    : `tell application id "${bundle}" to if mode of front window is "normal" then get URL of active tab of front window`;
+
+/**
+ * The app in front, to suggest its items in Quick Access. `website` (a setting, off by default): also the address of
+ * the page a browser shows; macOS asks once whether OpenPassword may control that browser.
+ */
+export async function frontApp(website: boolean): Promise<FrontApp> {
+  if (process.platform === "darwin") {
+    const asn = (await run("/usr/bin/lsappinfo", ["front"])).trim();
+    const info = asn ? await run("/usr/bin/lsappinfo", ["info", asn]) : "";
+    const name = /^\s*"([^"\n]+)"/.exec(info)?.[1];
+    const bundle = /bundleID="([\w.-]+)"/.exec(info)?.[1] ?? "";
+    if (!name || Number(/\bpid = (\d+)/.exec(info)?.[1]) === process.pid) return {};
+    if (!website || !(bundle === "com.apple.Safari" || CHROMIUM.includes(bundle))) return { name };
+    const url = run("/usr/bin/osascript", ["-e", pageScript(bundle)], 60_000).then((s) => (/^https?:\/\/\S+$/.test(s.trim()) ? s.trim().slice(0, 2048) : undefined));
+    return { name, url };
+  }
+  if (process.platform === "linux" && (await detectLinuxTool()) === "xdotool") {
+    const name = (await run("xdotool", ["getactivewindow", "getwindowclassname"])).trim();
+    return name ? { name } : {};
+  }
+  return {};
+}
+
 export async function accessibilityStatus(prompt = false): Promise<AccessibilityStatus> {
   if (process.platform === "darwin") {
     const ready = systemPreferences.isTrustedAccessibilityClient(prompt);

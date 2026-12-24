@@ -11,3 +11,9 @@ export function openPasswordDir(): string {
   if (isTestMode()) return process.env.OPENPASSWORD_DESKTOP_TEST_HOME || path.join(app.getPath("userData"), "dot-openpassword");
   return path.join(os.homedir(), ".openpassword");
 }
+
+/** ~/.ssh, or a folder in the test's data folder (never the person's in tests). */
+export function sshDir(): string {
+  if (isTestMode()) return process.env.OPENPASSWORD_DESKTOP_TEST_SSH_DIR || path.join(app.getPath("userData"), "dot-ssh");
+  return path.join(os.homedir(), ".ssh");
+}

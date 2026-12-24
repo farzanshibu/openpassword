@@ -202,6 +202,8 @@ export interface MenuRow {
   letter?: string;
   /** cards / identities: the item — the background asks for confirmation when the frame can't prove it was visible */
   itemId?: string;
+  /** the account the row is about: the menu closes when it locks */
+  accountId?: string;
   onChoose: () => void;
 }
 
@@ -217,11 +219,14 @@ export interface PromptView {
   account?: string;
   accounts?: string[];
   offline: boolean;
+  accountId?: string;
+  accountName?: string;
+  locked?: boolean;
 }
 
 type DialogSpec = Extract<UiSpec, { type: "dialog" }>;
 type DialogAction = { action: string; choice?: string | null; input?: string };
-type Act = (a: "save" | "update" | "dismiss" | "never", prompt: PromptView, extra: { account?: string }) => Promise<{ error: string } | { next: PromptView | null }>;
+type Act = (a: "save" | "update" | "dismiss" | "never" | "unlock", prompt: PromptView, extra: { account?: string }) => Promise<{ error: string } | { next: PromptView | null }>;
 
 interface FrameView {
   kind: "menu" | "dialog";
@@ -501,7 +506,7 @@ export class Ui {
       type: "menu",
       host: opts.host ?? location.hostname,
       emptyText: opts.emptyText ?? t("No logins for this site"),
-      rows: rows.map((r, i) => ({ id: i, kind: r.kind, title: r.title, subtitle: r.subtitle, iconDomain: r.iconDomain ?? null, color: r.color, letter: r.letter, itemId: r.itemId })),
+      rows: rows.map((r, i) => ({ id: i, kind: r.kind, title: r.title, subtitle: r.subtitle, iconDomain: r.iconDomain ?? null, color: r.color, letter: r.letter, itemId: r.itemId, accountId: r.accountId })),
     };
     this.menuSpecRows = (spec as { rows: UiRow[] }).rows;
     const rowsNow = rows;
@@ -641,8 +646,9 @@ export class Ui {
    * "Save login in OpenPassword?" / "Update password?" / "Save card?" / "Update address?"… `act` returns an
    * error to show, or the next prompt of the tab (shown once this one is done).
    */
-  showPrompt<P extends PromptView>(p: P, act: (a: "save" | "update" | "dismiss" | "never", prompt: P, extra: { account?: string }) => Promise<{ error: string } | { next: P | null }>) {
+  showPrompt<P extends PromptView>(p: P, act: (a: "save" | "update" | "dismiss" | "never" | "unlock", prompt: P, extra: { account?: string }) => Promise<{ error: string } | { next: P | null }>) {
     if (p.type === "social") return this.showSocialPrompt(p, act as unknown as Act);
+    if (p.locked) return this.showLockedPrompt(p, act as unknown as Act);
     const save = p.kind === "save";
     const type = p.type ?? "login";
     const title = save
@@ -661,7 +667,8 @@ export class Ui {
         title,
         sub,
         closable: true,
-        kv,
+        kv: p.accountName ? [...kv, [t("account"), p.accountName]] : kv,
+        accountId: p.accountId,
         offline: p.offline ? t(OFFLINE_NOTE) : undefined,
         actions: save ? [["never", t("Never for this site"), "link"], ["dismiss", t("Not now")], [p.kind, t("Save"), "primary"]] : [["dismiss", t("Not now")], [p.kind, t("Update"), "primary"]],
       },
@@ -678,6 +685,42 @@ export class Ui {
         }
       },
     );
+  }
+
+  private lockedPrompt: { id: string; close: () => void } | null = null;
+
+  /**
+   * A login was submitted while OpenPassword was locked. It keeps what was typed for a few minutes; once unlocked, the
+   * background shows the real prompt in its place (or takes this one away, when the login is already saved).
+   */
+  private showLockedPrompt(p: PromptView, act: Act) {
+    const d = this.dialog(
+      {
+        type: "dialog",
+        label: t("OpenPassword save login prompt"),
+        title: t("Save login in OpenPassword?"),
+        sub: p.host,
+        closable: true,
+        kv: [...(p.username ? [[t("username"), p.username] as [string, string]] : []), [t("password"), "••••••••••", true]],
+        note: t("OpenPassword is locked. Unlock it to save this login."),
+        actions: [["dismiss", t("Not now")], ["unlock", t("Unlock OpenPassword"), "primary"]],
+      },
+      async ({ action }) => {
+        const unlock = action === "unlock";
+        const r = await act(unlock ? "unlock" : "dismiss", p, {});
+        if ("error" in r) return d.update({ error: r.error });
+        if (unlock) d.update({ actions: [["dismiss", t("Not now")], ["unlock", t("Waiting for unlock…"), "primary"]] });
+        else d.close();
+      },
+    );
+    this.lockedPrompt = { id: p.id, close: d.close };
+  }
+
+  /** nothing to save after all */
+  hidePrompt(id: string) {
+    if (this.lockedPrompt?.id !== id) return;
+    this.lockedPrompt.close();
+    this.lockedPrompt = null;
   }
 
   /**
@@ -698,7 +741,9 @@ export class Ui {
         kv: [
           [t("with"), name],
           [t("save in"), p.itemTitle ? t("{title} (existing login)", { title: p.itemTitle }) : t("New login")],
+          ...(p.accountName ? [[t("account"), p.accountName] as [string, string]] : []),
         ],
+        accountId: p.accountId,
         choicesLabel: t("{provider} account", { provider: name }),
         choices: accounts.length ? [...accounts.map((a) => ({ id: a, title: a })), { id: "", title: t("Another account"), sub: t("Type it, or leave it empty") }] : undefined,
         selected: p.account ?? accounts[0] ?? null,

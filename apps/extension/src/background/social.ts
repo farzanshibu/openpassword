@@ -9,7 +9,7 @@
  * picks it there (an account chooser entry or the email they type); otherwise the prompt lists the person's
  * provider-account items, or saves the method without an account.
  *
- * Flows live in memory and chrome.storage.session (dropped when OpenPassword locks).
+ * Flows live in memory and chrome.storage.session (dropped when the last account locks).
  */
 import {
   SOCIAL_PROVIDERS,
@@ -29,8 +29,8 @@ import {
 import { displayHost, itemMatch, parseUrl, registrableDomain } from "../shared/match.ts";
 import { ExtError, type PromptInfo, type SocialEntry, type TabMsg } from "../shared/messages.ts";
 import { cleanAccount, flowOutcome, sameSite, type SocialFlow } from "../shared/social.ts";
-import { isAppOrigin, loginsFor, noSaveVault, onSavePrompt, publicPrompt, queuePrompt, restorePrompts, sendToFrame, tabFrames, type PendingPrompt } from "./autofill.ts";
-import { S, canEdit, createItem, markUsed, neverSaveHosts, onLock, phase, reportUsage, saveVault, updateItem } from "./session.ts";
+import { isAppOrigin, loginsFor, noSaveVault, onSavePrompt, promptAccount, publicPrompt, queuePrompt, restorePrompts, sendToFrame, tabFrames, type PendingPrompt } from "./autofill.ts";
+import { S, findItem, heldItems, onLock, phase, saveTarget } from "./session.ts";
 import { t } from "@openpassword/core/i18n/index";
 
 const KEY = "socialFlows";
@@ -50,9 +50,12 @@ function restore() {
 }
 const persist = () => chrome.storage.session.set({ [KEY]: [...flows.values()] }).catch(() => {});
 
-onLock(() => {
+onLock(async (_acc, last) => {
+  if (!last) return;
+  await restore();
   flows.clear();
   lastSite.clear();
+  await chrome.storage.session.remove(KEY);
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
   lastSite.delete(tabId);
@@ -206,7 +209,7 @@ export async function siteShown(tabId: number, pageUrl: string, loginUi: boolean
 /** LOGIN items for a provider's own accounts ("your Google login") */
 function providerAccounts(providerId: string): Item[] {
   const p = socialProvider(providerId);
-  return Object.values(S.items).filter(
+  return heldItems().map((h) => h.item).filter(
     (it) =>
       !it.trashedAt &&
       it.category === "LOGIN" &&
@@ -223,12 +226,12 @@ async function offer(tabId: number, flow: SocialFlow): Promise<PromptInfo | null
   const site = parseUrl(flow.siteUrl);
   if (!site) return null;
   const host = displayHost(flow.siteUrl);
-  if ((await neverSaveHosts("social")).includes(host)) return null;
   const logins = loginsFor(flow.siteUrl);
-  if (logins.some((i) => hasSignInMethod(i, provider.id, flow.account, S.items))) return null;
+  if (logins.some(({ acc, item }) => hasSignInMethod(item, provider.id, flow.account, acc.items))) return null;
   // the site's login I may edit gets the method; otherwise a new login, if some vault lets me create items
-  const target = logins.find(canEdit) ?? null;
-  if (!target && !saveVault()) return null;
+  const target = logins.find(({ acc, item }) => acc.canEdit(item)) ?? null;
+  const acc = target?.acc ?? saveTarget()?.acc;
+  if (!acc || (await acc.neverSaveHosts("social")).includes(host)) return null;
   const accounts = [...new Set([flow.account, ...providerAccounts(provider.id).map(getUsername)].filter((a): a is string => !!a))];
   const p: PendingPrompt = {
     id: newId(),
@@ -240,8 +243,9 @@ async function offer(tabId: number, flow: SocialFlow): Promise<PromptInfo | null
     host,
     username: "",
     password: "",
-    itemTitle: target?.title ?? null,
-    itemId: target?.id ?? null,
+    itemTitle: target?.item.title ?? null,
+    itemId: target?.item.id ?? null,
+    ...promptAccount(acc),
     provider: { id: provider.id, name: provider.name },
     account: flow.account,
     accounts,
@@ -250,23 +254,23 @@ async function offer(tabId: number, flow: SocialFlow): Promise<PromptInfo | null
   return queuePrompt(p, 0).then(() => publicPrompt(p));
 }
 
-onSavePrompt(["social"], async (p, opts) => {
+onSavePrompt(["social"], async (p, acc, opts) => {
   if (!p.provider) throw new ExtError(t("This prompt has expired."));
   const account = typeof opts.account === "string" ? opts.account.trim().slice(0, 200) || undefined : p.account;
-  const items = Object.values(S.items);
+  const items = Object.values(acc.items); // the link to the provider's login works within one account
   const ref = findProviderAccountItem(items, p.provider.id, account)?.id;
-  const userId = S.config.userId ?? undefined;
-  if (p.itemId && S.items[p.itemId] && canEdit(S.items[p.itemId])) {
-    const saved = await updateItem(p.itemId, (cur) => withHistory(cur, addSignInMethod(structuredClone(cur), p.provider!.id, account, ref), userId));
+  const userId = acc.config.userId ?? undefined;
+  if (p.itemId && acc.items[p.itemId] && acc.canEdit(acc.items[p.itemId])) {
+    const saved = await acc.updateItem(p.itemId, (cur) => withHistory(cur, addSignInMethod(structuredClone(cur), p.provider!.id, account, ref), userId));
     return { title: saved.title };
   }
-  const vault = saveVault();
+  const vault = acc.saveVault();
   if (!vault) throw noSaveVault();
   let item = newItem("LOGIN", vault.id, userId);
   item.title = p.host;
   item.websites = [{ ...newWebsite(p.origin), label: "website" }];
   item = addSignInMethod(item, p.provider.id, account, ref);
-  const saved = await createItem(item);
+  const saved = await acc.createItem(item);
   return { title: saved.title };
 });
 
@@ -275,11 +279,12 @@ onSavePrompt(["social"], async (p, opts) => {
 /** "Sign in with …" methods saved for a page, best match first. */
 export function socialEntriesFor(url: string): SocialEntry[] {
   const out: SocialEntry[] = [];
-  for (const item of loginsFor(url)) {
-    for (const m of signInMethods(item, S.items)) {
-      const viaRef = m.ref ? S.items[m.ref] : undefined;
+  for (const { acc, item } of loginsFor(url)) {
+    for (const m of signInMethods(item, acc.items)) {
+      const viaRef = m.ref ? acc.items[m.ref] : undefined;
       out.push({
         itemId: item.id,
+        accountId: acc.id,
         fieldId: m.fieldId,
         itemTitle: item.title || displayHost(url),
         provider: m.provider.id,
@@ -292,16 +297,17 @@ export function socialEntriesFor(url: string): SocialEntry[] {
 }
 
 /** The popup's "Sign in": clicks the provider button in the tab's page (or shows a reminder there). */
-export async function socialSignInTab(tabId: number, itemId: string, fieldId: string): Promise<boolean> {
-  const item = S.items[itemId];
+export async function socialSignInTab(tabId: number, itemId: string, fieldId: string, accountId?: string): Promise<boolean> {
+  const held = findItem(itemId, accountId);
   const frames = await tabFrames(tabId);
   const top = frames.find((f) => f.frameId === 0);
-  if (!item || !top || !itemMatch(item, top.url)) throw new ExtError(t("This sign-in method isn't saved for this website."), "mismatch");
-  const m = signInMethods(item, S.items).find((x) => x.fieldId === fieldId);
+  if (!held || !top || !itemMatch(held.item, top.url)) throw new ExtError(t("This sign-in method isn't saved for this website."), "mismatch");
+  const { acc, item } = held;
+  const m = signInMethods(item, acc.items).find((x) => x.fieldId === fieldId);
   if (!m) throw new ExtError(t("That sign-in method no longer exists."));
-  const account = m.account ?? (m.ref ? getUsername(S.items[m.ref] ?? ({ sections: [] } as unknown as Item)) || undefined : undefined);
-  await markUsed(item.id);
-  reportUsage(item.id, "fill", "other");
+  const account = m.account ?? (m.ref ? getUsername(acc.items[m.ref] ?? ({ sections: [] } as unknown as Item)) || undefined : undefined);
+  await acc.markUsed(item.id);
+  acc.reportUsage(item.id, "fill", "other");
   const r = await sendToFrame<{ clicked: boolean }>(tabId, top, { type: "bg:socialSignIn", provider: m.provider.id, account, origin: top.origin });
   return !!r?.clicked;
 }

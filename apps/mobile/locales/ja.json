@@ -1,7 +1,7 @@
 {
   "ios": {
     "NSFaceIDUsageDescription": "Face ID を使って OpenPassword のロックを解除し、パスワードを入力します。",
-    "NSCameraUsageDescription": "別のデバイスの OpenPassword に表示された設定コードを読み取ります。",
+    "NSCameraUsageDescription": "OpenPassword の設定コードや、サイトが表示するワンタイムパスワードの QR コードをスキャンします。",
     "NSPhotoLibraryUsageDescription": "OpenPassword に写真へのアクセスを許可してください。",
     "NSMicrophoneUsageDescription": "OpenPassword にマイクへのアクセスを許可してください。",
     "Localizable.strings": {
@@ -11,7 +11,23 @@
       "Not found.": "見つかりません。",
       "Couldn't create the autofill key: %@": "自動入力の鍵を作成できませんでした: %@",
       "Biometrics aren't available on this device.": "このデバイスでは生体認証を利用できません。",
-      "Couldn't store the key (%@). Set a device passcode and Face ID first.": "鍵を保存できませんでした（%@）。先にデバイスのパスコードと Face ID を設定してください。"
-    }
+      "Couldn't store the key (%@). Set a device passcode and Face ID first.": "鍵を保存できませんでした（%@）。先にデバイスのパスコードと Face ID を設定してください。",
+      "This device can't use this kind of passkey.": "このデバイスではこの種類のパスキーを使用できません。",
+      "Search OpenPassword": "OpenPassword を検索",
+      "Opens OpenPassword and searches your items after you unlock it.": "OpenPassword を開き、ロック解除後にアイテムを検索します。",
+      "Search for": "検索する内容",
+      "What do you want to search for?": "何を検索しますか？",
+      "Search OpenPassword for ${query}": "OpenPassword で${query}を検索",
+      "Search in OpenPassword": "OpenPassword 内を検索",
+      "New Login": "新しいログイン",
+      "Opens OpenPassword to add a login.": "OpenPassword を開いてログインを追加します。",
+      "New Secure Note": "新しいセキュアノート",
+      "Opens OpenPassword to add a secure note.": "OpenPassword を開いてセキュアノートを追加します。",
+      "Open Password Generator": "パスワード生成を開く",
+      "Opens OpenPassword's password generator.": "OpenPassword のパスワード生成を開きます。",
+      "Search": "検索",
+      "Password Generator": "パスワード生成"
+    },
+    "NSLocationWhenInUseUsageDescription": "今いる場所の近くに保存したアイテムを表示し、求めに応じて現在地をアイテムに追加します。ほかの目的には使用しません。"
   }
 }

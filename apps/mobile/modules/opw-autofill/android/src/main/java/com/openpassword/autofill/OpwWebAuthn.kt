@@ -17,7 +17,7 @@ import java.security.spec.ECParameterSpec
 import java.security.spec.ECPrivateKeySpec
 
 /**
- * WebAuthn ES256 authenticator, byte-for-byte the same layout as packages/core/src/passkey.ts, so passkeys
+ * WebAuthn authenticator (ES256 and ML-DSA), byte-for-byte the same layout as packages/core/src/passkey.ts, so passkeys
  * created here work in the web app / browser extension and the other way round:
  * "none" attestation, AAGUID d62b2362-3db1-4b38-808e-359440af1f5e, flags UP|UV|BE|BS (+AT on create), signCount 0.
  */
@@ -28,6 +28,7 @@ object OpwWebAuthn {
   private const val BE = 0x08
   private const val BS = 0x10
   private const val AT = 0x40
+  private const val ES256 = -7
 
   private fun hex(s: String) = ByteArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
   fun sha256(b: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(b)
@@ -51,6 +52,24 @@ object OpwWebAuthn {
     for (part in listOf(head(5, 5), int(1), int(2), int(3), int(-7), int(-1), int(1), int(-2), bytes(x), int(-3), bytes(y))) o.write(part)
     return o.toByteArray()
   }
+
+  /** kty AKP: {1: 7, 3: alg, -1: pub} */
+  private fun coseMlDsa(alg: String, pub: ByteArray): ByteArray {
+    val o = ByteArrayOutputStream()
+    for (part in listOf(head(5, 3), int(1), int(7), int(3), int(OpwMlDsa.cose(alg)), int(-1), bytes(pub))) o.write(part)
+    return o.toByteArray()
+  }
+
+  /** The site's first algorithm OpenPassword can make a passkey with (no list means ES256); null for none. */
+  fun pickAlgorithm(params: JSONArray?): Int? {
+    if (params == null || params.length() == 0) return ES256
+    return (0 until params.length()).map { params.getJSONObject(it) }
+      .firstOrNull { it.optString("type", "public-key") == "public-key" && (it.optInt("alg") == ES256 || OpwMlDsa.byCose(it.optInt("alg")) != null) }
+      ?.optInt("alg")
+  }
+
+  /** Whether this version can sign with a stored passkey: `alg` is absent for ES256 ones (INDEX_FORMAT.md). */
+  fun canUse(alg: String): Boolean = alg.isEmpty() || OpwMlDsa.supports(alg)
 
   private fun authData(rpId: String, flags: Int, signCount: Int, attested: ByteArray? = null): ByteArray {
     val o = ByteArrayOutputStream()
@@ -90,19 +109,31 @@ object OpwWebAuthn {
     val rp = request.getJSONObject("rp")
     val rpId = rp.optString("id").ifEmpty { android.net.Uri.parse(origin).host ?: "" }
     val user = request.getJSONObject("user")
-    val algs = request.optJSONArray("pubKeyCredParams")
-    if (algs != null && algs.length() > 0 && (0 until algs.length()).none { algs.getJSONObject(it).optInt("alg") == -7 }) {
-      throw IllegalArgumentException("This site doesn't accept ES256 passkeys.")
+    val alg = pickAlgorithm(request.optJSONArray("pubKeyCredParams")) ?: throw IllegalArgumentException("This site accepts no passkey type OpenPassword can create.")
+    val pq = OpwMlDsa.byCose(alg)
+    val coseKey: ByteArray
+    val spki: ByteArray
+    val jwk: JSONObject // as the vault stores it
+    val keyParts: JSONObject // as the index has it
+    if (pq != null) {
+      val seed = OpwMlDsa.newSeed()
+      val pub = OpwMlDsa.publicKey(pq, seed)
+      coseKey = coseMlDsa(pq, pub)
+      spki = OpwMlDsa.spki(pq, pub)
+      jwk = JSONObject().put("kty", "AKP").put("alg", pq).put("pub", OpwStore.b64url(pub)).put("priv", OpwStore.b64url(seed))
+      keyParts = JSONObject().put("alg", pq).put("seed", OpwStore.b64url(seed))
+    } else {
+      val pair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+      val pub = pair.public as ECPublicKey
+      val x = fixed32(pub.w.affineX)
+      val y = fixed32(pub.w.affineY)
+      val d = OpwStore.b64url(fixed32((pair.private as ECPrivateKey).s))
+      coseKey = cose(x, y)
+      spki = pub.encoded
+      jwk = JSONObject().put("kty", "EC").put("crv", "P-256").put("x", OpwStore.b64url(x)).put("y", OpwStore.b64url(y)).put("d", d)
+      keyParts = JSONObject().put("d", d).put("x", OpwStore.b64url(x)).put("y", OpwStore.b64url(y))
     }
-    val g = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }
-    val pair = g.generateKeyPair()
-    val pub = pair.public as ECPublicKey
-    val priv = pair.private as ECPrivateKey
-    val x = fixed32(pub.w.affineX)
-    val y = fixed32(pub.w.affineY)
-    val d = fixed32(priv.s)
     val credId = ByteArray(16).also { SecureRandom().nextBytes(it) }
-    val coseKey = cose(x, y)
     val attested = ByteArrayOutputStream().apply {
       write(AAGUID); write(credId.size shr 8); write(credId.size and 0xff); write(credId); write(coseKey)
     }.toByteArray()
@@ -119,8 +150,8 @@ object OpwWebAuthn {
         .put("attestationObject", OpwStore.b64url(att))
         .put("authenticatorData", OpwStore.b64url(ad))
         .put("transports", JSONArray(listOf("internal", "hybrid")))
-        .put("publicKey", OpwStore.b64url(pub.encoded))
-        .put("publicKeyAlgorithm", -7))
+        .put("publicKey", OpwStore.b64url(spki))
+        .put("publicKeyAlgorithm", alg))
       .put("clientExtensionResults", JSONObject().put("credProps", JSONObject().put("rk", true)))
     val userHandle = user.getString("id") // already base64url in the JSON form
     val now = System.currentTimeMillis()
@@ -128,23 +159,23 @@ object OpwWebAuthn {
     val passkey = JSONObject()
       .put("credentialId", credB64).put("rpId", rpId).put("rpName", rp.optString("name").ifEmpty { rpId })
       .put("userHandle", userHandle).put("userName", user.optString("name")).put("userDisplayName", user.optString("displayName"))
-      .put("privateKeyJwk", JSONObject().put("kty", "EC").put("crv", "P-256").put("x", OpwStore.b64url(x)).put("y", OpwStore.b64url(y)).put("d", OpwStore.b64url(d)))
+      .put("privateKeyJwk", jwk)
       .put("publicKeyCose", OpwStore.b64url(coseKey)).put("signCount", 0).put("createdAt", now)
-    val secret = JSONObject().put("credentialId", credB64).put("rpId", rpId).put("userHandle", userHandle).put("userName", user.optString("name"))
-      .put("d", OpwStore.b64url(d)).put("x", OpwStore.b64url(x)).put("y", OpwStore.b64url(y)).put("signCount", 0)
+    val secret = keyParts.put("credentialId", credB64).put("rpId", rpId).put("userHandle", userHandle).put("userName", user.optString("name")).put("signCount", 0)
     @Suppress("UNUSED_VARIABLE") val unused = clientDataHash
     return Created(response.toString(), passkey, secret, credB64)
   }
 
-  /** authenticatorGetAssertion with a stored passkey secret {credentialId, rpId, userHandle, d, signCount}. */
+  /** authenticatorGetAssertion with a stored passkey secret {credentialId, rpId, userHandle, d | alg + seed, signCount}. */
   fun assert(secret: JSONObject, request: JSONObject, origin: String, clientDataHash: ByteArray?, androidPackage: String?): String {
     val rpId = secret.getString("rpId")
     val ad = authData(rpId, UP or UV or BE or BS, secret.optInt("signCount", 0))
     val cdj = clientDataJSON("webauthn.get", request.getString("challenge"), origin, androidPackage)
     val hash = clientDataHash ?: sha256(cdj)
-    val key = KeyFactory.getInstance("EC").generatePrivate(ECPrivateKeySpec(BigInteger(1, OpwStore.unb64url(secret.getString("d"))), p256))
-    val sig = Signature.getInstance("SHA256withECDSA").run {
-      initSign(key)
+    val alg = secret.optString("alg")
+    val sig = if (alg.isNotEmpty()) OpwMlDsa.sign(alg, OpwStore.unb64url(secret.getString("seed")), ad + hash)
+    else Signature.getInstance("SHA256withECDSA").run {
+      initSign(KeyFactory.getInstance("EC").generatePrivate(ECPrivateKeySpec(BigInteger(1, OpwStore.unb64url(secret.getString("d"))), p256)))
       update(ad)
       update(hash)
       sign() // DER, as WebAuthn wants

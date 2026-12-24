@@ -41,6 +41,8 @@ let sel = 0;
 let view: View = "results";
 let searchSeq = 0;
 let lastQuery = "";
+/** the person moved the selection since the window opened: only then does a refresh keep it */
+let moved = false;
 let statusTimer: ReturnType<typeof setTimeout> | null = null;
 
 const mac = () => info.platform === "darwin";
@@ -221,7 +223,7 @@ function renderList() {
   list.replaceChildren(
     ...items.map((it, i) => {
       const sub = it.subtitle || (it.signIn?.[0] ? signInLabel(it.signIn[0]) : "") || it.host || it.vault;
-      const title = el("div", { className: "title" }, it.title || t("Untitled"), ...(it.favorite ? [el("span", { className: "fav", title: t("Favorite") }, "★")] : []));
+      const title = el("div", { className: "title" }, it.title || t("Untitled"), ...(it.favorite ? [el("span", { className: "fav", title: t("Favorite") }, "★")] : []), ...(it.reason === "front" ? [el("span", { className: "suggested" }, t("Suggested"))] : []));
       const li = el("li", { className: i === sel ? "sel" : "" }, badge(it), el("div", { className: "texts" }, title, el("div", { className: "sub" }, sub)));
       li.setAttribute("role", "option");
       li.setAttribute("aria-selected", String(i === sel));
@@ -237,6 +239,7 @@ function renderList() {
 
 function select(i: number) {
   if (!items.length) return;
+  moved = true;
   sel = Math.max(0, Math.min(items.length - 1, i));
   renderList();
   list.children[sel]?.scrollIntoView({ block: "nearest" });
@@ -263,7 +266,7 @@ async function refresh() {
     return;
   }
   // a new search selects the best match; refreshing the same search keeps the selection
-  const prevId = query === lastQuery ? items[sel]?.id : undefined;
+  const prevId = moved && query === lastQuery ? items[sel]?.id : undefined;
   lastQuery = query;
   items = r.items;
   const keep = items.findIndex((i) => i.id === prevId);
@@ -439,6 +442,7 @@ window.addEventListener("keydown", (e) => {
 });
 
 api.onShown(() => {
+  moved = false;
   permissionBanner(null);
   if (view === "new") return;
   q.select();

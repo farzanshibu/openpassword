@@ -93,9 +93,10 @@ export function securityHeaders(opts: { dev?: boolean } = {}): { key: string; va
     { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
     { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
     { key: "Origin-Agent-Cluster", value: "?1" },
+    // geolocation: "Use my position" when adding a place to an item (the browser still asks)
     {
       key: "Permissions-Policy",
-      value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), display-capture=(), browsing-topics=()",
+      value: "geolocation=(self), camera=(), microphone=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), display-capture=(), browsing-topics=()",
     },
   ];
 }

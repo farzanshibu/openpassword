@@ -18,13 +18,15 @@
     "test": "node --experimental-strip-types --no-warnings --test src/shared/*.test.ts"
   },
   "dependencies": {
-    "@openpassword/core": "*"
+    "@openpassword/core": "*",
+    "jsqr": "^1.4.0"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.10",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
+    "lucide-react": "^1.91.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^5.9.3"

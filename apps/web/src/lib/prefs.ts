@@ -4,9 +4,12 @@ import { DEFAULT_GENERATOR, type GeneratorOptions, type SortDir, type SortKey } 
 
 export type Theme = "system" | "light" | "dark";
 
+/** "recent" and "frequent": by what was used on this device (item-use.ts) */
+export type ListSort = SortKey | "recent" | "frequent";
+
 export interface Prefs {
   theme: Theme;
-  sortKey: SortKey;
+  sortKey: ListSort;
   sortDir: SortDir;
   autoLockMinutes: number; // 0 = never
   lockOnHidden: boolean;

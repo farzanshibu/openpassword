@@ -591,7 +591,7 @@ final class AutofillModel: ObservableObject {
     var out: [PasskeyCandidate] = []
     for a in accounts {
       for e in a.meta.entries {
-        for p in a.secrets.entries[e.id]?.passkeys ?? [] where p.rpId == rp {
+        for p in a.secrets.entries[e.id]?.passkeys ?? [] where p.rpId == rp && OpwWebAuthn.canUse(alg: p.alg) {
           out.append(PasskeyCandidate(accountName: a.meta.accountName, title: e.title, secret: p))
         }
       }
@@ -643,12 +643,19 @@ final class AutofillModel: ObservableObject {
         return
       }
     }
-    if !req.supportedAlgorithms.isEmpty && !req.supportedAlgorithms.contains(.ES256) {
-      phase = .failed(L("This site doesn't accept the passkey type OpenPassword creates (ES256)."))
+    // the site's first choice this device can make: ES256, or ML-DSA on iOS 26+
+    guard let alg = OpwWebAuthn.pickAlgorithm(req.supportedAlgorithms.map(\.rawValue)) else {
+      phase = .failed(L("This site doesn't accept any passkey type OpenPassword can create on this device."))
       return
     }
     phase = .working
-    let created = OpwWebAuthn.create(rpId: ident.relyingPartyIdentifier, userName: ident.userName, userHandle: ident.userHandle)
+    let created: OpwWebAuthn.Created
+    do {
+      created = try OpwWebAuthn.create(rpId: ident.relyingPartyIdentifier, userName: ident.userName, userHandle: ident.userHandle, alg: alg)
+    } catch {
+      phase = .failed(error.localizedDescription)
+      return
+    }
     let now = Date().timeIntervalSince1970 * 1000
     let origin = "https://\(ident.relyingPartyIdentifier)"
     let s = created.secret
@@ -656,7 +663,7 @@ final class AutofillModel: ObservableObject {
     let passkey: [String: Any] = [
       "credentialId": s.credentialId, "rpId": s.rpId, "rpName": ident.relyingPartyIdentifier, "userHandle": s.userHandle,
       "userName": s.userName, "userDisplayName": "",
-      "privateKeyJwk": ["kty": "EC", "crv": "P-256", "x": s.x, "y": s.y, "d": s.d],
+      "privateKeyJwk": created.privateKeyJwk,
       "publicKeyCose": created.publicKeyCose.base64url, "signCount": 0, "createdAt": now,
     ]
     do {

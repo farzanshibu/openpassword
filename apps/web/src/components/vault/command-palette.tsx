@@ -7,6 +7,7 @@ import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, Comma
 import { modKey } from "@/components/ui";
 import { CategoryIcon } from "@/components/icons/category-icon";
 import { VaultIcon } from "@/components/icons/vault-icon";
+import { recentItems, useAccountPrefs } from "@/lib/account-prefs";
 import { setPrefs, usePrefs } from "@/lib/prefs";
 import { navigate } from "@/lib/router";
 import { canOpenAdmin, lock, useVault } from "@/lib/vault";
@@ -89,14 +90,17 @@ export function CommandPalette() {
   }, [isAdmin, readOnly, router, theme]);
 
   const q = query.trim().toLowerCase();
+  const uses = useAccountPrefs((p) => p.uses);
+  const recent = useMemo(() => (q ? [] : recentItems(uses, items)), [items, q, uses]);
   const found = useMemo(() => {
     const active = Object.values(items).filter((i) => !i.trashedAt && !i.archivedAt);
-    if (!q) return active.filter((i) => i.favorite).concat(active.filter((i) => !i.favorite).sort((a, b) => (b.lastUsedAt ?? b.updatedAt) - (a.lastUsedAt ?? a.updatedAt))).slice(0, 8);
+    // nothing typed: what was opened last on this device, filled up with favorites and recent changes
+    if (!q) return active.filter((i) => i.favorite).concat(active.filter((i) => !i.favorite).sort((a, b) => (b.lastUsedAt ?? b.updatedAt) - (a.lastUsedAt ?? a.updatedAt))).filter((i) => !recent.includes(i)).slice(0, Math.max(0, 8 - recent.length));
     return active
       .filter((i) => matchesQuery(i, q, (id) => vaults.find((v) => v.id === id)?.name) || getUsername(i).toLowerCase().includes(q) || primaryUrl(i).toLowerCase().includes(q) || signInSearchText(i).includes(q))
       .sort((a, b) => Number(!a.title.toLowerCase().startsWith(q)) - Number(!b.title.toLowerCase().startsWith(q)) || a.title.localeCompare(b.title))
       .slice(0, MAX_ITEMS);
-  }, [items, q, vaults]);
+  }, [items, q, recent, vaults]);
   const matchedActions = q ? actions.filter((a) => a.label.toLowerCase().includes(q) || a.keywords?.some((k) => k.includes(q))) : actions.slice(0, 7);
   const matchedVaults = q ? vaults.filter((v) => v.name.toLowerCase().includes(q)) : [];
 
@@ -106,9 +110,9 @@ export function CommandPalette() {
         <CommandInput placeholder={t("Search items, vaults and actions")} />
         <CommandList>
           <CommandEmpty>{t("No results for “{query}”", { query: query.trim() })}</CommandEmpty>
-          {found.length > 0 && (
-            <CommandGroup heading={q ? t("Items") : t("Suggested")}>
-              {found.map((i) => (
+          {[{ heading: t("Recently opened"), list: recent }, { heading: q ? t("Items") : t("Suggested"), list: found }].filter((g) => g.list.length).map((g) => (
+            <CommandGroup key={g.heading} heading={g.heading}>
+              {g.list.map((i) => (
                 <CommandItem
                   key={i.id}
                   value={`item:${i.id}`}
@@ -127,7 +131,7 @@ export function CommandPalette() {
                 </CommandItem>
               ))}
             </CommandGroup>
-          )}
+          ))}
           {matchedVaults.length > 0 && (
             <CommandGroup heading={t("Vaults")}>
               {matchedVaults.map((v) => (

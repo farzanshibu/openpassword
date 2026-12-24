@@ -28,7 +28,9 @@ import {
   itemFileIds,
   newId,
   newWebsite,
+  normalizeSshAddress,
   normalizeUrl,
+  parseSshAddress,
   parseOtp,
   securityAnswer,
   withHistory,
@@ -55,10 +57,11 @@ import { moveItems, saveItem, uploadAttachment, useNeedsServer, useVault } from 
 import { RelatedFieldInput } from "./related-items";
 import { EnvironmentEditor, cleanVariables, isVariableField, variableProblems } from "./environment";
 import { formatBytes, useTotp } from "./field-view";
+import { PlacesEditor } from "./places";
 import { GeneratorPopover } from "./generator";
 import { ui } from "./ui-store";
 import { AddSignInMethodDialog, SignInMethodInput, SignInWithChooser } from "./social-login";
-import { msg, t } from "@openpassword/core";
+import { msg, t, tn } from "@openpassword/core";
 import { rich } from "@/lib/i18n-rich";
 
 // ───────────────────────────── helpers ─────────────────────────────
@@ -253,6 +256,28 @@ function FileInput({ field, onChange, vaultId, itemId }: { field: Field; onChang
   );
 }
 
+/** Alert choices; a field without one follows its name (core's itemExpiry). */
+const ALERT_DAYS = [7, 14, 30, 60, 90];
+
+/** When to warn about a date: in Watchtower, on the item and (if turned on there) as a desktop notification. */
+function AlertPicker({ field, onChange }: { field: Field; onChange: (f: Field) => void }) {
+  const days = field.alertDays ?? (/expir|expires|valid until/i.test(field.label) ? 30 : 0);
+  if (!field.value && !days) return null;
+  const options = [0, ...ALERT_DAYS, ...(days > 0 && !ALERT_DAYS.includes(days) ? [days] : [])].sort((a, b) => a - b);
+  return (
+    <div className="mt-1 flex items-center gap-2 text-[12px] text-fg2">
+      {t("Alert")}
+      <SelectMenu
+        label={t("Alert for {field}", { field: templateText(field.label) || t("date") })}
+        size="sm"
+        value={days}
+        options={options.map((d) => ({ value: d, label: d ? tn("{count} day before", "{count} days before", d) : t("Off") }))}
+        onChange={(alertDays) => onChange({ ...field, alertDays })}
+      />
+    </div>
+  );
+}
+
 function FieldValueInput({ field, onChange, item }: { field: Field; onChange: (f: Field) => void; item: Item }) {
   switch (field.type) {
     case "passkey":
@@ -295,9 +320,19 @@ function FieldValueInput({ field, onChange, item }: { field: Field; onChange: (f
         />
       );
     case "date":
-      return <input type="date" className={inputCls} value={field.value} onChange={(e) => onChange({ ...field, value: e.target.value })} />;
+      return (
+        <>
+          <input type="date" aria-label={templateText(field.label)} className={inputCls} value={field.value} onChange={(e) => onChange({ ...field, value: e.target.value })} />
+          <AlertPicker field={field} onChange={onChange} />
+        </>
+      );
     case "monthYear":
-      return <input type="month" className={inputCls} value={field.value} onChange={(e) => onChange({ ...field, value: e.target.value })} />;
+      return (
+        <>
+          <input type="month" aria-label={templateText(field.label)} className={inputCls} value={field.value} onChange={(e) => onChange({ ...field, value: e.target.value })} />
+          <AlertPicker field={field} onChange={onChange} />
+        </>
+      );
     case "otp":
       return <OtpInput field={field} onChange={onChange} />;
     case "sshKey":
@@ -469,7 +504,9 @@ const AUTOFILL: { value: AutofillBehavior; label: string; description: string }[
   { value: "never", label: msg("Never fill on this website"), description: msg("The website is kept for reference") },
 ];
 
-function WebsiteRows({ websites, onChange }: { websites: Website[]; onChange: (w: Website[]) => void }) {
+/** `hosts`: an SSH key's servers (ssh:// addresses) instead of websites */
+function WebsiteRows({ websites, onChange, hosts }: { websites: Website[]; onChange: (w: Website[]) => void; hosts?: boolean }) {
+  const normalize = hosts ? normalizeSshAddress : normalizeUrl;
   const drag = useDragList(websites, onChange);
   return (
     <div className="mt-3 overflow-visible rounded-xl bg-card ring-1 ring-line">
@@ -497,17 +534,20 @@ function WebsiteRows({ websites, onChange }: { websites: Website[]; onChange: (w
                   onChange={(e) => onChange(websites.map((x) => (x.id === w.id ? { ...x, label: e.target.value } : x)))}
                 />
                 <input
-                  type="url"
+                  type={hosts ? "text" : "url"}
                   inputMode="url"
                   spellCheck={false}
-                  placeholder="https://example.com"
+                  autoCapitalize="none"
+                  aria-label={hosts ? t("Server address") : undefined}
+                  placeholder={hosts ? "ssh://git@github.com" : "https://example.com"}
                   className={cx(inputCls, "mt-0.5")}
                   value={w.url}
                   onChange={(e) => onChange(websites.map((x) => (x.id === w.id ? { ...x, url: e.target.value } : x)))}
-                  onBlur={() => w.url && !/^[a-z][a-z0-9+.-]*:/i.test(w.url) && onChange(websites.map((x) => (x.id === w.id ? { ...x, url: normalizeUrl(x.url) } : x)))}
+                  onBlur={() => w.url && (hosts || !/^[a-z][a-z0-9+.-]*:/i.test(w.url)) && onChange(websites.map((x) => (x.id === w.id ? { ...x, url: normalize(x.url) } : x)))}
                 />
+                {hosts && w.url.trim() && !parseSshAddress(normalizeSshAddress(w.url)) && <div className="mt-1 text-[12px] text-danger">{t("Enter a server like ssh://user@example.com:22.")}</div>}
               </div>
-              <Menu
+              {!hosts && <Menu
                 align="end"
                 width={300}
                 trigger={(
@@ -519,8 +559,8 @@ function WebsiteRows({ websites, onChange }: { websites: Website[]; onChange: (w
                   { heading: t("Autofill behavior") },
                   ...AUTOFILL.map((a) => ({ label: t(a.label), description: t(a.description), checked: w.autofill === a.value, onSelect: () => onChange(websites.map((x) => (x.id === w.id ? { ...x, autofill: a.value } : x))) })),
                 ]}
-              />
-              <button type="button" aria-label={t("Remove website")} onClick={() => onChange(websites.filter((x) => x.id !== w.id))} className="rounded-full text-danger/80 hover:text-danger">
+              />}
+              <button type="button" aria-label={hosts ? t("Remove server") : t("Remove website")} onClick={() => onChange(websites.filter((x) => x.id !== w.id))} className="rounded-full text-danger/80 hover:text-danger">
                 <MinusCircle size={18} />
               </button>
             </div>
@@ -529,10 +569,10 @@ function WebsiteRows({ websites, onChange }: { websites: Website[]; onChange: (w
       </div>
       <button
         type="button"
-        onClick={() => onChange([...websites, newWebsite()])}
+        onClick={() => onChange([...websites, hosts ? { ...newWebsite(), label: "server" } : newWebsite()])}
         className={cx("flex w-full items-center gap-1.5 px-4 py-2.5 text-[13px] font-medium text-link hover:bg-hover/60", websites.length > 0 && "border-t border-line")}
       >
-        <Plus size={14} /> {" "}{t("add another website")}
+        <Plus size={14} /> {" "}{hosts ? t("add another server") : t("add another website")}
       </button>
     </div>
   );
@@ -623,6 +663,8 @@ export function ItemEditor({ item: initial, mode, onBack }: { item: Item; mode: 
   const fileRef = useRef<HTMLInputElement>(null);
   const dirty = JSON.stringify(item) !== JSON.stringify(initial) || targetVault !== initial.vaultId;
   const def = CATEGORY_MAP[item.category];
+  const isKey = item.category === "SSH_KEY";
+  const [addingPlace, setAddingPlace] = useState(false);
 
   useEffect(() => {
     ui.set({ dirty });
@@ -661,7 +703,7 @@ export function ItemEditor({ item: initial, mode, onBack }: { item: Item; mode: 
     const cleaned: Item = {
       ...(item.category === "ENVIRONMENT" ? cleanVariables(item) : item),
       title,
-      websites: item.websites.filter((w) => w.url.trim()).map((w) => ({ ...w, url: normalizeUrl(w.url) })),
+      websites: item.websites.filter((w) => w.url.trim()).map((w) => ({ ...w, url: isKey ? normalizeSshAddress(w.url) : normalizeUrl(w.url) })),
       sections: (item.category === "ENVIRONMENT" ? cleanVariables(item) : item).sections.filter((s, i) => i === 0 || s.fields.length || s.title.trim()),
       updatedAt: Date.now(),
       updatedBy: me.id,
@@ -727,6 +769,7 @@ export function ItemEditor({ item: initial, mode, onBack }: { item: Item; mode: 
     "separator",
     ...Object.entries(NEW_FIELD).map(([label, spec]) => ({ label: t(label), onSelect: () => addToMain(makeField(spec.type, spec.label)) })),
     { label: t("Sign-in Method…"), description: t("Sign in with Google, Apple, GitHub…"), onSelect: () => setSignIn({ provider: null, replacePassword: false }) },
+    { label: t("Location"), description: t("A place where you need this item"), onSelect: () => setAddingPlace(true) },
     "separator",
     { label: t("Section"), onSelect: () => setItem((i) => ({ ...i, sections: [...i.sections, { id: newId(), title: "", fields: [makeField("text", "text")] }] })) },
     "separator",
@@ -816,10 +859,10 @@ export function ItemEditor({ item: initial, mode, onBack }: { item: Item; mode: 
               }}
             />
 
-            {(item.websites.length > 0 || def.website) && <WebsiteRows websites={item.websites} onChange={(websites) => update({ websites })} />}
+            {(item.websites.length > 0 || def.website) && <WebsiteRows hosts={isKey} websites={item.websites} onChange={(websites) => update({ websites })} />}
             {item.websites.length === 0 && !def.website && (
-              <button type="button" onClick={() => update({ websites: [newWebsite()] })} className="mt-3 flex items-center gap-1.5 px-1 text-[13px] font-medium text-link hover:underline">
-                <Plus size={14} /> {" "}{t("add website")}
+              <button type="button" onClick={() => update({ websites: [isKey ? { ...newWebsite(), label: "server" } : newWebsite()] })} className="mt-3 flex items-center gap-1.5 px-1 text-[13px] font-medium text-link hover:underline">
+                <Plus size={14} /> {" "}{isKey ? t("add a server this key is for") : t("add website")}
               </button>
             )}
 
@@ -890,6 +933,8 @@ export function ItemEditor({ item: initial, mode, onBack }: { item: Item; mode: 
             ))}
             </>
           )}
+
+          <PlacesEditor places={item.locations ?? []} onChange={(locations) => update({ locations })} adding={addingPlace} setAdding={setAddingPlace} />
 
           <div className="relative mt-3 rounded-xl bg-card px-4 py-2.5 ring-1 ring-line transition-shadow focus-within:ring-accent/60">
             <div className="text-[12px] font-medium text-label">{t("notes")}</div>

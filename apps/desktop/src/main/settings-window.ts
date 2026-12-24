@@ -10,7 +10,9 @@ import { preloadPath } from "./paths.ts";
 import { shortcutRegistered } from "./quick-access.ts";
 import { patchSettings, settings, settingsEvents } from "./settings.ts";
 import { cliUnlockStatus } from "./cli-unlock.ts";
+import { addBrowser, addExtensionId, browserUnlockStatus, forgetBrowser, removeBrowserFolder, removeExtensionId } from "./browser-bridge.ts";
 import { createAgentConfig, revealAgentConfig, savePublicKey, sshKeys, sshStatus } from "./ssh.ts";
+import { addSshInclude, allowSshHost, checkDiskKeys, forgetDiskScan, importDiskKey, openSshHost, sshHostConfigStatus, sshHostList } from "./ssh-hosts.ts";
 import { activityEvents, clearSshActivity, sshActivity } from "./ssh-activity.ts";
 import { checkForUpdates, updateEvents, updateStatus } from "./updater.ts";
 import { t } from "@openpassword/core/i18n/index";
@@ -41,7 +43,9 @@ export async function prefsView() {
     shortcutRegistered: shortcutRegistered(),
     accessibility: await accessibilityStatus(),
     ssh: sshStatus(),
+    sshHosts: sshHostConfigStatus(),
     cli: cliUnlockStatus(),
+    browser: browserUnlockStatus(),
     update: updateStatus(),
     vault: vaultState().phase,
     homeDir: app.getPath("home"),
@@ -68,7 +72,7 @@ export function showSettingsWindow() {
   win = w;
   w.webContents.on("will-navigate", (e) => e.preventDefault());
   w.once("ready-to-show", () => w.show());
-  w.on("closed", () => win === w && (win = null));
+  w.on("closed", () => (forgetDiskScan(), win === w && (win = null)));
   void w.loadURL(localPage("settings"));
 }
 
@@ -92,15 +96,28 @@ export function registerSettingsWindow(changeServer: () => void) {
   handle(CH.prefsSshConfigCreate, () => createAgentConfig());
   handle(CH.prefsSshConfigReveal, () => revealAgentConfig());
   handle(CH.prefsSshPublicKey, (itemId) => savePublicKey(itemId));
+  handle(CH.prefsSshHosts, () => sshHostList());
+  handle(CH.prefsSshHostOpen, (id) => openSshHost(id));
+  handle(CH.prefsSshHostAllow, (id, allow) => allowSshHost(id, allow));
+  handle(CH.prefsSshInclude, () => addSshInclude());
+  handle(CH.prefsSshDisk, () => checkDiskKeys());
+  handle(CH.prefsSshDiskImport, (id) => importDiskKey(id));
   handle(CH.prefsCheckUpdates, () => checkForUpdates(true));
   handle(CH.prefsCopy, (text) => {
     // configuration snippets and public keys only — nothing secret goes through here
     if (typeof text === "string" && text.length < 20_000) void clipboard.writeText(text);
   });
+  handle(CH.prefsBrowserAdd, () => addBrowser(settingsWindow()));
+  handle(CH.prefsBrowserRemove, (folder) => removeBrowserFolder(folder));
+  handle(CH.prefsBrowserAllow, (id) => addExtensionId(id));
+  handle(CH.prefsBrowserDisallow, (id) => void removeExtensionId(id));
+  handle(CH.prefsBrowserForget, (id) => forgetBrowser(id));
   handle(CH.prefsOpenAccessibility, () => openAccessibilitySettings());
   handle(CH.prefsChangeServer, () => onChangeServer?.());
   settingsEvents.on("change", notify);
   settingsEvents.on("cli-unlock-status", notify);
+  settingsEvents.on("ssh-hosts", notify);
+  settingsEvents.on("browser-unlock-status", notify);
   updateEvents.on("status", notify);
   activityEvents.on("change", notify);
   pageEvents.on("state", (s: { phase: string }, prev: { phase: string }) => s.phase !== prev.phase && notify());

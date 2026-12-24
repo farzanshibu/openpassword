@@ -138,6 +138,20 @@ test("canonical comparison: null, undefined, empty lists and key order don't mat
   assert.ok(sameItemData({ ...it, favorite: undefined as unknown as boolean }, { ...it, favorite: false }));
 });
 
+test("merge: places merge by id, like websites", () => {
+  const place = (id: string, name: string, lat = 1) => ({ id, name, lat, lng: 2 });
+  const base = { ...newItem("LOGIN", V, "u1"), locations: [place("home", "Home"), place("work", "Work")] };
+  const local = { ...base, locations: [place("home", "Home", 5), place("work", "Work"), place("gym", "Gym")] };
+  const remote = { ...base, locations: [place("home", "Home"), place("shop", "Shop")] };
+  const both = mergeItemData(base, local, remote);
+  assert.deepEqual(both.conflicts, []);
+  assert.deepEqual(both.item.locations?.map((l) => [l.id, l.lat]), [["home", 5], ["shop", 1], ["gym", 1]]);
+  // the same place moved on both devices
+  assert.deepEqual(mergeItemData(base, local, { ...base, locations: [place("home", "Home", 7), place("work", "Work")] }).conflicts, ["locations"]);
+  // the first place added on one side only
+  assert.equal(mergeItemData({ ...base, locations: undefined }, { ...base, locations: [place("a", "A")] }, { ...base, locations: undefined }).item.locations?.length, 1);
+});
+
 test("merge: changes to different fields, websites, tags and flags are all kept", () => {
   const base = { ...login("GitHub"), tags: ["dev", "work"] };
   const local = { ...setPassword(base, "offline-password"), tags: ["dev", "work", "2fa"], favorite: true, updatedAt: base.updatedAt + 10 };

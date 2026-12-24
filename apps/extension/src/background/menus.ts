@@ -2,8 +2,10 @@
  * Right-click menu: fill a login / card / identity into the field you right-clicked, generate a password
  * there (and offer to save it), hide OpenPassword on the page, open OpenPassword.
  */
-import { DEFAULT_GENERATOR, generatePassword, type GeneratorOptions } from "@openpassword/core";
+import { DEFAULT_GENERATOR, generateForRules, generatePassword, type GeneratorOptions, type PasswordRules } from "@openpassword/core";
 import type { TabMsg } from "../shared/messages.ts";
+import { rulesForSite } from "../shared/passwordquirks.ts";
+import { rememberGenerated } from "./items.ts";
 import { hideHost, isMenuHidden, setMenuHidden } from "./menuhide.ts";
 import { phase, ready } from "./session.ts";
 import { msg, t } from "@openpassword/core/i18n/index";
@@ -25,13 +27,11 @@ export async function createMenus() {
   for (const it of ITEMS) chrome.contextMenus.create({ ...it, ...(it.title ? { title: t(it.title) } : {}), documentUrlPatterns: ["http://*/*", "https://*/*"] }, () => void chrome.runtime.lastError);
 }
 
-/** a password from the generator settings the popup saved, short enough for the field it's for */
-export async function generated(maxLength = 0): Promise<string> {
+/** a password from the generator settings the popup saved, within what the site accepts */
+export async function generated(rules: PasswordRules | null = null): Promise<string> {
   const { generator } = (await chrome.storage.local.get("generator")) as { generator?: GeneratorOptions };
   const o = { ...DEFAULT_GENERATOR, ...(generator ?? {}) };
-  const password = generatePassword(o);
-  if (!(maxLength >= 6) || password.length <= maxLength) return password;
-  return generatePassword({ ...o, mode: "random", length: maxLength });
+  return (rules && generateForRules(rules, o)) ?? generatePassword(o);
 }
 
 export function listenMenus(openPopup: (windowId?: number) => Promise<void>) {
@@ -53,7 +53,13 @@ export function listenMenus(openPopup: (windowId?: number) => Promise<void>) {
     if (phase() !== "unlocked") return openPopup(tab?.windowId);
     const action = id === "opw-fill-login" ? "fill-login" : id === "opw-fill-card" ? "fill-card" : id === "opw-fill-identity" ? "fill-identity" : id === "opw-generate" ? "generate" : null;
     if (!action) return;
-    const msg: TabMsg = action === "generate" ? { type: "bg:context", action, password: await generated() } : { type: "bg:context", action };
+    let msg: TabMsg;
+    if (action === "generate") {
+      const url = info.frameUrl ?? info.pageUrl ?? "";
+      const password = await generated(rulesForSite(url));
+      await rememberGenerated(password, url);
+      msg = { type: "bg:context", action, password };
+    } else msg = { type: "bg:context", action };
     // only the frame the person right-clicked in
     chrome.tabs.sendMessage(tabId, msg, { frameId: info.frameId ?? 0 }).catch(() => {});
   });

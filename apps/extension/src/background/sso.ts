@@ -32,7 +32,7 @@ import {
 } from "@openpassword/core";
 import { ExtError, type ApprovalCheck, type PendingSignIn, type SsoLinkView } from "../shared/messages.ts";
 import { deleteDevice, getDevice, putDevice, recordId } from "./devicekeys.ts";
-import { S, deviceName, finishSso, friendly, newApi, normalizeServerUrl, timedFetch, unreachable } from "./session.ts";
+import { S, accountById, accounts, deviceName, finishSso, friendly, newApi, normalizeServerUrl, timedFetch, unlockedAccounts, unreachable, type Account } from "./session.ts";
 import { t } from "@openpassword/core/i18n/index";
 
 const session = chrome.storage.session;
@@ -61,11 +61,11 @@ interface Waiting {
 const get = async <T>(key: string): Promise<T | null> => ((await session.get(key))[key] as T | undefined) ?? null;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function ssoStart(input: { serverUrl?: string; email?: string }): Promise<object> {
-  // unlocking: the configured account, whatever the page sends
-  const locked = S.config.sso && S.config.email;
-  const serverUrl = locked ? S.config.serverUrl : normalizeServerUrl(input.serverUrl ?? "");
-  const email = (locked ? S.config.email! : (input.email ?? "")).trim().toLowerCase();
+export async function ssoStart(input: { serverUrl?: string; email?: string; accountId?: string }): Promise<object> {
+  // unlocking: that account's own details, whatever else is sent
+  const own = input.accountId ? accountById(input.accountId)?.config : null;
+  const serverUrl = own?.email ? own.serverUrl : normalizeServerUrl(input.serverUrl ?? "");
+  const email = (own?.email ?? input.email ?? "").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+$/.test(email)) throw new ExtError(t("Enter your email address."));
   await ssoCancel();
   S.ssoError = null;
@@ -109,7 +109,7 @@ export async function ssoTabUpdated(tabId: number, url: string) {
         if (unlocked) await chrome.tabs.remove(tabId).catch(() => {});
         else await chrome.tabs.update(tabId, { url: chrome.runtime.getURL("popup.html?standalone=1") }).catch(() => {});
       } catch (e) {
-        S.ssoError = friendly(e).message;
+        S.ssoError = friendly(e, flow.serverUrl).message;
         await chrome.tabs.update(tabId, { url: chrome.runtime.getURL("popup.html?standalone=1") }).catch(() => {});
       }
     }
@@ -199,7 +199,7 @@ async function cancelled(w: Waiting, message: string): Promise<SsoLinkView> {
 
 async function step(): Promise<SsoLinkView> {
   const w = await get<Waiting>(WAITING);
-  if (!w) return S.ring ? { kind: "unlocked" } : { kind: "cancelled", message: t("This request is no longer valid. Sign in again.") };
+  if (!w) return unlockedAccounts().some((a) => a.config.sso) ? { kind: "unlocked" } : { kind: "cancelled", message: t("This request is no longer valid. Sign in again.") };
   const api = newApi(w.serverUrl, w.session.token);
   let r: Awaited<ReturnType<typeof api.deviceKey>>;
   try {
@@ -292,21 +292,34 @@ export async function ssoCancel(): Promise<object> {
 
 let approving: { deviceId: string; round: number; state: LinkApproverState } | null = null;
 
-function trusted(): { api: ApiClient; userId: string } {
-  if (!S.ring || !S.api || !S.config.sso || !S.config.userId) throw new ExtError(t("Unlock OpenPassword to approve devices."), "locked");
-  return { api: S.api, userId: S.config.userId };
+/** which account a pending device belongs to (from the last list) */
+const deviceAccounts = new Map<string, string>();
+const ssoAccounts = () => accounts.filter((a) => a.ring && a.api && a.config.sso && a.config.userId);
+
+/** The unlocked single sign-on account the device wants to join. */
+async function trusted(deviceId: string): Promise<{ acc: Account; api: ApiClient; userId: string }> {
+  const known = () => ssoAccounts().find((a) => a.id === deviceAccounts.get(deviceId));
+  if (!known()) await pendingDevices(); // the list came from a background that has since stopped
+  const acc = known();
+  if (!acc) throw new ExtError(t("Unlock OpenPassword to approve devices."), "locked");
+  return { acc, api: acc.api!, userId: acc.config.userId! };
 }
 
 /** New devices of mine waiting for approval. */
 export async function pendingDevices(): Promise<{ devices: PendingSignIn[] }> {
-  if (!S.ring || !S.api || !S.config.sso) return { devices: [] };
-  const all = await S.api.devices().catch(() => []);
-  return { devices: all.filter((d) => d.state === "pending").map((d) => ({ id: d.id, name: d.name, ip: d.ip ?? null, createdAt: d.createdAt })) };
+  const lists = await Promise.all(
+    ssoAccounts().map(async (acc) => {
+      const pending = (await acc.api!.devices().catch(() => [])).filter((d) => d.state === "pending");
+      for (const d of pending) deviceAccounts.set(d.id, acc.id);
+      return pending;
+    }),
+  );
+  return { devices: lists.flat().map((d) => ({ id: d.id, name: d.name, ip: d.ip ?? null, createdAt: d.createdAt })) };
 }
 
 /** The account key, opened with this browser's device key only when it's about to be sent to another device. */
-async function accountSecret(api: ApiClient, userId: string) {
-  const rec = await getDevice(recordId(S.config.serverUrl, userId));
+async function accountSecret({ acc, api, userId }: { acc: Account; api: ApiClient; userId: string }) {
+  const rec = await getDevice(recordId(acc.config.serverUrl, userId));
   const r = rec?.deviceId && rec.key ? await api.deviceKey(rec.deviceId) : null;
   if (!r?.encSymKey || !rec?.key) throw new ExtError(t("This browser isn't a trusted device. Approve from another one."));
   const me = await api.me();
@@ -314,7 +327,7 @@ async function accountSecret(api: ApiClient, userId: string) {
 }
 
 export async function approveStart(deviceId: string): Promise<{ code: string }> {
-  const { api, userId } = trusted();
+  const { api, userId } = await trusted(deviceId);
   const s = await linkApproverStart({ userId, deviceId });
   const r = await api.linkStart(deviceId, s.message).catch((e) => {
     throw friendly(e);
@@ -324,9 +337,10 @@ export async function approveStart(deviceId: string): Promise<{ code: string }> 
 }
 
 export async function approveCheck(): Promise<ApprovalCheck> {
-  const { api, userId } = trusted();
   const a = approving;
   if (!a) return { result: "expired", failures: 0, maxFailures: 3 };
+  const by = await trusted(a.deviceId);
+  const { api } = by;
   let r;
   try {
     r = await api.linkStatus(a.deviceId);
@@ -339,7 +353,7 @@ export async function approveCheck(): Promise<ApprovalCheck> {
   if (!r.b) return { result: "waiting", ...base };
   approving = null; // one attempt per round, however often the page polls
   try {
-    const final = await linkApproverFinish(a.state, r.b, await accountSecret(api, userId));
+    const final = await linkApproverFinish(a.state, r.b, await accountSecret(by));
     await api.linkConfirm(a.deviceId, a.round, final);
     return { result: "approved", ...base };
   } catch (e) {
@@ -353,12 +367,13 @@ export async function approveCheck(): Promise<ApprovalCheck> {
 export async function approveStop(): Promise<object> {
   const a = approving;
   approving = null;
-  if (a && S.api) await S.api.linkAbandon(a.deviceId).catch(() => {});
+  const api = a && accountById(deviceAccounts.get(a.deviceId))?.api;
+  if (api) await api.linkAbandon(a.deviceId).catch(() => {});
   return {};
 }
 
 export async function denyDevice(deviceId: string): Promise<object> {
-  const { api } = trusted();
+  const { api } = await trusted(deviceId);
   await approveStop();
   await api.removeDevice(deviceId).catch((e) => {
     throw friendly(e);

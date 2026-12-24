@@ -27,6 +27,8 @@ export interface DesktopVaultState {
   offline: boolean;
   /** Travel Mode is on: vaults not marked safe for travel are hidden (and must disappear everywhere at once) */
   travelMode?: boolean;
+  /** changes when SSH keys or their servers do (no names or addresses) */
+  sshHosts?: string;
 }
 
 export const LOCKED_STATE: DesktopVaultState = { phase: "boot", userId: null, email: null, authMethod: null, autoLockMinutes: 0, clipboardClearSeconds: 90, offline: false };
@@ -69,6 +71,8 @@ export interface QuickAccessItem {
   hasWebsite: boolean;
   /** has a username and/or password to fill into a sign-in form */
   canFill: boolean;
+  /** why it's listed before anything was typed: it fits the app in front, or was used last on this device */
+  reason?: "front" | "recent";
   fields: QuickAccessField[];
   /** sign-in methods (the vault page adds them when it supports it; see README) */
   signIn?: QuickAccessSignIn[];
@@ -87,7 +91,8 @@ export type PageRequest =
   | { type: "activity" }
   | { type: "open-settings" }
   | { type: "open-item"; itemId: string }
-  | { type: "search"; query: string }
+  /** `front`: the app Quick Access was opened over, and in a browser the page's address (when that's turned on) */
+  | { type: "search"; query: string; front?: { name?: string; url?: string } }
   | { type: "field"; itemId: string; fieldId: string; use?: "copy" | "type" }
   | { type: "fill"; itemId: string }
   | { type: "website"; itemId: string }
@@ -101,6 +106,14 @@ export type PageRequest =
   | { type: "ssh-keys" }
   /** SSH agent: one item's private key, for a signature the person just approved */
   | { type: "ssh-private-key"; itemId: string }
+  /** SSH: every key's public half, also of keys the agent can't serve, to compare with the files in ~/.ssh */
+  | { type: "ssh-public-keys" }
+  /** SSH: the ssh:// addresses in items (shared/ssh-hosts.ts) */
+  | { type: "ssh-hosts" }
+  /** SSH: a key file the person chose to import in Desktop Settings */
+  | { type: "save-ssh-key"; title: string; privateKey: string }
+  /** items that expired or are about to; titles only when the person allowed them in notifications */
+  | { type: "expiring"; titles?: boolean }
   /** the account key (base64) for an `opw signin` the person just approved (cli-unlock.ts) */
   | { type: "cli-unlock-key"; userId: string };
 
@@ -223,11 +236,22 @@ export const CH = {
   prefsSshConfigCreate: "prefs:ssh-config-create",
   prefsSshConfigReveal: "prefs:ssh-config-reveal",
   prefsSshPublicKey: "prefs:ssh-public-key",
+  prefsSshHosts: "prefs:ssh-hosts",
+  prefsSshHostOpen: "prefs:ssh-host-open",
+  prefsSshHostAllow: "prefs:ssh-host-allow",
+  prefsSshInclude: "prefs:ssh-include",
+  prefsSshDisk: "prefs:ssh-disk",
+  prefsSshDiskImport: "prefs:ssh-disk-import",
   prefsCheckUpdates: "prefs:check-updates",
   prefsCopy: "prefs:copy",
   prefsOpenAccessibility: "prefs:open-accessibility",
   prefsChangeServer: "prefs:change-server",
   prefsChanged: "prefs:changed",
+  prefsBrowserAdd: "prefs:browser-add",
+  prefsBrowserRemove: "prefs:browser-remove",
+  prefsBrowserAllow: "prefs:browser-allow",
+  prefsBrowserDisallow: "prefs:browser-disallow",
+  prefsBrowserForget: "prefs:browser-forget",
   // first run → main
   setupInfo: "setup:info",
   setupUseServer: "setup:use-server",

@@ -1,0 +1,29 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.openpassword.system'
+version = '0.1.0'
+
+// set by OPENPASSWORD_WEAR=1 at prebuild: with the Wear OS app (apps/mobile/wear) and Google's Wearable Data Layer
+def wear = findProperty("openpassword.wear") == "true"
+
+android {
+  namespace "com.openpassword.system"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  sourceSets {
+    main.java.srcDirs += wear ? ["src/wear/java", "../../../wear/shared"] : ["src/nowear/java"]
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  implementation "androidx.core:core:1.15.0"
+  if (wear) implementation "com.google.android.gms:play-services-wearable:20.0.1"
+}

@@ -228,7 +228,7 @@
   "The one-time password \"{label}\" isn't a TOTP secret and was left out.": "一次性密码“{label}”不是 TOTP 密钥，已忽略。",
   "The passkey for {rpId} couldn't be exported.": "无法导出 {rpId} 的通行密钥。",
   "The passkey for {rpId} has WebAuthn extension data (hmac-secret, large blob…) that OpenPassword doesn't support; it was left out.": "{rpId} 的通行密钥包含 OpenPassword 不支持的 WebAuthn 扩展数据（hmac-secret、large blob…），已忽略。",
-  "The passkey for {rpId} uses a key type OpenPassword doesn't support (only ES256 / P-256).": "{rpId} 的通行密钥使用了 OpenPassword 不支持的密钥类型（仅支持 ES256 / P-256）。",
+  "The passkey for {rpId} uses a key type OpenPassword doesn't support (only ES256 and ML-DSA).": "{rpId} 的通行密钥使用了 OpenPassword 不支持的密钥类型（仅支持 ES256, ML-DSA）。",
   "The public key of {name} changed, so nothing was shared with it.": "{name} 的公钥已更改，因此未与其分享任何内容。",
   "The server couldn't prove it knows your account. Don't continue signing in.": "服务器无法证明它知道你的账户。请不要继续登录。",
   "The server refuses changes to existing items. Editing shows every field, so it includes View and copy passwords.": "服务器拒绝更改现有项目。编辑时会显示所有字段，因此包含“查看和复制密码”。",

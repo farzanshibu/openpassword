@@ -1,7 +1,7 @@
 {
   "ios": {
     "NSFaceIDUsageDescription": "使用面容 ID 解锁 OpenPassword 并填充密码。",
-    "NSCameraUsageDescription": "扫描另一台设备上 OpenPassword 显示的设置码。",
+    "NSCameraUsageDescription": "扫描 OpenPassword 设置代码以及网站为一次性密码显示的二维码。",
     "NSPhotoLibraryUsageDescription": "允许 OpenPassword 访问你的照片。",
     "NSMicrophoneUsageDescription": "允许 OpenPassword 访问你的麦克风。",
     "Localizable.strings": {
@@ -11,7 +11,23 @@
       "Not found.": "未找到。",
       "Couldn't create the autofill key: %@": "无法创建自动填充密钥：%@",
       "Biometrics aren't available on this device.": "此设备不支持生物识别。",
-      "Couldn't store the key (%@). Set a device passcode and Face ID first.": "无法存储密钥（%@）。请先设置设备密码和面容 ID。"
-    }
+      "Couldn't store the key (%@). Set a device passcode and Face ID first.": "无法存储密钥（%@）。请先设置设备密码和面容 ID。",
+      "This device can't use this kind of passkey.": "此设备无法使用这种通行密钥。",
+      "Search OpenPassword": "搜索 OpenPassword",
+      "Opens OpenPassword and searches your items after you unlock it.": "打开 OpenPassword，解锁后搜索您的项目。",
+      "Search for": "搜索内容",
+      "What do you want to search for?": "您想搜索什么？",
+      "Search OpenPassword for ${query}": "在 OpenPassword 中搜索${query}",
+      "Search in OpenPassword": "在 OpenPassword 内搜索",
+      "New Login": "新建登录信息",
+      "Opens OpenPassword to add a login.": "打开 OpenPassword 添加登录信息。",
+      "New Secure Note": "新建安全笔记",
+      "Opens OpenPassword to add a secure note.": "打开 OpenPassword 添加安全笔记。",
+      "Open Password Generator": "打开密码生成器",
+      "Opens OpenPassword's password generator.": "打开 OpenPassword 的密码生成器。",
+      "Search": "搜索",
+      "Password Generator": "密码生成器"
+    },
+    "NSLocationWhenInUseUsageDescription": "显示您保存在附近的项目，并在您要求时将当前位置添加到项目中。不会用于其他用途。"
   }
 }

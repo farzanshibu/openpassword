@@ -8,7 +8,9 @@ import {
   KeyChangedError,
   KeyRing,
   KeyTrust,
+  addShare,
   createShareSecret,
+  endShares,
   encryptJSON,
   environmentValues,
   environmentVariables,
@@ -825,7 +827,7 @@ export class Client {
       // kept (encrypted) in the item, so the apps can show and revoke the link
       const meta: ShareMeta = { id, createdAt: Date.now(), expiresAt, oneTime, key: share.secret, emails, v: 2 };
       try {
-        await this.change(item.id, (cur) => ({ ...cur, shares: [meta, ...(cur.shares ?? []).filter((s) => s.expiresAt > Date.now())] }));
+        await this.change(item.id, (cur) => ({ ...cur, shares: addShare(cur.shares, meta) }));
       } catch (e) {
         // the caller never gets the link: don't leave it live
         await this.call((api) => api.revokeShare(id)).catch(() => {});
@@ -847,13 +849,13 @@ export class Client {
     /** Revokes a share link of the item, or "all" of them. */
     unshare: async (q: string | { vault?: string; item: string }, shareId: string): Promise<string[]> => {
       const item = this.itemFor(await this.fresh(), q);
-      const known = (item.shares ?? []).map((s) => s.id);
+      const known = (item.shares ?? []).filter((s) => s.expiresAt > Date.now()).map((s) => s.id);
       if (shareId !== "all" && !known.includes(shareId)) throw notFound(`"${item.title}" has no share link ${shareId}.`);
       const ids = shareId === "all" ? known : [shareId];
       for (const id of ids) {
         await this.call((api) => api.revokeShare(id)).catch((e) => (e instanceof OpenPasswordError && e.code === "not_found" ? undefined : Promise.reject(e)));
       }
-      if (ids.length) await this.change(item.id, (cur) => ({ ...cur, shares: (cur.shares ?? []).filter((s) => !ids.includes(s.id)) }));
+      if (ids.length) await this.change(item.id, (cur) => ({ ...cur, shares: endShares(cur.shares, ids) }));
       return ids;
     },
 

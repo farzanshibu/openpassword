@@ -4,6 +4,7 @@ import { Pressable, RefreshControl, Text, View } from "react-native";
 import { buildTagTree, CATEGORIES, itemState, vaultCan, type Item, t, tn } from "@openpassword/core";
 import { lock, sync, useVault } from "@/lib/vault";
 import { Avatar, Banner, CategoryIcon, I, Icon, IconButton, Row, Screen, Section, Tile } from "@/ui/kit";
+import { useNearby } from "@/lib/nearby";
 import { ItemRow } from "@/components/item-row";
 import { CATEGORY_STYLE, useColors } from "@/ui/theme";
 import { dateLocale } from "@/lib/i18n";
@@ -19,6 +20,7 @@ export default function Home() {
   const travel = useVault((s) => s.travelMode);
   const lastSyncedAt = useVault((s) => s.lastSyncedAt);
   const [refreshing, setRefreshing] = useState(false);
+  const nearby = useNearby();
   const canCreate = !offline && vaults.some((v) => vaultCan(v, "create_items"));
 
   const items = useMemo(() => Object.values(itemsMap), [itemsMap]);
@@ -116,6 +118,14 @@ export default function Home() {
             }
             onPress={() => router.push("/settings/travel")}
           />
+        ) : null}
+
+        {nearby.length ? (
+          <Section title={t("Nearby")}>
+            {nearby.slice(0, 6).map(({ item, location, distance }) => (
+              <ItemRow key={item.id} item={item} detail={[location.name, t("{count} m away", { count: Math.max(10, Math.round(distance / 10) * 10) })].filter(Boolean).join(" · ")} />
+            ))}
+          </Section>
         ) : null}
 
         {favorites.length ? (

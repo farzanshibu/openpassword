@@ -10,7 +10,8 @@ import { toast, toastError } from "@/components/ui/toast";
 import { markStartHere, setPrefs, usePrefs } from "@/lib/prefs";
 import { copyText } from "@/lib/clipboard";
 import { navigate } from "@/lib/router";
-import { personalVault, saveItem, useVault } from "@/lib/vault";
+import { defaultVault } from "@/lib/account-prefs";
+import { saveItem, useVault } from "@/lib/vault";
 import { PasswordChars } from "./field-view";
 import { ui, useUI } from "./ui-store";
 import { msg, t } from "@openpassword/core";
@@ -154,7 +155,7 @@ export function GeneratorDialog() {
         <GeneratorPanel
           useLabel={t("Save as Item")}
           onUse={async (pw, recipe) => {
-            const vault = personalVault();
+            const vault = defaultVault();
             if (!vault || !me) return;
             const item = newItem("PASSWORD", vault.id, me.id);
             item.title = "Generated Password";
@@ -172,7 +173,7 @@ export function GeneratorDialog() {
           }}
         />
         <p className="mt-4 flex items-center gap-1.5 text-[12px] text-fg3">
-          <Save size={12} /> {" "}{t("“Save as Item” stores the password in your {vault} vault.", { vault: personalVault()?.name ?? t("Personal") })}
+          <Save size={12} /> {" "}{t("“Save as Item” stores the password in your {vault} vault.", { vault: defaultVault()?.name ?? t("Personal") })}
         </p>
       </div>
     </Modal>

@@ -4,10 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { app, dialog, systemPreferences } from "electron";
 import { AGENT, agentSign, sshString, blobFromPublicKeyLine, describeSignData, fingerprint, frame, identitiesAnswer, parsePrivateKey, parseSignRequest, takeMessages, SshKeyError } from "../shared/ssh-keys.ts";
-import { isTestMode } from "./env.ts";
+import type { SshApprovalMode } from "../shared/settings.ts";
+import { isTestMode, testNumber } from "./env.ts";
 import { peerPids, processChain } from "./peer.ts";
 import { recordSshActivity } from "./ssh-activity.ts";
-import { t } from "@openpassword/core/i18n/index";
+import { t, tn } from "@openpassword/core/i18n/index";
 
 /**
  * The OpenPassword SSH agent: serves the SSH Key items of the unlocked vault to ssh, git and anything else that
@@ -17,7 +18,7 @@ import { t } from "@openpassword/core/i18n/index";
  *    \\.\pipe\openssh-ssh-agent on Windows (untested: built on macOS).
  *  - Listing keys needs the vault unlocked (the app window comes forward to unlock). Each signature needs the
  *    person's approval: Touch ID (macOS) or a confirmation dialog, naming the app asking and what for. An approval
- *    can be remembered for that app until OpenPassword locks.
+ *    can be remembered for that app until OpenPassword locks, or for some hours at most.
  *  - Private keys are asked from the vault page for each signature and dropped right after; nothing is cached.
  *  - Which keys are offered, and in what order, can be limited by ~/.openpassword/ssh-agent.json (ssh.ts).
  *  - Every signature request is noted in the activity log (ssh-activity.ts): who, which key, what for, the answer.
@@ -57,13 +58,16 @@ export interface ClientInfo {
   id: string;
 }
 
-export type ApprovalMode = "app" | "always";
+export type ApprovalMode = SshApprovalMode;
 
 let server: net.Server | null = null;
 let currentPath: string | null = null;
 let source: KeySource | null = null;
 let mode: ApprovalMode = "app";
-const remembered = new Set<string>();
+/** approved app and key → until when (ms) */
+const remembered = new Map<string, number>();
+const HOURS = { "1h": 1, "4h": 4, "8h": 8 } as const;
+const approvalEnds = () => (mode === "app" || mode === "always" ? Infinity : Date.now() + HOURS[mode] * testNumber("OPENPASSWORD_DESKTOP_TEST_SSH_HOUR_MS", 3600_000));
 
 export const agentRunning = () => !!server?.listening;
 export const agentSocketPath = () => currentPath;
@@ -80,8 +84,9 @@ export function forgetApprovals() {
 }
 
 export function setApprovalMode(m: ApprovalMode) {
+  // approvals given under other terms don't carry over
+  if (m !== mode) remembered.clear();
   mode = m;
-  if (m === "always") remembered.clear();
 }
 
 // ── who is asking ──────────────────────────────────────
@@ -107,8 +112,8 @@ export const approvalLog: Approval[] = [];
 async function approve(a: Approval): Promise<{ ok: boolean; remembered: boolean }> {
   const rememberKey = `${a.client.id}|${a.key.itemId}`;
   // Every client that can't be identified looks the same, so an approval for one must not carry to the next.
-  const rememberable = mode === "app" && a.client.id !== "unknown";
-  if (rememberable && remembered.has(rememberKey)) return { ok: true, remembered: true };
+  const rememberable = mode !== "always" && a.client.id !== "unknown";
+  if (rememberable && (remembered.get(rememberKey) ?? 0) > Date.now()) return { ok: true, remembered: true };
   const who = a.client.app ? `“${a.client.name}” (${a.client.app})` : `“${a.client.name}”`;
   const test = isTestMode() ? process.env.OPENPASSWORD_DESKTOP_TEST_SSH_APPROVAL : undefined;
   let ok: boolean;
@@ -131,13 +136,13 @@ async function approve(a: Approval): Promise<{ ok: boolean; remembered: boolean 
       buttons: [t("Allow"), t("Deny")],
       defaultId: 0,
       cancelId: 1,
-      checkboxLabel: mode === "app" ? t("Remember for {client} until OpenPassword locks", { client: a.client.name }) : undefined,
+      checkboxLabel: !rememberable ? undefined : mode === "app" ? t("Remember for {client} until OpenPassword locks", { client: a.client.name }) : tn("Remember for {client} for {count} hour, or until OpenPassword locks", "Remember for {client} for {count} hours, or until OpenPassword locks", HOURS[mode as keyof typeof HOURS], { client: a.client.name }),
       checkboxChecked: false,
     });
     ok = r.response === 0;
-    remember = mode === "app" && r.checkboxChecked;
+    remember = rememberable && r.checkboxChecked;
   }
-  if (ok && remember) remembered.add(rememberKey);
+  if (ok && remember) remembered.set(rememberKey, approvalEnds());
   return { ok, remembered: false };
 }
 

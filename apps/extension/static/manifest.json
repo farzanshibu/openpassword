@@ -24,7 +24,8 @@
     "service_worker": "background.js",
     "type": "module"
   },
-  "permissions": ["storage", "unlimitedStorage", "alarms", "idle", "scripting", "offscreen", "clipboardRead", "clipboardWrite", "favicon", "contextMenus"],
+  "permissions": ["storage", "unlimitedStorage", "alarms", "idle", "scripting", "offscreen", "clipboardRead", "clipboardWrite", "favicon", "contextMenus", "webRequest", "webRequestAuthProvider"],
+  "optional_permissions": ["nativeMessaging"],
   "host_permissions": ["<all_urls>"],
   "web_accessible_resources": [{ "resources": ["frame.html"], "matches": ["http://*/*", "https://*/*"] }],
   "content_scripts": [

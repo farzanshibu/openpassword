@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { AlertTriangle, ArrowLeft, Archive, CloudUpload, ExternalLink, FolderInput, Link2, MoreHorizontal, RotateCcw, Share2, Star, Trash2, X, ShieldAlert } from "lucide-react";
-import { CATEGORY_MAP, WATCHTOWER_META, expiryStatus, getPassword, isEmptyField, normalizeUrl, primaryUrl, type Item, type WatchtowerKind, tn, categoryName, getLocale, templateText } from "@openpassword/core";
+import { AlertTriangle, ArrowLeft, Archive, CloudUpload, Copy, ExternalLink, FolderInput, Link2, MoreHorizontal, RotateCcw, Share2, Star, Trash2, X, ShieldAlert } from "lucide-react";
+import { CATEGORY_MAP, WATCHTOWER_META, formatSshAddress, getPassword, itemExpiry, parseSshAddress, isEmptyField, normalizeUrl, primaryUrl, type Item, type WatchtowerKind, type Website, tn, categoryName, getLocale, templateText } from "@openpassword/core";
 import { Button, IconButton, InfoTip } from "@/components/ui";
+import { confirmDialog } from "@/components/ui/modal";
 import { Menu } from "@/components/ui/menu";
 import { Alert, AlertAction } from "@/components/ui/alert";
 import { toast, toastError } from "@/components/ui/toast";
@@ -12,8 +13,12 @@ import { VaultIcon } from "@/components/icons/vault-icon";
 import { EmptyVaultArt } from "@/components/icons/empty-vault";
 import { navigate, useRoute } from "@/lib/router";
 import { copyText } from "@/lib/clipboard";
+import { noteUse } from "@/lib/account-prefs";
+import { desktopBridge } from "@/lib/desktop";
+import { copiesOf, onlyIn, type Difference } from "@/lib/duplicates";
 import { archiveItems, canEdit, restoreItems, revokeShare, saveItem, setFavorite, shareUrl, useNeedsServer, useVault } from "@/lib/vault";
 import { FieldShell, FieldView, Markdown } from "./field-view";
+import { PlacesView } from "./places";
 import { RelatedItemsCard, withoutRelatedFields } from "./related-items";
 import { can, canAll, canShareLinks, reportUsage } from "@/lib/vault-model";
 import { needs } from "./permissions";
@@ -22,7 +27,7 @@ import { ItemEditor } from "./item-editor";
 import { EnvironmentVariables, isVariableField } from "./environment";
 import { ui, useUI } from "./ui-store";
 import { useWatchtower } from "./use-watchtower";
-import { t } from "@openpassword/core";
+import { msg, t } from "@openpassword/core";
 import { uiLocale } from "@/lib/locale";
 
 function Card({ title, children }: { title?: string; children: React.ReactNode }) {
@@ -48,6 +53,66 @@ function fmt(ts: number) {
   return new Date(ts).toLocaleString(uiLocale(), { weekday: "long", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
+/** Which date, and how long until then (or since when). */
+function expiryText(item: Item): string | null {
+  const e = itemExpiry(item);
+  if (!e) return null;
+  const field = templateText(e.label);
+  const date = new Date(e.at).toLocaleDateString(uiLocale(), { year: "numeric", month: "long", day: "numeric" });
+  if (e.status === "expired") return t("Expired on {date} ({field}).", { date, field });
+  const today = new Date();
+  today.setHours(23, 59, 59, 0);
+  const days = Math.max(0, Math.round((e.at - today.getTime()) / 864e5));
+  return days ? tn("Expires in {count} day, on {date} ({field}).", "Expires in {count} days, on {date} ({field}).", days, { date, field }) : t("Expires today ({field}).", { field });
+}
+
+const DIFFERENCE: Record<Exclude<Difference["kind"], "field">, string> = { notes: msg("notes"), websites: msg("websites"), tags: msg("tags"), locations: msg("locations"), passkey: msg("passkey") };
+
+/** Duplicates: keep the login that's open and move its copies to Recently Deleted, after saying what only they have. */
+function KeepThisOne({ item }: { item: Item }) {
+  const items = useVault((s) => s.items);
+  const vaults = useVault((s) => s.vaults);
+  const copies = useMemo(() => copiesOf(item, Object.values(items)), [item, items]);
+  const deletable = copies.filter((c) => can(c.vaultId, "delete_items"));
+  const [busy, setBusy] = useState(false);
+  if (!copies.length) return null;
+  const run = async () => {
+    const losing = deletable.map((c) => ({ c, only: onlyIn(c, item) })).filter((x) => x.only.length);
+    const ok = await confirmDialog({
+      title: tn("Keep this one and delete {count} other?", "Keep this one and delete {count} others?", deletable.length),
+      message: (
+        <div className="space-y-2 text-[13px] text-fg2">
+          <p>{t("The other copies move to Recently Deleted, where you can restore them for 30 days.")}</p>
+          {losing.length > 0 && (
+            <>
+              <p className="font-medium text-warn">{t("The copies aren't identical. Only they have:")}</p>
+              <ul className="list-disc space-y-1 pl-5">
+                {losing.map(({ c, only }) => (
+                  <li key={c.id}>
+                    <b className="text-fg">{c.title || t("Untitled")}</b> ({vaults.find((v) => v.id === c.vaultId)?.name}): {only.map((d) => (d.kind === "field" ? templateText(d.label) || t("a field") : t(DIFFERENCE[d.kind]))).join(", ")}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {deletable.length < copies.length && <p>{tn("{count} copy stays: you can't delete items in its vault.", "{count} copies stay: you can't delete items in their vaults.", copies.length - deletable.length)}</p>}
+        </div>
+      ),
+      confirmLabel: t("Delete the Others"),
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    await confirmTrash(deletable.map((c) => c.id));
+    setBusy(false);
+  };
+  return (
+    <Button size="sm" loading={busy} disabled={!deletable.length} title={deletable.length ? undefined : needs("delete_items")} onClick={run}>
+      {t("Keep This One…")}
+    </Button>
+  );
+}
+
 function WatchtowerBanners({ item }: { item: Item }) {
   const report = useWatchtower(true);
   if (!report || item.trashedAt || item.archivedAt) return null;
@@ -62,7 +127,7 @@ function WatchtowerBanners({ item }: { item: Item }) {
         let text = t(meta.description);
         if (k === "reused") text = tn("This password is used in {count} other item. Change it to something unique.", "This password is used in {count} other items. Change it to something unique.", reusedCount);
         if (k === "compromised") text = t("{site} reported a breach after you last changed this password.", { site: report.breachOf.get(item.id)?.title ?? t("This website") });
-        if (k === "expiring") text = expiryStatus(item) === "expired" ? t("This item has expired.") : t("This item expires within 30 days.");
+        if (k === "expiring") text = expiryText(item) ?? text;
         if (k === "twoFactor") text = t("This website supports two-factor authentication. Turn it on and save the one-time password here.");
         return (
           <Banner
@@ -71,6 +136,7 @@ function WatchtowerBanners({ item }: { item: Item }) {
             icon={<ShieldAlert size={17} />}
             actions={
               <>
+                {k === "duplicate" && <KeepThisOne item={item} />}
                 {url && (k === "reused" || k === "weak" || k === "vulnerable" || k === "compromised" || k === "twoFactor") && (
                   <Button size="sm" onClick={() => window.open(normalizeUrl(url), "_blank", "noopener,noreferrer")}>
                     {k === "twoFactor" ? t("Set up") : t("Change password")}
@@ -112,8 +178,15 @@ function useNow(ms = 30_000) {
 function SharedLinks({ item }: { item: Item }) {
   const now = useNow();
   const noShare = useNeedsServer("share");
-  const live = (item.shares ?? []).filter((s) => s.expiresAt > now);
-  if (!live.length) return null;
+  const live = (item.shares ?? []).filter((s) => s.key && s.expiresAt > now);
+  if (!item.shares?.length) return null;
+  const history = () => ui.set({ shareHistoryId: item.id });
+  if (!live.length)
+    return (
+      <button className="mt-4 px-1 text-[13px] text-link hover:underline" onClick={history}>
+        {t("Sharing History…")}
+      </button>
+    );
   return (
     <Card title={t("Shared links")}>
       {live.map((s) => (
@@ -134,7 +207,40 @@ function SharedLinks({ item }: { item: Item }) {
           </button>
         </div>
       ))}
+      <button className="w-full px-4 py-2.5 text-left text-[13px] font-medium text-link hover:bg-hover/60" onClick={history}>
+        {t("Sharing History…")}
+      </button>
     </Card>
+  );
+}
+
+/** An ssh:// address. The desktop app opens it in a terminal from its own settings window, not from this page. */
+function ServerRow({ website: w }: { website: Website }) {
+  const a = parseSshAddress(w.url);
+  const desktop = desktopBridge();
+  const command = a && `ssh ${a.port ? `-p ${a.port} ` : ""}${a.user ? `${a.user}@` : ""}${a.host}`;
+  const linkCls = "flex items-center gap-1 rounded-md px-2 py-1 text-[12.5px] font-medium text-link hover:bg-hover";
+  return (
+    <FieldShell
+      label={templateText(w.label || "server")}
+      onCopy={() => copyText(command ?? w.url, command ? t("ssh command copied") : t("Copied"))}
+      actions={
+        a &&
+        (desktop?.openDesktopSettings ? (
+          <button className={linkCls} onClick={() => desktop.openDesktopSettings?.()}>
+            <ExternalLink size={13} /> {t("Desktop Settings")}
+          </button>
+        ) : (
+          !desktop && (
+            <a className={linkCls} href={formatSshAddress(a)}>
+              <ExternalLink size={13} /> {t("Open")}
+            </a>
+          )
+        ))
+      }
+    >
+      <span className="break-all">{w.url}</span>
+    </FieldShell>
   );
 }
 
@@ -152,7 +258,12 @@ function ItemView({ item }: { item: Item }) {
   // an environment's variables have their own view; only what isn't one is left for the cards below
   const environment = item.category === "ENVIRONMENT";
   const others = environment ? visible.flatMap((s) => s.fields.filter((f) => !isVariableField(f) && !isEmptyField(f))) : [];
-  useEffect(() => reportUsage(item, "open"), [item.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    reportUsage(item, "open");
+    // "recently opened" on this device: not every item passed while moving through the list
+    const timer = setTimeout(() => noteUse(item), 800);
+    return () => clearTimeout(timer);
+  }, [item.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="mx-auto w-full max-w-[680px] px-5 pb-16 pt-4 sm:px-8">
@@ -186,7 +297,14 @@ function ItemView({ item }: { item: Item }) {
       <div className="flex items-center gap-4">
         <CategoryIcon category={item.category} size={60} url={primaryUrl(item)} title={item.title} />
         <div className="min-w-0 flex-1">
-          <h1 className="break-words text-[24px] font-bold leading-tight">{item.title || t("Untitled")}</h1>
+          <div className="group/title flex items-start gap-1">
+            <h1 className="min-w-0 break-words text-[24px] font-bold leading-tight select-text">{item.title || t("Untitled")}</h1>
+            {item.title && (
+              <IconButton label={t("Copy title")} size={28} className="text-fg3 opacity-0 transition-opacity group-hover/title:opacity-100 focus-visible:opacity-100" onClick={() => copyText(item.title, t("Title copied"))}>
+                <Copy size={14} />
+              </IconButton>
+            )}
+          </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
             {vault && (
               <button
@@ -232,7 +350,7 @@ function ItemView({ item }: { item: Item }) {
 
       {websites.length > 0 && (
         <Card>
-          {websites.map((w) => (
+          {websites.map((w) => (/^ssh:/i.test(w.url) ? <ServerRow key={w.id} website={w} /> : (
             <FieldShell
               key={w.id}
               label={templateText(w.label || "website")}
@@ -248,7 +366,13 @@ function ItemView({ item }: { item: Item }) {
               </a>
               {w.autofill !== "default" && <span className="ml-2 text-[11.5px] text-fg3">{w.autofill === "exact" ? t("exact domain only") : t("never autofill")}</span>}
             </FieldShell>
-          ))}
+          )))}
+        </Card>
+      )}
+
+      {!!item.locations?.length && (
+        <Card>
+          <PlacesView places={item.locations} />
         </Card>
       )}
 

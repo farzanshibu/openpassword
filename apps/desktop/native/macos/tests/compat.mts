@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import {
   assertPasskey,
   createAccountMaterial,
@@ -17,6 +18,7 @@ import {
   fromB64,
   generateSecretKey,
   importAesKey,
+  mlDsaCose,
   parseOtp,
   passkeyPublicKeySpki,
   randomBytes,
@@ -38,6 +40,12 @@ if (cmd === "make") {
   const k = randomBytes(32);
   const kKey = await importAesKey(k);
   const pk = await createPasskey({ rp: { id: "acme.test", name: "Acme" }, user: { id: toB64(new TextEncoder().encode("alice-handle")), name: "alice@acme.test" }, challenge: toB64(randomBytes(32)), origin: "https://acme.test" });
+  // post-quantum passkeys (ML-DSA-44 has no CryptoKit implementation, so the extension must leave it out)
+  const pq = [];
+  for (const alg of ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] as const) {
+    const made = await createPasskey({ rp: { id: "acme.test", name: "Acme" }, user: { id: toB64(randomBytes(8)), name: alg }, challenge: toB64(randomBytes(32)), origin: "https://acme.test", alg: mlDsaCose(alg) });
+    pq.push({ itemId: "item-acme", title: "Acme", ...pickPasskey(made.passkey), privateKeyJwk: made.passkey.privateKeyJwk });
+  }
   const index = {
     v: 1,
     logins: [
@@ -45,6 +53,7 @@ if (cmd === "make") {
       { id: "item-other", title: "Other", username: "bob", password: "x", urls: ["https://other.test"], otp: "" },
     ],
     passkeys: [{ itemId: "item-acme", title: "Acme", ...pickPasskey(pk.passkey) }],
+    pqPasskeys: pq,
   };
   const file = {
     version: 1,
@@ -121,6 +130,15 @@ if (cmd === "verify") {
   assert.deepEqual([...authData.slice(0, 32)], [...(await sha256("acme.test"))], "rpIdHash");
   assert.equal(authData[32], 0x1d, "flags UP|UV|BE|BS");
   console.log("✔ passkey assertion signed in Swift verifies with WebCrypto");
+
+  // 3b. post-quantum passkeys (macOS 26 and later)
+  const keys = Object.fromEntries((secret.index.pqPasskeys as PasskeyData[]).map((p) => [(p.privateKeyJwk as unknown as { alg: string }).alg, fromB64((p.privateKeyJwk as unknown as { pub: string }).pub)]));
+  assert.deepEqual(out.pq.map((a: { alg: string }) => a.alg), out.pqSupported ? ["ML-DSA-65", "ML-DSA-87"] : []);
+  for (const a of out.pq as { alg: string; authenticatorData: string; signature: string }[]) {
+    const signedPq = new Uint8Array([...fromB64(a.authenticatorData), ...fromB64(expect.clientDataHash)]);
+    assert.ok((a.alg === "ML-DSA-65" ? ml_dsa65 : ml_dsa87).verify(fromB64(a.signature), signedPq, keys[a.alg]), a.alg);
+  }
+  console.log(out.pqSupported ? "✔ ML-DSA-65 and ML-DSA-87 assertions signed by CryptoKit verify; ML-DSA-44 isn't offered" : "✔ post-quantum passkeys aren't offered before macOS 26");
 
   // 4. passkey registration: attestation object and the queued vault entry
   const att = cbor(fromB64(out.registration.attestationObject)) as Map<string, unknown>;

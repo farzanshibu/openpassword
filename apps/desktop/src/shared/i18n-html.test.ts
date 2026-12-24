@@ -7,7 +7,7 @@ const root = new URL("../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
 
 /** shown as they are in every language */
-const SAME = new Set(["OpenPassword", "~/.ssh/config", "openpassword://setup?…", "https://downloads.example.com/openpassword/", "vault.example.com", "example.com"]);
+const SAME = new Set(["OpenPassword", "iTerm", "wezterm start -- {ssh}", "abcdefghijklmnopabcdefghijklmnop", "~/.ssh/config", "openpassword://setup?…", "https://downloads.example.com/openpassword/", "vault.example.com", "example.com"]);
 
 const catalog = (path: string) => Object.keys(JSON.parse(read(path)) as object);
 

@@ -1,0 +1,43 @@
+// OpenPassword for Wear OS. Added to the generated Android project by modules/opw-system/plugin when prebuild runs with
+// OPENPASSWORD_WEAR=1; the APK has to be signed with the same key as the phone's app, or the two can't talk.
+apply plugin: "com.android.application"
+apply plugin: "org.jetbrains.kotlin.android"
+
+// two self-contained files the phone's modules have already: one-time codes and one-shot location
+def phoneSources = tasks.register("phoneSources", Sync) {
+  from(new File(projectDir, "../modules/opw-autofill/android/src/main/java")) { include "com/openpassword/autofill/OpwTotp.kt" }
+  from(new File(projectDir, "../modules/opw-system/android/src/main/java")) { include "com/openpassword/system/OpwLocation.kt" }
+  into layout.buildDirectory.dir("phone-sources")
+}
+
+android {
+  namespace "com.openpassword.watch"
+  compileSdk rootProject.ext.compileSdkVersion
+  buildToolsVersion rootProject.ext.buildToolsVersion
+  defaultConfig {
+    applicationId findProperty("openpassword.package")
+    minSdk 30
+    targetSdk 36
+    // the same listing as the phone's app: its own version codes, above any the phone will reach
+    versionCode 1000000 + (findProperty("openpassword.versionCode") as Integer)
+    versionName findProperty("openpassword.versionName")
+  }
+  sourceSets {
+    main.java.srcDirs += ["shared", layout.buildDirectory.dir("phone-sources").get().asFile]
+  }
+  buildTypes {
+    release { minifyEnabled false }
+  }
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+  kotlinOptions { jvmTarget = "17" }
+}
+
+tasks.matching { it.name.startsWith("compile") && it.name.endsWith("Kotlin") }.configureEach { dependsOn(phoneSources) }
+
+dependencies {
+  implementation "com.google.android.gms:play-services-wearable:20.0.1"
+  testImplementation "junit:junit:4.13.2"
+}

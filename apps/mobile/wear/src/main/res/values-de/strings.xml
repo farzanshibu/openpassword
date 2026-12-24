@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="set_lock_title">Displaysperre einrichten</string>
+  <string name="set_lock_text">OpenPassword speichert Einträge auf Ihrer Uhr nur, solange sie eine Displaysperre hat. Richten Sie sie unter „Einstellungen“ → „Sicherheit“ ein.</string>
+  <string name="empty_title">Noch keine Einträge</string>
+  <string name="empty_text">Öffnen Sie OpenPassword auf dem Telefon, aktivieren Sie „Einstellungen“ → „Uhr“ und wählen Sie in einem Eintrag „Auf der Uhr anzeigen“.</string>
+  <string name="nearby">In der Nähe</string>
+  <string name="nearby_find">Einträge in der Nähe suchen</string>
+  <string name="nearby_none">Nichts in der Nähe. Erneut suchen</string>
+  <string name="all_items">Alle Einträge</string>
+  <string name="reveal">Anzeigen oder verbergen</string>
+  <string name="large_type">Große Schrift</string>
+  <string name="bad_code">Ungültiges Einmalpasswort</string>
+</resources>

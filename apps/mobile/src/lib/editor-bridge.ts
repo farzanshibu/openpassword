@@ -25,3 +25,27 @@ export function takeDraft(): Item | null {
   draft = null;
   return d;
 }
+
+/** a one-time password to save, from a link or a QR code: shown on the "Add One-Time Password" screen */
+let code: string | null = null;
+export function openCode(otp: string) {
+  code = otp;
+  router.push("/add-code");
+}
+export const pendingCode = () => code;
+export const clearCode = () => {
+  code = null;
+};
+
+/** The scanner opened for a one-time password: the editor's field gets it, or (no field) the "Add" screen. */
+let scanTarget: ((otp: string) => void) | null = null;
+export function scanCode(onCode: ((otp: string) => void) | null) {
+  scanTarget = onCode;
+  Keyboard.dismiss();
+  router.push({ pathname: "/scan", params: { mode: "code" } });
+}
+export function takeScanTarget() {
+  const f = scanTarget;
+  scanTarget = null;
+  return f;
+}

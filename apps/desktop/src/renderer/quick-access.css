@@ -88,3 +88,5 @@ footer #hints span { display: inline-flex; align-items: center; gap: 4px; }
 footer #status { color: var(--fg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 footer #status.err { color: var(--danger); }
 footer #status.ok { color: var(--success); }
+.suggested { margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 500; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--link); }
+li.sel .suggested { background: color-mix(in srgb, currentColor 18%, transparent); color: inherit; }

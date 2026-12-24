@@ -123,6 +123,11 @@ export function ShareDialog() {
             <Button variant="primary" className="w-full" loading={busy} icon={<Link2 size={15} />} onClick={create}>
               {t("Get Link to Share")}
             </Button>
+            {!!item.shares?.length && (
+              <button type="button" className="mx-auto block text-[13px] text-link hover:underline" onClick={() => ui.set({ shareItemId: null, shareHistoryId: item.id })}>
+                {t("Sharing History…")}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -165,7 +170,7 @@ export function HistoryDialog() {
     if (!v || !(await confirmDialog({ title: t("Restore this version?"), message: t("The item will be changed back to how it was on {fmt}. The current version is kept in history.", { fmt: fmt(v.savedAt) }), confirmLabel: t("Restore") })))
       return;
     try {
-      await saveItem(withHistory(item, { ...item, ...v.snapshot, id: item.id, vaultId: item.vaultId, version: item.version, history: item.history, shares: item.shares }, me?.id));
+      await saveItem(withHistory(item, { ...item, ...v.snapshot, id: item.id, vaultId: item.vaultId, version: item.version, history: item.history, shares: item.shares, locations: v.snapshot.locations }, me?.id));
       toast(t("Version restored"));
       close();
     } catch (e) {

@@ -244,7 +244,7 @@ async function convertItem(b: ResultBuilder, ci: CxfItem): Promise<Item> {
           item.sections[0].fields.push(passkeyField(pk));
           if (c.fido2Extensions && Object.keys(c.fido2Extensions as object).length) b.warn(title, t("The passkey for {rpId} has WebAuthn extension data (hmac-secret, large blob…) that OpenPassword doesn't support; it was left out.", { rpId: c.rpId }));
         } catch {
-          b.warn(title, t("The passkey for {rpId} uses a key type OpenPassword doesn't support (only ES256 / P-256).", { rpId: c.rpId }));
+          b.warn(title, t("The passkey for {rpId} uses a key type OpenPassword doesn't support (only ES256 and ML-DSA).", { rpId: c.rpId }));
         }
         break;
       }

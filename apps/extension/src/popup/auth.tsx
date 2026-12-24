@@ -1,6 +1,7 @@
 import { formatSecretKey, parseSetupCode } from "@openpassword/core";
 import { useRef, useState, type ClipboardEvent, type FormEvent } from "react";
-import { DEFAULT_SERVER_URL, ExtError, send, type PublicState } from "../shared/messages.ts";
+import { DEFAULT_SERVER_URL, ExtError, send, type AccountSummary, type PublicState } from "../shared/messages.ts";
+import { AccountPicker } from "./accounts.tsx";
 import { Logo, Spinner } from "./ui.tsx";
 import { t } from "@openpassword/core/i18n/index";
 
@@ -28,7 +29,7 @@ function useSubmit(fn: () => Promise<void>) {
 }
 
 /** Opens the identity provider in a tab; the popup closes, and `onStarted` lets an open page follow along. */
-function useSso(input: { serverUrl?: string; email?: string }, onStarted: () => void) {
+function useSso(input: { serverUrl?: string; email?: string; accountId?: string }, onStarted: () => void) {
   const { busy, error, submit } = useSubmit(async () => {
     await send("ssoStart", input);
     onStarted();
@@ -36,7 +37,8 @@ function useSso(input: { serverUrl?: string; email?: string }, onStarted: () => 
   return { busy, error, start: () => void submit() };
 }
 
-export function SignIn({ state, onDone, onSso }: { state: PublicState; onDone: (mfa: boolean) => void; onSso: () => void }) {
+/** `onCancel`: adding another account, so there's something to go back to */
+export function SignIn({ state, onDone, onSso, onCancel }: { state: PublicState; onDone: (mfa: boolean) => void; onSso: () => void; onCancel?: () => void }) {
   const [serverUrl, setServerUrl] = useState(state.serverUrl || DEFAULT_SERVER_URL);
   const [email, setEmail] = useState(state.email ?? "");
   const [secretKey, setSecretKey] = useState("");
@@ -74,7 +76,7 @@ export function SignIn({ state, onDone, onSso }: { state: PublicState; onDone: (
     <div className="auth">
       <div className="brand">
         <Logo size={48} />
-        <div className="name">{t("Sign in to OpenPassword")}</div>
+        <div className="name">{onCancel ? t("Add account") : t("Sign in to OpenPassword")}</div>
         <div className="who">{t("Fill logins, one-time codes, passkeys, cards and addresses in your browser.")}</div>
       </div>
       {/* why this device signed out (a new Secret Key, the device removed…) */}
@@ -144,6 +146,11 @@ export function SignIn({ state, onDone, onSso }: { state: PublicState; onDone: (
         <p className="note" style={{ marginTop: 12, textAlign: "center" }}>
           {t("Your Secret Key is in your Emergency Kit and in the web app under Settings.")}
         </p>
+        {onCancel && (
+          <button type="button" className="linkbtn" id="add-cancel" style={{ display: "block", margin: "10px auto 0" }} onClick={onCancel}>
+            {t("Cancel")}
+          </button>
+        )}
       </form>
     </div>
   );
@@ -219,12 +226,17 @@ export function TwoFactor({ mfa, onDone, onCancel, onDuo }: { mfa: PublicState["
   );
 }
 
-export function Unlock({ state, onDone, onSso }: { state: PublicState; onDone: (mfa: boolean) => void; onSso: () => void }) {
+export function Unlock({ state, onDone, onSso, onPick, onAdd, onBack }: { state: PublicState; onDone: (mfa: boolean) => void; onSso: () => void; onPick: (a: AccountSummary) => void; onAdd: () => void; onBack?: () => void }) {
+  const accountId = state.accountId ?? undefined;
   const [password, setPassword] = useState("");
-  const sso = useSso({ serverUrl: state.serverUrl, email: state.email ?? "" }, onSso);
+  const sso = useSso({ serverUrl: state.serverUrl, email: state.email ?? "", accountId }, onSso);
+  const app = useSubmit(async () => {
+    await send("desktopUnlock", { accountId });
+    onDone(false);
+  });
   const { busy, error, code, submit } = useSubmit(async () => {
     try {
-      const r = await send("unlock", { password });
+      const r = await send("unlock", { password, accountId });
       onDone(r.mfa);
     } catch (e) {
       // the Secret Key was replaced elsewhere or this device was removed: OpenPassword forgot it, so show sign-in
@@ -233,7 +245,7 @@ export function Unlock({ state, onDone, onSso }: { state: PublicState; onDone: (
     }
   });
   const signOut = async () => {
-    await send("signOut");
+    await send("signOut", { accountId });
     onDone(false);
   };
   return (
@@ -242,6 +254,7 @@ export function Unlock({ state, onDone, onSso }: { state: PublicState; onDone: (
         <Logo size={56} />
         <div className="name">{t("OpenPassword is locked")}</div>
       </div>
+      <AccountPicker state={state} onPick={onPick} />
       <div className="account-chip">
         <div className="avatar">{(state.userName || state.email || "?")[0].toUpperCase()}</div>
         <div style={{ minWidth: 0 }}>
@@ -261,6 +274,15 @@ export function Unlock({ state, onDone, onSso }: { state: PublicState; onDone: (
         </>
       ) : (
       <form onSubmit={submit}>
+        {state.desktop.connected && (
+          <>
+            <button type="button" className="btn block" id="desktop-unlock" style={{ marginTop: 14 }} disabled={app.busy} onClick={() => void app.submit()}>
+              {app.busy ? <Spinner /> : null}
+              {app.busy ? t("Waiting for the desktop app…") : t("Unlock with the desktop app")}
+            </button>
+            {app.error && <div className="error">{app.error}</div>}
+          </>
+        )}
         <label className="lbl" htmlFor="pw">
           {t("Account password")}
         </label>
@@ -279,9 +301,21 @@ export function Unlock({ state, onDone, onSso }: { state: PublicState; onDone: (
       )}
       <div className="spacer" />
       <div style={{ textAlign: "center", marginTop: 18 }}>
-        <button className="linkbtn" onClick={signOut}>
-          {t("Sign in to a different account")}
+        <button className="linkbtn" id="other-account" onClick={onAdd}>
+          {t("Add account")}
         </button>
+        <span className="note"> · </span>
+        <button className="linkbtn" id="sign-out" onClick={signOut}>
+          {t("Sign out")}
+        </button>
+        {onBack && (
+          <>
+            <span className="note"> · </span>
+            <button className="linkbtn" id="unlock-back" onClick={onBack}>
+              {t("Back")}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

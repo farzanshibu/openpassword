@@ -3,7 +3,7 @@ package native
 // Secret references, resolved exactly as packages/sdk/src/refs.ts does (the CLI, Connect and the TypeScript SDK
 // share it):
 //
-//	opw://<vault>/<item>/[<section>/]<field>[?attribute=<attribute>]
+//	opw://<vault>/<item>/[<section>/]<field>[?attribute=<attribute> or ?ssh-format=<format>]
 //
 //	vault, item     name or id (names case-insensitive; ids when names are ambiguous)
 //	section, field  label or id. Without a section the primary section is searched first, then the others.
@@ -11,6 +11,7 @@ package native
 //	                "website"/"url" (primary website).
 //	attribute       value (default) · otp / totp (current one-time code) · type · id · label
 //	                · public-key / fingerprint (SSH keys)
+//	ssh-format      SSH private keys only: openssh or pkcs8, whatever format the key was saved in
 //
 // Segments may be percent-encoded (%2F for a "/" in a name).
 
@@ -26,6 +27,8 @@ const RefScheme = "opw://"
 
 var refAttributes = []string{"value", "otp", "totp", "type", "id", "label", "public-key", "fingerprint"}
 
+var sshKeyFormats = []string{"openssh", "pkcs8"}
+
 // SecretRef is a parsed secret reference.
 type SecretRef struct {
 	Vault string
@@ -35,7 +38,9 @@ type SecretRef struct {
 	HasSection bool
 	Field      string
 	Attribute  string
-	Raw        string
+	// SSHFormat is "openssh" or "pkcs8", or empty for a key as it was saved.
+	SSHFormat string
+	Raw       string
 }
 
 // ParseRef parses a secret reference without resolving it.
@@ -59,8 +64,8 @@ func ParseRef(ref string) (*SecretRef, error) {
 	}
 	keys, get := formParams(query)
 	for _, k := range keys {
-		if k != "attribute" {
-			return nil, newError(CodeInvalid, "Unknown parameter %q in %q", k, raw).withHint("Supported: ?attribute=" + strings.Join(refAttributes, "|"))
+		if k != "attribute" && k != "ssh-format" {
+			return nil, newError(CodeInvalid, "Unknown parameter %q in %q", k, raw).withHint("Supported: ?attribute=" + strings.Join(refAttributes, "|") + ", ?ssh-format=" + strings.Join(sshKeyFormats, "|"))
 		}
 	}
 	attr, ok := get("attribute")
@@ -71,7 +76,14 @@ func ParseRef(ref string) (*SecretRef, error) {
 	if !slices.Contains(refAttributes, attr) {
 		return nil, newError(CodeInvalid, "Unknown attribute %q in %q", attr, raw).withHint("Use one of: " + strings.Join(refAttributes, ", "))
 	}
-	r := &SecretRef{Vault: segs[0], Item: segs[1], Field: segs[2], Attribute: attr, Raw: raw}
+	format, ok := get("ssh-format")
+	if format = jsLower(format); ok && !slices.Contains(sshKeyFormats, format) {
+		return nil, newError(CodeInvalid, "Unknown SSH key format %q in %q", format, raw).withHint("Use one of: " + strings.Join(sshKeyFormats, ", "))
+	}
+	if ok && attr != "value" {
+		return nil, newError(CodeInvalid, "\"ssh-format\" can't be combined with \"attribute=%s\" in %q", attr, raw)
+	}
+	r := &SecretRef{Vault: segs[0], Item: segs[1], Field: segs[2], Attribute: attr, SSHFormat: format, Raw: raw}
 	if len(segs) == 4 {
 		r.Section, r.HasSection, r.Field = segs[2], true, segs[3]
 	}
@@ -240,6 +252,16 @@ func resolveRef(ctx context.Context, deps resolveDeps, ref *SecretRef) (*resolve
 			return text(info.publicKey)
 		}
 		return text(info.fingerprint)
+	}
+	if ref.SSHFormat != "" {
+		if field.Type != FieldSSHKey || field.Value == "" {
+			return nil, newError(CodeNotFound, "%q in %q isn't an SSH key (%s)", field.Label, item.Title, ref.Raw)
+		}
+		key, err := convertSSHKey(field.Value, ref.SSHFormat)
+		if err != nil {
+			return nil, newError(CodeInvalid, "%v (%s)", err, ref.Raw)
+		}
+		return text(key)
 	}
 	switch field.Type {
 	case FieldPasskey:

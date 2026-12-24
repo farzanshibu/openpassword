@@ -17,10 +17,29 @@ android {
   }
 }
 
+// ML-DSA for post-quantum passkeys (OpwMlDsa.kt) from Bouncy Castle: its classes and licence only. The jar's other
+// files are large tables for algorithms nothing here uses, a signature, and OSGi manifests that clash with other jars'.
+// Release builds are shrunk by R8, which keeps just the few hundred classes ML-DSA needs.
+configurations {
+  bcprov { transitive = false }
+}
+def bcClassesJar = tasks.register("bcClassesJar", Jar) {
+  archiveBaseName = "bcprov-classes"
+  destinationDirectory = layout.buildDirectory.dir("bcprov")
+  from({ zipTree(configurations.bcprov.singleFile) }) {
+    include "org/bouncycastle/**/*.class", "META-INF/LICENSE.md"
+    includeEmptyDirs = false
+    rename "LICENSE.md", "bouncycastle-LICENSE.md"
+  }
+}
+
 dependencies {
+  bcprov "org.bouncycastle:bcprov-jdk18on:1.87"
+  implementation files(bcClassesJar)
   implementation "androidx.biometric:biometric:1.1.0"
   implementation "androidx.autofill:autofill:1.1.0"
   implementation "androidx.credentials:credentials:1.5.0"
   implementation "androidx.appcompat:appcompat:1.7.0"
   testImplementation "junit:junit:4.13.2"
+  testImplementation "org.json:json:20180813" // android.jar's is a stub in unit tests
 }

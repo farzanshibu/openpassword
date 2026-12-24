@@ -118,8 +118,8 @@ export async function enableBiometric(origin: string, userId: unknown, keyB64: u
   putEntry(store, { origin, userId, data: safeStorage.encryptString(keyB64).toString("base64"), createdAt: Date.now() });
 }
 
-/** Prompts and returns the account key, or null (cancelled, not enabled, unavailable). */
-export async function unlockWithBiometric(origin: string, userId: unknown): Promise<string | null> {
+/** Prompts and returns the account key, or null (cancelled, not enabled, unavailable). `reason`: what macOS says it's for. */
+export async function unlockWithBiometric(origin: string, userId: unknown, reason = t("unlock OpenPassword")): Promise<string | null> {
   if (typeof userId !== "string") return null;
   if (!findEntry(readUnlockFile(store), origin, userId) || (await unavailableReason())) return null;
   if (useHello()) {
@@ -127,7 +127,7 @@ export async function unlockWithBiometric(origin: string, userId: unknown): Prom
     return key && KEY_RE.test(key) ? key : null;
   }
   const data = findEntry(readUnlockFile(store), origin, userId)?.data;
-  if (!data || !(await promptBiometric(t("unlock OpenPassword")))) return null;
+  if (!data || !(await promptBiometric(reason))) return null;
   try {
     const key = safeStorage.decryptString(Buffer.from(data, "base64"));
     return KEY_RE.test(key) ? key : null;

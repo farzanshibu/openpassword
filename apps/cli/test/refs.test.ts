@@ -9,7 +9,7 @@ import { fieldReference } from "../src/render.ts";
 const exitOf = (code: number) => (e: unknown) => toCliError(e)?.exitCode === code;
 
 test("parseRef: 3 and 4 segments, percent-encoding, attributes", () => {
-  assert.deepEqual(parseRef("opw://Personal/GitHub/password"), { vault: "Personal", item: "GitHub", section: null, field: "password", attribute: "value", raw: "opw://Personal/GitHub/password" });
+  assert.deepEqual(parseRef("opw://Personal/GitHub/password"), { vault: "Personal", item: "GitHub", section: null, field: "password", attribute: "value", sshFormat: null, raw: "opw://Personal/GitHub/password" });
   const r = parseRef("opw://My Vault/A%2FB item/Server Details/port?attribute=type");
   assert.deepEqual([r.vault, r.item, r.section, r.field, r.attribute], ["My Vault", "A/B item", "Server Details", "port", "type"]);
   assert.equal(parseRef("opw://v/i/one-time password?attribute=OTP").attribute, "otp");
@@ -81,6 +81,12 @@ test("fieldReference produces references that resolve back to the same field", a
   }
   assert.equal(fieldReference(deps.data, gh, gh.sections[0], gh.sections[0].fields[1]), "opw://Personal/GitHub/password");
   assert.match(fieldReference(deps.data, dup1, dup1.sections[0], dup1.sections[0].fields[0]), new RegExp(`^opw://Eng/${dup1.id}/username$`));
+});
+
+test("parseRef: ?ssh-format= takes openssh and pkcs8, alone or with attribute=value", () => {
+  assert.equal(parseRef("opw://v/i/private key?ssh-format=OpenSSH").sshFormat, "openssh");
+  assert.equal(parseRef("opw://v/i/private key?attribute=value&ssh-format=pkcs8").sshFormat, "pkcs8");
+  for (const bad of ["ssh-format=putty", "ssh-format=", "attribute=type&ssh-format=pkcs8"]) assert.throws(() => parseRef(`opw://v/i/private key?${bad}`), Error, bad);
 });
 
 test("inject: templates, whitespace, env vars, repeated refs, non-references untouched", async () => {

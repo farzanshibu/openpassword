@@ -89,6 +89,10 @@ export const I = {
   warning: { ios: "exclamationmark.triangle.fill", android: "warning" },
   restore: { ios: "arrow.uturn.backward", android: "undo" },
   allItems: { ios: "square.grid.2x2.fill", android: "apps" },
+  place: { ios: "mappin.and.ellipse", android: "location_on" },
+  watch: { ios: "applewatch", android: "watch" },
+  bell: { ios: "bell.fill", android: "notifications" },
+  qrShow: { ios: "qrcode", android: "qr_code" },
   people: { ios: "person.2.fill", android: "group" },
 } satisfies Record<string, SymbolPair>;
 

@@ -2,22 +2,26 @@
 import {
   CATEGORIES,
   CATEGORY_MAP,
+  addShare,
   allFields,
   createShareSecret,
   decryptFile,
   encryptFile,
   encryptJSON,
+  endShares,
   fieldByPurpose,
   generateEd25519,
   generatePassword,
   hostname,
   itemHasTag,
   itemSubtitle,
+  matchesQuery,
   newId,
   newItem,
   newWebsite,
   normalizeUrl,
   parseOtp,
+  shareStatus,
   signInMethods,
   socialProvider,
   totp,
@@ -56,6 +60,8 @@ export async function itemListCmd(inv: Invocation) {
   const archived = !!inv.flags["include-archive"];
   const trashed = !!inv.flags["include-deleted"];
   const search = flagStr(inv, "search")?.toLowerCase();
+  const query = flagStr(inv, "query");
+  const nameOf = (id: string) => ctx.vaults.find((v) => v.id === id)?.name;
   let items = Object.values(ctx.items).filter((i) => {
     if (vault && i.vaultId !== vault.id) return false;
     if (i.trashedAt && !trashed) return false;
@@ -64,12 +70,13 @@ export async function itemListCmd(inv: Invocation) {
     if (tags.length && !tags.some((t) => itemHasTag(i, t))) return false;
     if (fav && !i.favorite) return false;
     if (search && !`${i.title}\n${i.websites.map((w) => w.url).join("\n")}\n${i.tags.join("\n")}\n${itemSubtitle(i)}`.toLowerCase().includes(search)) return false;
+    if (query && !matchesQuery(i, query, nameOf)) return false;
     return true;
   });
   items = items.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true }) || a.id.localeCompare(b.id));
   if (isJson()) return outJson(items.map((i) => itemSummaryJson(ctx, i)));
   if (!items.length) return info("No items.");
-  const vaultName = (id: string) => ctx.vaults.find((v) => v.id === id)?.name ?? id;
+  const vaultName = (id: string) => nameOf(id) ?? id;
   out(
     table(
       ["ID", "TITLE", "VAULT", "CATEGORY", "DETAILS", "EDITED"],
@@ -444,6 +451,18 @@ export async function itemShareCmd(inv: Invocation) {
   const ctx = await openCtx(inv);
   const item = lookupItem(ctx, inv, inv.args[0]);
   const reveal = !!inv.flags.reveal;
+  if (inv.flags.history) {
+    const states = new Map<string, { id: string; views: number; revoked: boolean }>();
+    if (!ctx.offline) for (const s of await ctx.call((api) => api.myShares()).catch(() => [])) states.set(s.id, s);
+    // the link itself only while it can still be opened
+    const rows = (item.shares ?? []).map((s) => ({ s, status: shareStatus(s, states.get(s.id)), views: states.get(s.id)?.views ?? null }));
+    const link = (r: (typeof rows)[number]) => (reveal && r.status === "active" ? shareUrl(ctx.server, r.s) : null);
+    if (isJson())
+      return outJson(rows.map((r) => ({ id: r.s.id, status: r.status, createdAt: isoTime(r.s.createdAt), expiresAt: isoTime(r.s.expiresAt), oneTime: r.s.oneTime, emails: r.s.emails, views: r.views, url: link(r) })));
+    if (!rows.length) return info(`"${item.title}" hasn't been shared with a link.`);
+    out(table(["ID", "STATUS", "CREATED", "EXPIRES", "VIEW ONCE", "VIEWS", "RECIPIENTS", ...(reveal ? ["LINK"] : [])], rows.map((r) => [r.s.id, r.status, fmtTime(r.s.createdAt), r.status === "deleted" ? "" : fmtTime(r.s.expiresAt), r.s.oneTime ? "yes" : "no", String(r.views ?? "?"), r.s.emails.join(", ") || "anyone with the link", ...(reveal ? [link(r) ?? ""] : [])])));
+    return;
+  }
   if (inv.flags.list) {
     const active = (item.shares ?? []).filter((s) => s.expiresAt > Date.now());
     const views = new Map<string, { views: number; revoked: boolean }>();
@@ -458,10 +477,10 @@ export async function itemShareCmd(inv: Invocation) {
   }
   const revoke = flagStr(inv, "revoke");
   if (revoke) {
-    const ids = revoke === "all" ? (item.shares ?? []).map((s) => s.id) : [revoke];
+    const ids = revoke === "all" ? (item.shares ?? []).filter((s) => s.key && s.expiresAt > Date.now()).map((s) => s.id) : [revoke];
     if (revoke !== "all" && !(item.shares ?? []).some((s) => s.id === revoke)) throw notFoundError(`"${item.title}" has no share link ${revoke}.`);
     for (const id of ids) await ctx.call((api) => api.revokeShare(id)).catch((e) => (e instanceof CliError && e.exitCode === EXIT.NOT_FOUND ? undefined : Promise.reject(e)));
-    await ctx.updateItem(item.id, (cur) => ({ ...cur, shares: (cur.shares ?? []).filter((s) => !ids.includes(s.id)) }));
+    await ctx.updateItem(item.id, (cur) => ({ ...cur, shares: endShares(cur.shares, ids) }));
     if (isJson()) return outJson({ revoked: ids });
     return info(`Revoked ${ids.length} share link${ids.length === 1 ? "" : "s"} for "${item.title}".`);
   }
@@ -487,7 +506,7 @@ export async function itemShareCmd(inv: Invocation) {
   const expiresAt = Date.now() + expiresInMs;
   await ctx.call(async (api) => api.createShare({ id, vaultId: item.vaultId, itemId: item.id, enc: await encryptJSON(share.key, snapshot, `share:${id}`), expiresAt, oneTime, emails, tokenHash: share.tokenHash }));
   const meta: ShareMeta = { id, createdAt: Date.now(), expiresAt, oneTime, key: share.secret, emails, v: 2 };
-  await ctx.updateItem(item.id, (cur) => ({ ...cur, shares: [meta, ...(cur.shares ?? []).filter((s) => s.expiresAt > Date.now())] }));
+  await ctx.updateItem(item.id, (cur) => ({ ...cur, shares: addShare(cur.shares, meta) }));
   ctx.used(item, "share");
   const url = shareUrl(ctx.server, meta);
   if (isJson()) return outJson({ id, url, expiresAt: isoTime(expiresAt), oneTime, emails });

@@ -30,10 +30,26 @@ What it does, in every browser:
 - **Right-click menu** in fields: Fill login / credit card / identity, Generate password (fills it and offers to
   save it right away), Hide OpenPassword on this page, Open OpenPassword. The popup's ⋯ menu has **Save login for this
   page** (what's typed, or updates the saved login with history) and **Hide / Show OpenPassword on this page** (badge, menu, sign-in bar and save prompts).
+- **Creating and editing items** in the popup (see [Items in the popup](#items-in-the-popup)): every category, custom
+  fields, websites, one-time passwords (also from the QR code on the page), attachments, tags, archive.
+- **Password rules** — suggested passwords follow what the site accepts: Apple's list of sites' rules, else the
+  field's `passwordrules`, and its `minlength` / `maxlength`. The popup's generator does too ("Fits example.com's
+  rules", with a switch).
 - **Pasting** — a password saved for one website asks before it goes into another (the page sees nothing until you
   decide), and a Secret Key isn't pasted into a website the first time.
 - **Sign in automatically** (Settings, off by default) presses the page's sign-in button after filling a login you chose;
   **Open and fill** in the popup opens a login's website and fills it there.
+- **Several accounts** at once, on the same or different servers — see [Several accounts](#several-accounts).
+- **Saving while locked**: a login submitted while OpenPassword is locked is offered for saving ("Unlock it to save this
+  login"); after unlocking, the page gets the usual Save or Update prompt, or nothing when it's already saved. What was
+  typed is kept for three minutes, in memory only.
+- **Ask before filling** (Settings, separately for logins, cards and addresses; off by default): the inline menu, the
+  sign-in bar and the keyboard shortcut then fill only after you confirm in a separate OpenPassword window that names the
+  item and the sites. The popup's own Fill and "Open and fill" count as the confirmation.
+- **The browser's own sign-in window** (HTTP authentication; Chrome and Firefox): when a site asks for a login that way,
+  OpenPassword asks which saved login to use. It never answers by itself; see the security model.
+- **Unlock with the desktop app** (Touch ID, or a question in the app; macOS and Linux) — see
+  [Unlocking with the desktop app](#unlocking-with-the-desktop-app).
 - **For website authors**: fields with, or inside an element with, `data-opw-ignore` (also `data-1p-ignore` and
   `data-op-ignore`) are never offered, filled or saved.
 - **Setup codes** — on the sign-in screen, "Paste a setup code" (or paste `openpassword://setup?…` anywhere in the
@@ -42,8 +58,8 @@ What it does, in every browser:
 - **SSH public keys** on code hosts' key pages — see [SSH public keys](#ssh-public-keys).
 - Auto-lock, offline mode (an encrypted copy of the vault in `storage.local`), clipboard clearing after 90 s.
 - **Vault permissions** (the twelve of `docs/vault-permissions.md`, via `vaultCan` from `@openpassword/core`):
-  - new logins, cards, addresses, passkeys and sign-in methods go to the **first vault with Create items**
-    (Personal first); with none (a guest's view-only vault), nothing is offered for saving and "Save login" says why;
+  - new logins, cards, addresses, passkeys and sign-in methods go to the **default vault** from Settings, else the
+    **first vault with Create items** (Personal first); with none (a guest's view-only vault), nothing is offered for saving and "Save login" says why;
   - "Update password / card / address", adding a passkey or a sign-in method to an existing login need **Edit items**
     in its vault — a changed password for a login you can't edit is offered as a *new* login instead;
   - every save is checked with `permissionsForSave` before it's sent (the server checks the same) and sends `fileIds`;
@@ -69,6 +85,65 @@ What it does, in every browser:
   offline copy, the session, its encrypted preferences and the stored Secret Key, and shows the sign-in screen with
   the reason (server address and email kept). Other ended sessions (signed out elsewhere, password changed) show
   the server's reason on the lock screen; unlocking signs in again.
+
+## Items in the popup
+
+- **New item** (+ or ⌘N / Ctrl+N): the categories you use most come first; on a website, a new login starts with its
+  address. **Edit** (pencil or ⌘E / Ctrl+E), favorite, **Archive** and **Move to Recently Deleted** (with Undo) are
+  there when the vault's permissions allow them, and only vaults where you may create items are offered. Moving an item
+  to another vault gives it a new id and leaves its history behind, like in the web app.
+- Every edit keeps the earlier version in the item's history. The popup doesn't have an item's history, its passkeys'
+  private keys or (without *View and copy passwords*) its concealed values, so the background puts the changes on top
+  of the stored item: a placeholder is never saved (`src/shared/itemdraft.ts`). When the item changed on another device
+  meanwhile, it says so and asks before replacing that version.
+- **The popup closes when it loses the focus.** What you typed is kept as a draft (memory only, `storage.session`;
+  gone when OpenPassword locks) and offered again; the window button moves the editor into a window that stays open.
+  Choosing a file needs that window. Items' locations are shown, not edited.
+- **Scan the QR code on the page**: the popup takes a picture of the visible tab, reads it itself and drops it.
+- Offline, nothing can be created or changed; an edit under way when the server goes away stays as a draft.
+- **Large type** for any value; a value that's shown (not one behind dots) can be **dragged** onto the page.
+- **Generator**: the last 20 generated passwords that were copied or filled, also by the menu in pages (memory only,
+  gone when OpenPassword locks or with Clear).
+- **Search**: focused and empty it lists what you opened last (only ids, in the private preferences, which are
+  encrypted and removed on sign-out). The list menu also has your tags.
+- **Data breaches** (Settings, off by default): opening an item looks up its password at Have I Been Pwned — the first
+  five characters of its SHA-1 hash go to `api.pwnedpasswords.com`, never the password or the whole hash — and its
+  websites in the list your own server provides. Answers are kept in memory for a day, or until OpenPassword locks.
+- Shortcuts are listed under ⋯ → Keyboard shortcuts. A browser may keep ⌘N / Ctrl+N for itself; + does the same.
+
+## Several accounts
+
+*⋯ → Add account* signs in to another account; the lock screen, the ⋯ menu and *Settings → Accounts* switch between
+them. An existing install's account is moved over by itself and stays signed in.
+
+- Logins, passkeys, cards, addresses and SSH keys of **all unlocked accounts** are offered in pages and listed in the popup
+  (⋯ narrows the list to one account). An item two accounts share is listed once, through the account that may do more with it.
+- **New items** go to the account chosen under *Save new items to*. If it's locked, or has no vault you can create items
+  in, they go to the next unlocked account; with several accounts the prompt names the one it saves to. **Changes** go to the item's
+  own account.
+- Each account has its own password (or single sign-on), auto-lock policy, offline copy, "never save" lists, usage
+  reports and logo cache. Locking, signing out, a server that's away or an ended session affect only that account. The
+  auto-lock *setting* is shared; an account's policy can only shorten it for that account. The Lock command and the ⋯
+  menu's Lock lock all of them.
+- A server is only ever asked for logos of sites in **its own** account, so one server doesn't learn about the other
+  account's sites. Pages of every signed-in account's server are never offered for saving.
+
+## Unlocking with the desktop app
+
+1. In the desktop app: *Desktop Settings → Browsers → Unlock browsers with OpenPassword*. For Chromium-based browsers, add
+   this extension's ID there (*Settings → Unlock with the desktop app* shows it: an unpacked extension's ID depends on
+   its folder).
+2. In the extension: *Settings → Unlock with the desktop app → Connect…*. The browser asks to allow communicating with
+   native applications (`nativeMessaging` is an optional permission, so nobody is asked for it before this). A window shows a
+   code; the app asks whether it's the same.
+3. The lock screen then has **Unlock with the desktop app**. When the app locks, signs out or quits, the accounts it
+   unlocked lock here too.
+
+It works for password accounts the app is signed in to. The threat model is in
+[apps/desktop/README.md](../desktop/README.md#unlocking-browsers). While connected, the extension keeps each account's server session token
+in `storage.local`, encrypted with the account key, so that a browser restart doesn't need the password; Disconnect, signing out and an
+ended session delete it. Without one, the app can still open the offline copy (read-only) until you unlock with the password.
+Not in Safari, and not on Windows (the app doesn't offer it there).
 
 ## SSH public keys
 
@@ -99,7 +174,7 @@ npm run watch -w @openpassword/extension            # Chrome, rebuild on change 
 ```
 
 Checks: `npm run typecheck -w @openpassword/extension`, `npm test -w @openpassword/extension` (field detection, frame policy, URL
-matching), `tests/extension.e2e.ts` (the Chrome build in a real browser; its header says how), `npm run lint:firefox -w @openpassword/extension` (`web-ext lint`; currently 0 errors, 0 warnings).
+matching), `tests/extension.e2e.ts`, `tests/popup.e2e.ts` and `tests/accounts.e2e.ts` (the Chrome build in a real browser; their headers say how), `npm run lint:firefox -w @openpassword/extension` (`web-ext lint`; currently 0 errors, 0 warnings).
 
 ## Single sign-on and Duo
 
@@ -163,7 +238,7 @@ The app is built into `apps/extension/safari/build/Build/Products/Debug/OpenPass
 The Xcode project in `safari/OpenPassword` was generated by `xcrun safari-web-extension-converter dist-safari
 --project-location safari --app-name OpenPassword --bundle-identifier local.openpassword.safari --swift --macos-only`
 and adjusted: the app's bundle id (the converter mangles names that start with a digit), a macOS 13 deployment
-target, a native-messaging handler that does nothing (OpenPassword doesn't use native messaging) and setup hints
+target, a native-messaging handler that does nothing (Safari only allows it with the extension's own app) and setup hints
 in the app window. It references the files of `../../../dist-safari` one by one, so rebuild that first (the
 script does) and **add any new file the build starts producing** to `OpenPassword.xcodeproj/project.xcproj` (the
 "OpenPassword Extension/resources" group — `frame.html` and `frame.js` were added that way). Change the bundle ids to
@@ -185,10 +260,12 @@ Safari differences:
 ## How it fits together
 
 ```
-src/background/   index.ts (messages, alarms, commands) · session.ts (sign-in, unlock, sync, offline copy)
+src/background/   index.ts (messages, alarms, commands) · session.ts (accounts: sign-in, unlock, sync, offline copy)
                   autofill.ts (logins, frames, save prompts) · forms.ts (cards, addresses, their prompts)
                   social.ts ("Sign in with …" flows) · icons.ts (server logos) · menus.ts (right-click menu)
-                  uiframes.ts (frame sessions, confirmation window) · menuhide.ts · passkeys.ts · clipboard.ts
+                  items.ts (saving items, drafts, attachments, generator history, site rules) · breaches.ts
+                  uiframes.ts (frame sessions, confirmation window) · basicauth.ts (browser sign-in)
+                  desktop.ts (unlocking with the desktop app) · menuhide.ts · passkeys.ts · clipboard.ts
 src/content/      index.ts (focus, inline menu, capture on submit) · fields.ts (login fields)
                   forms.ts (card / address fields in the DOM) · social.ts ("Sign in with …" buttons, provider pages)
                   ui.ts (badge / toast in a closed shadow root; places our frames) · passkeys.ts
@@ -197,9 +274,12 @@ src/frame/        frame.ts — OpenPassword's UI inside pages (menu, prompts, pa
 src/inpage/       webauthn.ts — wraps navigator.credentials in the page (MAIN world)
 src/shared/       formfields.ts (card / address classifier, values, capture — no DOM) · frames.ts (frame policy)
                   formitems.ts (Credit Card / Identity items ↔ form data) · geo.ts (countries, regions)
-                  match.ts (which logins belong to a page) · psl.ts + psl-data.ts (full Public Suffix List)
-                  social.ts (sign-in flow decisions) · messages.ts (protocol) · platform.ts
-src/popup/        React popup
+                  accounts.ts (storage names, migration, which account) · desktopbridge.ts (protocol with the app)
+                  basicauth.ts (which sign-in requests count) · match.ts (which logins belong to a page) · psl.ts + psl-data.ts (full Public Suffix List)
+                  itemdraft.ts (from a draft to the saved item) · passwordquirks.ts + password-quirks-data.ts (sites'
+                  password rules, from Apple) · social.ts (sign-in flow decisions) · messages.ts (protocol) · platform.ts
+src/popup/        React popup: App.tsx · vault.tsx (list, detail) · editor.tsx + editfields.tsx (creating, editing) ·
+                  generator.tsx · overlays.tsx (large type, shortcuts) · qr.ts · settings.tsx · auth.tsx
 build.mjs         one source, three targets: manifest + background format per browser
 ```
 
@@ -245,6 +325,14 @@ clears the clipboard itself). `__TARGET__` (set by `build.mjs`) drops code a bro
 - Only visible, enabled fields are filled; `type=password` fields never receive card data.
 - All UI is built from DOM nodes and `textContent` (no HTML strings); only trusted clicks count in the page. The
   popup's React build has `dangerouslySetInnerHTML` disabled at build time.
+- **"Ask before filling"** is enforced in the background, where the data is: a page's content script gets nothing until the
+  answer. The confirmation window ignores a yes in its first half second (keys meant for the page), and closing it, leaving the
+  page, locking the account or waiting two minutes all mean no.
+- **HTTP authentication** (`webRequestAuthProvider` in Chrome, `webRequestBlocking` in Firefox): only over `https` or on
+  this computer, only for the origin that asks, only for the page itself or what it loads from its own origin, never for
+  proxies, and once per request — when a login is refused, or you cancel, the browser shows its own window.
+- **Logins typed while locked** live only in memory (`storage.session`) for at most three minutes; an alarm
+  removes them even if nothing asks for them again. The prompt never contains the password.
 - Website logos come from your server (`GET /api/icons`), cached in memory and `storage.session` only (not on disk:
   the domains say which sites are in the vault), and dropped when OpenPassword locks or vaults go away (Travel Mode).
 - "Sign in with …": the account is read only on the provider's own https sign-in pages, only when you pick or type
@@ -257,6 +345,9 @@ clears the clipboard itself). `__TARGET__` (set by `build.mjs`) drops code a bro
 - Unit: `npm test -w @openpassword/extension` — the classifier on realistic checkout, billing, legacy, split-field,
   payment-iframe, login / OTP / search forms (`src/shared/formfields.test.ts`, using a tiny HTML reader in
   `src/shared/testhtml.ts`), the frame policy, and URL matching.
+- `tests/accounts.e2e.ts`: moving over an old install, two accounts on two servers (one of them going away), filling and
+  saving in the right one, saving while locked, asking before filling, HTTP authentication, signing out of one account.
+  Unlocking with the desktop app: `apps/desktop/tests/browser-bridge.e2e.ts`.
 - Unit (also): the full Public Suffix List on shared hosts (`src/shared/psl.test.ts`) and the "Sign in with …"
   flow decisions (`src/shared/social.test.ts`).
 - End to end (outside the repo): puppeteer with Chrome (CDP) and Firefox (WebDriver BiDi,
@@ -272,3 +363,10 @@ clears the clipboard itself). `__TARGET__` (set by `build.mjs`) drops code a bro
 - Unit (also): `src/shared/vaultrules.test.ts` — where new items go (Personal, guests, older servers), Edit items
   for updates, what the popup gets without View and copy passwords, vaults gone at a sync, which ended sessions
   make the device forget the account.
+- Unit (also): `src/shared/itemdraft.test.ts` — drafts on top of stored items, placeholders, passkeys, vault choices;
+  `src/shared/passwordquirks.test.ts` — every site in Apple's list parses and gets passwords that satisfy its rules.
+  `node scripts/update-password-rules.mjs` refreshes the list (MIT, see `THIRD_PARTY_NOTICES.md`); the parser and the
+  generator are `packages/core/src/password-rules.ts`.
+- End to end (also): `tests/popup.e2e.ts` — creating every category, editing with history, conflicts, drafts, QR codes,
+  attachments and moving between vaults, large type, generator history, password rules on a page, breach checks
+  (answered by the test), recent items, tags, offline.

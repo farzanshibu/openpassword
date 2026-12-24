@@ -7,6 +7,8 @@ import {
   type PasskeyLoginResult,
   ApiError,
   CredentialsChangedError,
+  addShare,
+  endShares,
   DEFAULT_POLICIES,
   KeyRing,
   MfaRequiredError,
@@ -99,6 +101,7 @@ import {
 import { api, deviceName } from "./client";
 import { WebAuthnUserError, getPasskey } from "./webauthn";
 import { afterSync, clearVaultModel, fileIdsFor, flushUsage, reportUsage } from "./vault-model";
+import { forgetAccountPrefs, forgetGoneItems } from "./account-prefs";
 import { forgetDesktopAccount, forgetDesktopUnlock, startDesktop } from "./desktop";
 import { deleteAllCopies, deleteCopy, deleteOutbox, loadCopy, loadOutbox, saveCopy, updateOutbox } from "./offline-store";
 import { setPrefs, usePrefs } from "./prefs";
@@ -219,6 +222,7 @@ export function forgetAccount(email: string) {
   const userId = get().known.find((k) => k.email === email)?.userId;
   dropCopy(userId, { outbox: true }); // changes not synced yet go too (signing out warns about them)
   forgetDesktopAccount(userId);
+  forgetAccountPrefs(userId);
   const list = get().known.filter((k) => k.email !== email);
   saveKnown(list);
   forgetDevice(email);
@@ -1156,6 +1160,7 @@ export function sync(full = false): Promise<void> {
       if (get().ring !== ring) return; // locked meanwhile: don't bring decrypted items back
       const wasOffline = get().offline;
       set({ vaults: st.vaults, items: withPending(st.items), syncAt: st.serverTime, travelMode: st.travelMode, recoveryPublicKey: r.recoveryPublicKey, syncError: flushError, lastSyncedAt: Date.now(), offline: false });
+      forgetGoneItems();
       void refreshPending(); // another tab may have queued or sent changes
       if (st.travelMode && !wasTraveling) travelModeStarted();
       void afterSync(r.collections, full); // collections, attachment clean-up (lib/vault-model.ts)
@@ -1799,7 +1804,7 @@ export async function shareItem(item: Item, o: ShareOptions): Promise<string> {
   }
   const meta: ShareMeta = { id, createdAt: Date.now(), expiresAt, oneTime: o.oneTime, key: share.secret, emails: o.emails, v: 2 };
   const current = get().items[item.id] ?? item;
-  await saveItem({ ...current, shares: [meta, ...(current.shares ?? []).filter((s) => s.expiresAt > Date.now())] });
+  await saveItem({ ...current, shares: addShare(current.shares, meta) });
   return shareUrl(meta);
 }
 
@@ -1814,7 +1819,7 @@ export async function revokeShare(item: Item, shareId: string) {
     friendly(e);
   }
   const current = get().items[item.id] ?? item;
-  await saveItem({ ...current, shares: (current.shares ?? []).filter((s) => s.id !== shareId) });
+  await saveItem({ ...current, shares: endShares(current.shares, [shareId]) });
 }
 
 // ───────────────────────────── account ─────────────────────────────

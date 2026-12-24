@@ -20,7 +20,8 @@ const arg = (n: string) => (process.argv.includes(`--${n}`) ? process.argv[proce
 const BASE = arg("server") ?? "http://127.0.0.1:3000";
 const DATA = arg("data") ?? path.join(process.cwd(), ".data");
 const SHOTS = arg("shots");
-const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), "../dist");
+/** (OPENPASSWORD_EXTENSION_DIST: a build of your own, see build.mjs --out) */
+const DIST = process.env.OPENPASSWORD_EXTENSION_DIST ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "../dist");
 let passed = 0;
 const step = async (name: string, fn: () => Promise<void>) => {
   await fn();

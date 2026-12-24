@@ -4,7 +4,7 @@ import { Alert, Text, View } from "react-native";
 import { getPassword, getUsername, type Item, t } from "@openpassword/core";
 import { classifySave, draftFor, finishSaveRequest, lastInbound, loginsFor, nextSaveRequest, pendingInbound, setSaveScreenOpen, siteFor, useSaveRequest } from "@/lib/autofill";
 import { openEditorWithDraft } from "@/lib/editor-bridge";
-import { canEdit, createItem, personalVault, updateItem, UserError, useVault } from "@/lib/vault";
+import { canEdit, createItem, defaultVault, updateItem, UserError, useVault } from "@/lib/vault";
 import { ItemRow } from "@/components/item-row";
 import { Button, Empty, I, Row, Screen, Section } from "@/ui/kit";
 import { useColors } from "@/ui/theme";
@@ -36,7 +36,7 @@ export default function Save() {
 
   async function saveNew(edit: boolean) {
     if (!req) return;
-    const vault = personalVault();
+    const vault = defaultVault();
     if (!vault) return Alert.alert(t("There's no vault you can save to."));
     // saved in the meantime (the same form reported twice, or saved on another device): nothing to add
     if (!edit && req.source === "ios-extension" && classifySave(req, Object.values(items)) === "duplicate") return next();

@@ -1,25 +1,29 @@
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
-import { Alert, Linking, Text, View } from "react-native";
-import { CATEGORY_MAP, hostname, isEmptyField, itemState, normalizeUrl, passwordHistory, signInMethods, t } from "@openpassword/core";
+import { useEffect } from "react";
+import { Alert, Linking, Platform, Text, View } from "react-native";
+import { CATEGORY_MAP, hostname, isEmptyField, itemState, normalizeUrl, passwordHistory, signInMethods, t, wifiQrText } from "@openpassword/core";
 import {
   archiveItem,
   can,
   canEdit,
   canShare,
   deleteItemForever,
+  noteOpened,
   reportUsage,
   restoreItem,
+  saveLocal,
   toggleFavorite,
   trashItem,
   unarchiveItem,
   UserError,
   useVault,
-  shareUrl,
 } from "@/lib/vault";
 import { copyText } from "@/lib/clipboard";
 import { Block, FieldRow } from "@/components/fields";
-import { Banner, Empty, I, IconButton, ItemIcon, ProviderBadge, Row, Screen, Section, useToast } from "@/ui/kit";
+import { ShareHistory } from "@/components/share-history";
+import { openInMaps } from "@/lib/nearby";
+import { syncWatch } from "@/lib/system-hooks";
+import { Banner, Empty, I, IconButton, ItemIcon, ProviderBadge, Row, Screen, Section, ToggleRow, useToast } from "@/ui/kit";
 import { useColors } from "@/ui/theme";
 import { builtIn, dateLocale } from "@/lib/i18n";
 
@@ -31,10 +35,14 @@ export default function ItemDetail() {
   const vault = useVault((s) => s.vaults.find((v) => v.id === item?.vaultId));
   const offline = useVault((s) => s.offline);
   const allItems = useVault((s) => s.items);
-  const [now] = useState(() => Date.now());
+  const watch = useVault((s) => s.settings.watch);
+  const watchItems = useVault((s) => s.local.watchItems);
+  const onWatch = watchItems.includes(id);
   const vaultId = item?.vaultId;
   useEffect(() => {
-    if (vaultId) reportUsage({ id, vaultId }, "open");
+    if (!vaultId) return;
+    reportUsage({ id, vaultId }, "open");
+    noteOpened(id);
   }, [id, vaultId]);
   if (!item) return <Empty icon={I.vault} title={t("Item not found")} subtitle={t("It may have been deleted on another device.")} />;
   // docs/vault-permissions.md: each action only when the vault grants it (the server refuses the rest anyway)
@@ -62,7 +70,6 @@ export default function ItemDetail() {
     .map((s) => ({ ...s, fields: s.fields.filter((f) => !isEmptyField(f) && !methodFields.has(f.id)) }))
     .filter((s) => s.fields.length);
   const history = passwordHistory(item);
-  const shares = (item.shares ?? []).filter((s) => s.expiresAt > now);
 
   return (
     <>
@@ -224,24 +231,24 @@ export default function ItemDetail() {
           </Section>
         ) : null}
 
-        {shares.length ? (
-          <Section title={t("Shared Links")}>
-            {shares.map((s) => (
-              <Row
-                key={s.id}
-                icon={I.link}
-                title={t("Expires {date}", { date: new Date(s.expiresAt).toLocaleDateString(dateLocale()) })}
-                subtitle={s.oneTime ? t("One-time view") : s.emails.length ? s.emails.join(", ") : t("Anyone with the link")}
-                onPress={async () => {
-                  await copyText(shareUrl(s), false);
-                  toast(t("Copied link"));
-                }}
-              />
+        {item.locations?.length ? (
+          <Section title={t("Locations")} footer={t("Opening a place gives its coordinates to your maps app.")}>
+            {item.locations.map((p) => (
+              <Row key={p.id} icon={I.place} title={p.name || t("Place")} subtitle={`${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`} chevron={false} right={<IconButton icon={I.open} label={t("Open {name} in Maps", { name: p.name || t("Place") })} size={20} onPress={() => openInMaps(p)} />} />
             ))}
           </Section>
         ) : null}
 
+        <ShareHistory item={item} />
+
+        {watch && st === "active" ? (
+          <Section footer={t("A copy of this item, with its passwords and codes, is kept encrypted on your watch.")}>
+            <ToggleRow icon={I.watch} title={Platform.OS === "ios" ? t("Show on Apple Watch") : t("Show on Watch")} value={onWatch} onChange={(on) => void saveLocal({ watchItems: on ? [...watchItems, item.id] : watchItems.filter((x) => x !== item.id) }).then(syncWatch)} />
+          </Section>
+        ) : null}
+
         <Section>
+          {secrets && wifiQrText(item) ? <Row icon={I.qrShow} title={t("Show QR Code to Join Wi-Fi")} onPress={() => router.push({ pathname: "/wifi-qr", params: { id: item.id } })} testID="wifi-qr-open" /> : null}
           {sharable && st === "active" ? (
             <Row icon={I.share} title={t("Share…")} onPress={() => router.push({ pathname: "/share", params: { id: item.id } })} />
           ) : null}

@@ -7,7 +7,7 @@
  * vector lists the random bytes the TypeScript code asked for ("rng"), so the Go test can feed it the same.
  */
 import { execFileSync } from "node:child_process";
-import { createHash as sha } from "node:crypto";
+import { createHash as sha, generateKeyPairSync } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -172,7 +172,7 @@ for (const input of [
 
 // ───────────────────────────── SSH keys ─────────────────────────────
 
-const sshKeys: { text: string; publicKey: string | null; fingerprint: string | null; keyType: string | null }[] = [];
+const sshKeys: { text: string; publicKey: string | null; fingerprint: string | null; keyType: string | null; encrypted: boolean; openssh: string | null; pkcs8: string | null }[] = [];
 const sshTexts = [(await core.generateEd25519("ci@example")).privateKey, "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIA==\n-----END PRIVATE KEY-----\n", "not a key"];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "opw-vectors-"));
 try {
@@ -186,9 +186,15 @@ try {
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
+// PEM keys as OpenSSL writes them, and one of each with a passphrase
+const pairs = [generateKeyPairSync("ed25519"), generateKeyPairSync("rsa", { modulusLength: 2048 }), ...["P-256", "P-384", "P-521", "P-224"].map((namedCurve) => generateKeyPairSync("ec", { namedCurve }))];
+for (const { privateKey: k } of pairs) sshTexts.push(String(k.export({ type: "pkcs8", format: "pem" })));
+sshTexts.push(String(pairs[1].privateKey.export({ type: "pkcs1", format: "pem" })), String(pairs[2].privateKey.export({ type: "sec1", format: "pem" })));
+sshTexts.push(String(pairs[0].privateKey.export({ type: "pkcs8", format: "pem", cipher: "aes-256-cbc", passphrase: "x" })));
+const inFormat = (text: string, format: core.SshKeyFormat) => core.convertSshKey(text, format).catch(() => null);
 for (const text of sshTexts) {
   const info = await core.inspectSshKey(text);
-  sshKeys.push({ text, publicKey: info?.publicKey ?? null, fingerprint: info?.fingerprint ?? null, keyType: info?.keyType ?? null });
+  sshKeys.push({ text, publicKey: info?.publicKey ?? null, fingerprint: info?.fingerprint ?? null, keyType: info?.keyType ?? null, encrypted: !!info?.encrypted, openssh: await inFormat(text, "openssh"), pkcs8: await inFormat(text, "pkcs8") });
 }
 
 // ───────────────────────────── a whole account ─────────────────────────────
@@ -433,6 +439,13 @@ for (const r of [
   "opw://Group Vault/Group Secret/password",
   "opw://Personal/Deploy Key/private key?attribute=public-key",
   "opw://Personal/Deploy Key/private key?attribute=fingerprint",
+  "opw://Personal/Deploy Key/private key?ssh-format=openssh",
+  "opw://Personal/Deploy Key/private key?ssh-format=PKCS8",
+  "opw://Personal/Deploy Key/private key?attribute=value&ssh-format=pkcs8",
+  "opw://Personal/Deploy Key/private key?ssh-format=putty",
+  "opw://Personal/Deploy Key/private key?ssh-format=",
+  "opw://Personal/Deploy Key/private key?attribute=type&ssh-format=pkcs8",
+  "opw://Personal/GitHub/password?ssh-format=pkcs8",
   "opw://Personal/Card/number",
   "opw://Personal/Card/number?attribute=public-key",
   "opw://Personal/Me/address",

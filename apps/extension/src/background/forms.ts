@@ -27,15 +27,17 @@ import {
 import { formFillTargets } from "../shared/frames.ts";
 import { displayHost, parseUrl } from "../shared/match.ts";
 import { ExtError, type FormFillData, type FormItemSummary, type FormsFound, type PromptInfo } from "../shared/messages.ts";
-import { isAppOrigin, noSaveVault, onSavePrompt, queuePrompt, restorePrompts, sendToFrame, tabFrames, type PendingPrompt } from "./autofill.ts";
-import { S, canEdit, createItem, markUsed, neverSaveHosts, phase, prefs, reportUsage, saveVault, updateItem } from "./session.ts";
+import { declined, isAppOrigin, noSaveVault, onSavePrompt, promptAccount, queuePrompt, ranking, restorePrompts, sendToFrame, tabFrames, type PendingPrompt } from "./autofill.ts";
+import { S, findItem, heldItems, lastUsedAll, phase, saveTarget, type Held } from "./session.ts";
+import { ask, askBefore } from "./uiframes.ts";
 import { t } from "@openpassword/core/i18n/index";
 
-function ranked(kind: FormKind): Item[] {
+function ranked(kind: FormKind): Held[] {
   const test = kind === "card" ? isCard : isIdentity;
-  return Object.values(S.items)
-    .filter(test)
-    .sort((a, b) => (S.lastUsed[b.id] ?? 0) - (S.lastUsed[a.id] ?? 0) || b.updatedAt - a.updatedAt || a.title.localeCompare(b.title));
+  const used = lastUsedAll();
+  return heldItems()
+    .filter((h) => test(h.item))
+    .sort(({ item: a }, { item: b }) => (used[b.id] ?? 0) - (used[a.id] ?? 0) || b.updatedAt - a.updatedAt || a.title.localeCompare(b.title));
 }
 
 export const formCounts = () => (phase() === "unlocked" ? { cards: ranked("card").length, identities: ranked("identity").length } : { cards: 0, identities: 0 });
@@ -43,8 +45,8 @@ export const formCounts = () => (phase() === "unlocked" ? { cards: ranked("card"
 /** cards / identities for the inline menu and popup, most recently used first (no numbers or CVCs) */
 export async function formItems(kind: FormKind): Promise<FormItemSummary[]> {
   if (phase() !== "unlocked") return [];
-  await prefs(); // usage ranking
-  return ranked(kind).map((i) => ({ id: i.id, kind, title: i.title || (kind === "card" ? t("Credit card") : t("Identity")), subtitle: kind === "card" ? cardSubtitle(i) : identitySubtitle(i) }));
+  await ranking();
+  return ranked(kind).map(({ acc, item: i }) => ({ id: i.id, accountId: acc.id, kind, title: i.title || (kind === "card" ? t("Credit card") : t("Identity")), subtitle: kind === "card" ? cardSubtitle(i) : identitySubtitle(i) }));
 }
 
 export function formDataFor(item: Item): FormFillData {
@@ -56,24 +58,34 @@ export function formDataFor(item: Item): FormFillData {
 /**
  * Fills a card or identity into the tab. `chosenFrameId` is the frame the person picked it in (from the
  * browser's MessageSender, never from the page); null for the popup and the keyboard shortcut, where the
- * focused frame counts as the choice.
+ * focused frame counts as the choice. `confirm`: ask first when Settings say so (not for the popup's own Fill).
  */
-export async function fillFormInTab(tabId: number, itemId: string, chosenFrameId: number | null): Promise<number> {
+export async function fillFormInTab(tabId: number, itemId: string, chosenFrameId: number | null, opts: { accountId?: string; confirm?: boolean } = {}): Promise<number> {
   if (phase() !== "unlocked") throw new ExtError(t("OpenPassword is locked."), "locked");
-  const item = S.items[itemId];
-  if (!item || !(isCard(item) || isIdentity(item))) throw new ExtError(t("That item no longer exists."));
+  const held = findItem(itemId, opts.accountId);
+  if (!held || !(isCard(held.item) || isIdentity(held.item))) throw new ExtError(t("That item no longer exists."));
+  const { acc, item } = held;
   const data = formDataFor(item);
-  const frames = await tabFrames(tabId);
-  const plan = formFillTargets(frames, data.kind, chosenFrameId);
+  let plan = formFillTargets(await tabFrames(tabId), data.kind, chosenFrameId);
   if (!plan.ok) throw new ExtError(plan.error, "refused");
+  if (opts.confirm && askBefore(data.kind)) {
+    const origins = [...new Set(plan.targets.map((f) => f.origin))];
+    const host = displayHost((await chrome.tabs.get(tabId)).url ?? "");
+    const view = { kind: data.kind, title: item.title, subtitle: data.kind === "card" ? cardSubtitle(item) : identitySubtitle(item), host, origins, why: "setting" as const };
+    if (!(await ask(tabId, view, [acc.id])).ok || !acc.ring) throw declined();
+    // the page may have changed meanwhile: only the frames there now, and only origins the window named
+    plan = formFillTargets(await tabFrames(tabId), data.kind, chosenFrameId);
+    if (!plan.ok) throw new ExtError(plan.error, "refused");
+    plan.targets = plan.targets.filter((f) => origins.includes(f.origin));
+  }
   let filled = 0;
   for (const f of plan.targets) {
     const r = await sendToFrame(tabId, f, { type: "bg:fillForm", data, origin: f.origin, chosen: f.frameId === plan.chosen.frameId });
     filled += r?.filled ?? 0;
   }
   if (filled) {
-    await markUsed(item.id);
-    reportUsage(item.id, "fill", data.kind === "card" ? "card" : "other");
+    await acc.markUsed(item.id);
+    acc.reportUsage(item.id, "fill", data.kind === "card" ? "card" : "other");
   }
   return filled;
 }
@@ -135,34 +147,36 @@ export async function capturedForm(sender: chrome.runtime.MessageSender, c: { ca
   let shown: PromptInfo | null = null;
   const base = { tabId, origin: top.origin, url: top.href, host, username: "", password: "", createdAt: Date.now() };
 
-  if (c.card && !(await neverSaveHosts("card")).includes(host)) {
+  if (c.card) {
     const card = c.card;
-    const same = ranked("card").filter((i) => sameCardNumber(i, card.number));
+    const same = ranked("card").filter((h) => sameCardNumber(h.item, card.number));
     // updates only to cards I may edit; new cards only when some vault lets me create items
-    const target = same.find((i) => canEdit(i) && cardChanges(i, card).length);
-    if ((!same.length && saveVault()) || target) {
-      const changes = target ? cardChanges(target, card) : undefined;
-      const p: PendingPrompt = { ...base, id: newId(), type: "card", kind: target ? "update" : "save", itemTitle: target?.title ?? null, itemId: target?.id ?? null, card, rows: cardRows(card, changes) };
+    const target = same.find(({ acc, item }) => acc.canEdit(item) && cardChanges(item, card).length);
+    const acc = target?.acc ?? (same.length ? null : saveTarget()?.acc);
+    if (acc && !(await acc.neverSaveHosts("card")).includes(host)) {
+      const changes = target ? cardChanges(target.item, card) : undefined;
+      const p: PendingPrompt = { ...base, ...promptAccount(acc), id: newId(), type: "card", kind: target ? "update" : "save", itemTitle: target?.item.title ?? null, itemId: target?.item.id ?? null, card, rows: cardRows(card, changes) };
       shown = await queuePrompt(p, sender.frameId);
     }
   }
-  if (c.identity && !(await neverSaveHosts("identity")).includes(host)) {
+  if (c.identity) {
     const id = c.identity;
-    const same = ranked("identity").filter((i) => sameAddress(i, id));
-    const target = same.find((i) => canEdit(i) && identityChanges(i, id).length);
-    if ((!same.length && saveVault()) || target) {
-      const changes = target ? identityChanges(target, id) : undefined;
-      const p: PendingPrompt = { ...base, id: newId(), type: "identity", kind: target ? "update" : "save", itemTitle: target?.title ?? null, itemId: target?.id ?? null, identity: id, rows: identityRows(id, changes) };
+    const same = ranked("identity").filter((h) => sameAddress(h.item, id));
+    const target = same.find(({ acc, item }) => acc.canEdit(item) && identityChanges(item, id).length);
+    const acc = target?.acc ?? (same.length ? null : saveTarget()?.acc);
+    if (acc && !(await acc.neverSaveHosts("identity")).includes(host)) {
+      const changes = target ? identityChanges(target.item, id) : undefined;
+      const p: PendingPrompt = { ...base, ...promptAccount(acc), id: newId(), type: "identity", kind: target ? "update" : "save", itemTitle: target?.item.title ?? null, itemId: target?.item.id ?? null, identity: id, rows: identityRows(id, changes) };
       shown = await queuePrompt(p, sender.frameId);
     }
   }
   return shown;
 }
 
-onSavePrompt(["card", "identity"], async (p) => {
-  const userId = S.config.userId ?? undefined;
-  if (p.kind === "update" && p.itemId && S.items[p.itemId]) {
-    const saved = await updateItem(p.itemId, (cur) => {
+onSavePrompt(["card", "identity"], async (p, acc) => {
+  const userId = acc.config.userId ?? undefined;
+  if (p.kind === "update" && p.itemId && acc.items[p.itemId]) {
+    const saved = await acc.updateItem(p.itemId, (cur) => {
       const next = structuredClone(cur);
       if (p.card) applyCard(next, p.card);
       if (p.identity) applyIdentity(next, p.identity);
@@ -170,11 +184,11 @@ onSavePrompt(["card", "identity"], async (p) => {
     });
     return { title: saved.title };
   }
-  const vault = saveVault();
+  const vault = acc.saveVault();
   if (!vault) throw noSaveVault();
   const item = newItem(p.card ? "CREDIT_CARD" : "IDENTITY", vault.id, userId);
   if (p.card) applyCard(item, p.card);
   if (p.identity) applyIdentity(item, p.identity);
-  const saved = await createItem(item);
+  const saved = await acc.createItem(item);
   return { title: saved.title };
 });

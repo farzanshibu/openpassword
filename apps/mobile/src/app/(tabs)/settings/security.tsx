@@ -57,6 +57,9 @@ export default function Security() {
       <Section title={t("Clear Clipboard")} footer={t("Copied passwords and codes are removed from the clipboard after this time. On iOS they also never sync to your other devices.")}>
         <Choices label={t("Clear clipboard")} options={CLIP_OPTIONS.map((x) => ({ value: x, label: x === 0 ? t("Never") : x < 60 ? t("{count} s", { count: x }) : t("{count} min", { count: x / 60 }) }))} value={settings.clipboardSeconds} onChange={(x) => void saveSettings({ clipboardSeconds: x })} />
       </Section>
+      <Section footer={t("For when others can see your screen: lists show dots, and the text while you touch them.")}>
+        <ToggleRow title={t("Hide usernames and card numbers")} value={settings.hideDetails} onChange={(v) => void saveSettings({ hideDetails: v })} />
+      </Section>
       <Section>
         <Row title={t("Secret Key")} subtitle={t("Stored in this device's secure storage. It's in your Emergency Kit too.")} chevron={false} />
       </Section>

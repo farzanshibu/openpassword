@@ -5,10 +5,12 @@
  *   node build.mjs --target safari      Safari → dist-safari/ (the Xcode project in safari/ uses it)
  *   node build.mjs --target all         all three
  *   node build.mjs --watch [--target …] rebuild on change
+ *   node build.mjs --out <dir>          one target somewhere else (tests that need a build of their own)
  *
  * What differs per browser is only the manifest and the background format:
  *  - Chrome: MV3 service worker (ES module) + an offscreen document for clearing the clipboard.
  *  - Firefox: background scripts (an event page with a DOM, so no offscreen document), gecko settings.
+ *    HTTP sign-in requests are answered through webRequestBlocking (Chrome: webRequestAuthProvider).
  *  - Safari: a non-persistent background page; inpage.js is also web-accessible so it can put itself
  *    in the page when Safari runs it in the isolated world (see src/inpage/webauthn.ts).
  */
@@ -24,6 +26,9 @@ const ti = process.argv.indexOf("--target");
 const want = ti > 0 ? process.argv[ti + 1] : "chrome";
 const TARGETS = want === "all" ? ["chrome", "firefox", "safari"] : [want];
 for (const t of TARGETS) if (!["chrome", "firefox", "safari"].includes(t)) throw new Error(`unknown target ${t} (chrome, firefox, safari, all)`);
+const oi = process.argv.indexOf("--out");
+const out = oi > 0 ? path.resolve(process.argv[oi + 1]) : null;
+if (out && TARGETS.length > 1) throw new Error("--out is for one target");
 const pkg = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
 
 export const OUT = { chrome: "dist", firefox: "dist-firefox", safari: "dist-safari" };
@@ -49,11 +54,13 @@ export function manifestFor(target, base) {
   m.version = pkg.version;
   if (target === "chrome") return m;
   delete m.minimum_chrome_version;
-  const drop = new Set(["offscreen", "favicon"]);
-  // Safari has no idle API (auto-lock falls back to inactivity) and no clipboard reading
-  if (target === "safari") ["idle", "clipboardRead"].forEach((p) => drop.add(p));
+  const drop = new Set(["offscreen", "favicon", "webRequestAuthProvider"]);
+  // Safari has no idle API (auto-lock falls back to inactivity), no clipboard reading, no answering of HTTP sign-in
+  // requests, and native messaging only with its own app
+  if (target === "safari") ["idle", "clipboardRead", "webRequest"].forEach((p) => drop.add(p));
   m.permissions = m.permissions.filter((p) => !drop.has(p));
   if (target === "firefox") {
+    m.permissions.push("webRequestBlocking");
     m.background = { scripts: ["background.js"] };
     m.browser_specific_settings = {
       gecko: {
@@ -65,6 +72,7 @@ export function manifestFor(target, base) {
       gecko_android: { strict_min_version: "142.0" },
     };
   } else {
+    delete m.optional_permissions;
     // Safari MV3: a background page without "persistent" (always non-persistent there)
     m.background = { scripts: ["background.js"] };
     m.web_accessible_resources = [...(m.web_accessible_resources ?? []), { resources: ["inpage.js"], matches: ["http://*/*", "https://*/*"] }];
@@ -147,7 +155,7 @@ function entriesFor(target, outdir) {
 }
 
 async function buildTarget(target) {
-  const dist = path.join(root, OUT[target]);
+  const dist = out ?? path.join(root, OUT[target]);
   await rm(dist, { recursive: true, force: true });
   await mkdir(dist, { recursive: true });
   const base = JSON.parse(await readFile(path.join(root, "static/manifest.json"), "utf8"));

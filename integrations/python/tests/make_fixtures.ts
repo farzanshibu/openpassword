@@ -9,6 +9,7 @@
  * The values are random each run (ids, keys, nonces), so the files change completely when regenerated; the tests only
  * need them to be consistent. Everything in them is throwaway test data.
  */
+import { generateKeyPairSync } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +19,7 @@ import {
   CATEGORIES,
   KeyRing,
   applySync,
+  convertSshKey,
   createAccountMaterial,
   createSharedKeypair,
   decryptFile,
@@ -211,10 +213,17 @@ for (const comment of ["", "test@example"]) {
   const k = await generateEd25519(comment);
   ssh.push({ text: k.privateKey, info: await inspectSshKey(k.privateKey) });
 }
+const pairs = [generateKeyPairSync("ed25519"), generateKeyPairSync("rsa", { modulusLength: 2048 }), ...["P-256", "P-384", "P-521", "P-224"].map((namedCurve) => generateKeyPairSync("ec", { namedCurve }))];
+const pems = pairs.map((k) => String(k.privateKey.export({ type: "pkcs8", format: "pem" })));
+pems.push(String(pairs[1].privateKey.export({ type: "pkcs1", format: "pem" })), String(pairs[2].privateKey.export({ type: "sec1", format: "pem" })));
+pems.push(String(pairs[0].privateKey.export({ type: "pkcs8", format: "pem", cipher: "aes-256-cbc", passphrase: "x" })));
+for (const text of pems) ssh.push({ text, info: await inspectSshKey(text) });
 ssh.push({ text: "-----BEGIN RSA PRIVATE KEY-----\nMIIB\n-----END RSA PRIVATE KEY-----\n", info: await inspectSshKey("-----BEGIN RSA PRIVATE KEY-----\nMIIB\n-----END RSA PRIVATE KEY-----\n") });
 ssh.push({ text: "not a key", info: await inspectSshKey("not a key") });
+// the same key in each format (null: it can't be)
+const sshFormats = await Promise.all(ssh.map(async ({ text }) => ({ text, openssh: await convertSshKey(text, "openssh").catch(() => null), pkcs8: await convertSshKey(text, "pkcs8").catch(() => null) })));
 
-out("primitives.json", { xwingOfficial: official, xwing, mlkem, wraps, aes, kdf, srp, files, totp: totps, ssh });
+out("primitives.json", { xwingOfficial: official, xwing, mlkem, wraps, aes, kdf, srp, files, totp: totps, ssh, sshFormats });
 
 // ───────────────────────────── a whole account ─────────────────────────────
 
@@ -409,6 +418,12 @@ const refs = [
   "opw://Personal/deploy key/private key?attribute=public-key",
   "opw://Personal/deploy key/private key?attribute=fingerprint",
   "opw://Personal/deploy key/comment?attribute=fingerprint",
+  "opw://Personal/deploy key/private key?ssh-format=openssh",
+  "opw://Personal/deploy key/private key?ssh-format=PKCS8",
+  "opw://Personal/deploy key/private key?ssh-format=putty",
+  "opw://Personal/deploy key/private key?ssh-format=",
+  "opw://Personal/deploy key/private key?attribute=type&ssh-format=pkcs8",
+  "opw://Personal/deploy key/comment?ssh-format=pkcs8",
   "opw://Personal/Me/address",
   "opw://Personal/Me/first name",
   "opw://Personal/Visa card/number",

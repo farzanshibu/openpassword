@@ -35,6 +35,11 @@ test("SSH agent and update settings", () => {
   assert.equal(fromPage.sshAgent, false);
   assert.equal(DEFAULT_SETTINGS.cliUnlock, false, "unlocking opw is off unless turned on");
   assert.equal(sanitizeSettings({ cliUnlock: "yes" }).cliUnlock, false);
+  assert.equal(DEFAULT_SETTINGS.browserUnlock, false, "unlocking browsers is off unless turned on");
+  const id = "abcdefghijklmnopabcdefghijklmnop";
+  const asked = applySettingsPatch(DEFAULT_SETTINGS, { browserUnlock: true, browserExtensionIds: [id], browserFolders: ["/tmp/x"] }, PAGE_SETTINGS);
+  assert.deepEqual([asked.browserUnlock, asked.browserExtensionIds, asked.browserFolders], [false, [], []], "the vault page can't turn it on or add an extension");
+  assert.deepEqual(applySettingsPatch(DEFAULT_SETTINGS, { browserExtensionIds: [id, id, "https://evil.example", 3] }).browserExtensionIds, [id]);
   assert.equal(applySettingsPatch(DEFAULT_SETTINGS, { cliUnlock: true }, PAGE_SETTINGS).cliUnlock, false, "the vault page can't turn it on");
   assert.equal(fromPage.autoUpdate, false);
   assert.equal(fromPage.updateFeedUrl, null);
@@ -47,4 +52,17 @@ test("the page can change some settings, never the server", () => {
   assert.equal(next.fillPressEnter, true);
   assert.throws(() => applySettingsPatch(DEFAULT_SETTINGS, { quickAccessShortcut: "Shift+A" }));
   assert.throws(() => applySettingsPatch(DEFAULT_SETTINGS, { startInTray: "true" }));
+});
+
+test("SSH servers, approvals and notifications: the page can't change them, odd values are refused", () => {
+  assert.deepEqual([DEFAULT_SETTINGS.sshHostConfig, DEFAULT_SETTINGS.expiryNotifications, DEFAULT_SETTINGS.quickAccessWebsite], [false, "off", false]);
+  const patch = { sshHostConfig: true, sshTerminal: "custom", sshTerminalCommand: "evil", sshSharedHosts: ["a".repeat(32)], expiryNotifications: "titles", quickAccessWebsite: true, sshApproval: "8h" };
+  assert.deepEqual(applySettingsPatch(DEFAULT_SETTINGS, patch, PAGE_SETTINGS), DEFAULT_SETTINGS);
+  const mine = applySettingsPatch(DEFAULT_SETTINGS, patch);
+  assert.deepEqual([mine.sshApproval, mine.sshTerminalCommand, mine.sshSharedHosts.length], ["8h", "evil", 1]);
+  assert.deepEqual(sanitizeSettings(JSON.parse(JSON.stringify(mine))), mine);
+  assert.throws(() => applySettingsPatch(DEFAULT_SETTINGS, { sshApproval: "forever" }));
+  assert.throws(() => applySettingsPatch(DEFAULT_SETTINGS, { sshTerminalCommand: "sh -c '{ssh} x'" }));
+  assert.equal(sanitizeSettings({ sshApproval: "24h" }).sshApproval, "app");
+  assert.deepEqual(applySettingsPatch(DEFAULT_SETTINGS, { sshSharedHosts: ["../x", 3] }).sshSharedHosts, []);
 });

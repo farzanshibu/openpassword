@@ -1,7 +1,7 @@
 {
   "ios": {
     "NSFaceIDUsageDescription": "Déverrouiller OpenPassword et remplir les mots de passe avec Face ID.",
-    "NSCameraUsageDescription": "Scanner le code de configuration affiché par OpenPassword sur un autre appareil.",
+    "NSCameraUsageDescription": "Scanner les codes de configuration d’OpenPassword et les codes QR affichés par les sites pour les mots de passe à usage unique.",
     "NSPhotoLibraryUsageDescription": "Autorisez OpenPassword à accéder à vos photos.",
     "NSMicrophoneUsageDescription": "Autorisez OpenPassword à accéder à votre micro.",
     "Localizable.strings": {
@@ -11,7 +11,23 @@
       "Not found.": "Introuvable.",
       "Couldn't create the autofill key: %@": "Impossible de créer la clé de remplissage automatique : %@",
       "Biometrics aren't available on this device.": "La biométrie n’est pas disponible sur cet appareil.",
-      "Couldn't store the key (%@). Set a device passcode and Face ID first.": "Impossible d’enregistrer la clé (%@). Configurez d’abord un code et Face ID sur l’appareil."
-    }
+      "Couldn't store the key (%@). Set a device passcode and Face ID first.": "Impossible d’enregistrer la clé (%@). Configurez d’abord un code et Face ID sur l’appareil.",
+      "This device can't use this kind of passkey.": "Cet appareil ne peut pas utiliser ce type de clé d’accès.",
+      "Search OpenPassword": "Rechercher dans OpenPassword",
+      "Opens OpenPassword and searches your items after you unlock it.": "Ouvre OpenPassword et recherche dans vos éléments une fois déverrouillé.",
+      "Search for": "Rechercher",
+      "What do you want to search for?": "Que voulez-vous rechercher ?",
+      "Search OpenPassword for ${query}": "Rechercher ${query} dans OpenPassword",
+      "Search in OpenPassword": "Rechercher à l’intérieur d’OpenPassword",
+      "New Login": "Nouvel identifiant",
+      "Opens OpenPassword to add a login.": "Ouvre OpenPassword pour ajouter un identifiant.",
+      "New Secure Note": "Nouvelle note sécurisée",
+      "Opens OpenPassword to add a secure note.": "Ouvre OpenPassword pour ajouter une note sécurisée.",
+      "Open Password Generator": "Ouvrir le générateur de mots de passe",
+      "Opens OpenPassword's password generator.": "Ouvre le générateur de mots de passe d’OpenPassword.",
+      "Search": "Rechercher",
+      "Password Generator": "Générateur de mots de passe"
+    },
+    "NSLocationWhenInUseUsageDescription": "Affiche les éléments enregistrés près de vous et ajoute votre position à un élément quand vous le demandez. Elle ne sert à rien d’autre."
   }
 }

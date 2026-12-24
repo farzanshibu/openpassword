@@ -96,7 +96,12 @@ extension don't share vaults, so they show your own fingerprint at most.
   every download, preview, copy, move and export; a file that doesn't match is not opened. File names, types and sizes
   are inside the item too; the server sees ciphertext sizes.
 - **Share links** carry a random 32-byte secret in the URL fragment. HKDF derives the share id, a retrieval token (the
-  server keeps its hash) and the AES-256 key of a snapshot of the item.
+  server keeps its hash) and the AES-256 key of a snapshot of the item. The item keeps its last 20 links (encrypted, like
+  the rest of it) as its sharing history, visible to everyone with the vault. A deleted link's secret is removed from it.
+- **Places** (an item's locations) are encrypted with the item and never part of a share link's snapshot. The browser is asked
+  for the current position only on a click; opening a map gives the place to openstreetmap.org, without a referrer.
+- **What was used on a device** (item ids, counts and times, for "Recently opened" and sorting) stays in that browser
+  profile in the clear, never titles. It's removed on sign-out, and ids of items that disappear go at the next sync.
 - **Offline copies** are the server's ciphertext: encrypted keyset, wrapped vault keys, encrypted items.
 - **Changes made offline** (web app, and the desktop app that loads it) wait in a queue next to the offline copy: each
   item encrypted with its vault key exactly as `PUT /api/items/{id}` takes it, plus what that request sends in the
@@ -122,7 +127,7 @@ save is conditional: `PUT /api/items/{id}` carries `baseVersion`, and the server
 `current` record when the item has moved on, or 410 `deleted` when it was deleted permanently. Then:
 
 - the server already has exactly this change (an earlier attempt whose answer was lost) → done;
-- the other device changed other things → both changes are merged (fields, sections, websites and share links by id;
+- the other device changed other things → both changes are merged (fields, sections, websites, places and share links by id;
   tags as sets; history from both sides) and saved on top of the server's version. When both moved the item between
   active, Archive and Recently Deleted differently, the other device's choice stands and the person is told;
 - both changed the same thing → the server's version stays, and this device's is saved as a new item,
@@ -184,9 +189,10 @@ are, by design, additional parties able to decrypt.
 
 | Client | What it keeps | Protected by |
 | --- | --- | --- |
-| Web | Secret Key, offline copy and changes waiting to sync, key pins, SSO device key | Browser profile. Offline copy and queued changes need the password; the SSO device key does not |
+| Web | Secret Key, offline copy and changes waiting to sync, key pins, SSO device key, ids of items used | Browser profile. Offline copy and queued changes need the password; the SSO device key does not |
 | Extension | Unlocked keys in `chrome.storage.session` (memory); offline copy | Browser; password |
 | Desktop | Optional Touch ID / Windows Hello copy of the account key | macOS Keychain (`safeStorage`) after a Touch ID prompt; on Windows a key derived from a Hello (TPM) RSA signature |
+| Desktop, if turned on | `~/.openpassword/ssh-config`: addresses and user names of SSH servers, public keys | File permissions (not secret) |
 | Mobile | Secret Key, session token, optional biometric copy of the account key; autofill index | iOS Keychain / Android Keystore; autofill keys are Secure Enclave P-256 (iOS) and Keystore RSA-2048 (Android) |
 | CLI | Secret Key (OS keychain, or a 0600 file), session, offline copy, key pins | OS account |
 
@@ -212,7 +218,7 @@ A large quantum computer would break these. None of them is what keeps recorded 
 | --- | --- | --- |
 | SRP sign-in | Finite-field discrete log, 4096-bit | From a recorded or stolen verifier or handshake, recover the SRP secret and sign in as the person, or impersonate the server. Not the unlock key |
 | Passkeys and security keys | ECDSA P-256, Ed25519, RSA (WebAuthn), chosen by the authenticator | Forge sign-ins. The account-passkey wrap itself is AES; the PRF exchange with the authenticator is classical and local |
-| Passkeys stored as items | ES256 etc., as websites require | Forge sign-ins to those sites |
+| Passkeys stored as items | ES256, or ML-DSA (post-quantum) where the website asks for it | Forge sign-ins to sites using ES256 |
 | SSH keys | The user's own (Ed25519, RSA, ECDSA) | Forge SSH authentication |
 | Device linking authentication | CPace over P-256 | Break an *active* link in real time; recorded traffic stays protected by ML-KEM |
 | Hardware-bound local keys | Secure Enclave P-256, Android Keystore RSA-2048, Windows Hello RSA-2048 | Attack copies of those on-device files, given the public key |

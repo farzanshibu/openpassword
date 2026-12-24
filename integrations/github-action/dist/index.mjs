@@ -6309,55 +6309,231 @@ var init_passkey = __esm({
   }
 });
 
+// ../../packages/core/src/password-rules.ts
+var ASCII, CLASSES;
+var init_password_rules = __esm({
+  "../../packages/core/src/password-rules.ts"() {
+    "use strict";
+    init_crypto();
+    init_generator();
+    ASCII = Array.from({ length: 127 - 32 }, (_, i) => String.fromCharCode(32 + i)).join("");
+    CLASSES = {
+      upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+      lower: "abcdefghijklmnopqrstuvwxyz",
+      digit: "0123456789",
+      special: "-~!@#$%^&*_+=`|(){}[:;\"'<>,.? ]",
+      "ascii-printable": ASCII,
+      // a password outside ASCII is asking for trouble with keyboards and other apps
+      unicode: ASCII
+    };
+    CLASSES.digits = CLASSES.digit;
+  }
+});
+
 // ../../packages/core/src/ssh.ts
+function wrapPem(label, body) {
+  const b64 = toB64(body).replace(/(.{70})/g, "$1\n").trim();
+  return `-----BEGIN ${label}-----
+${b64}
+-----END ${label}-----
+`;
+}
 async function fingerprint(blob) {
   const d = new Uint8Array(await crypto.subtle.digest("SHA-256", blob));
   return "SHA256:" + toB64(d).replace(/=+$/, "");
 }
+function keyTypeOf(blob) {
+  const pr = new Reader(blob);
+  const type = pr.str();
+  if (type === "ssh-ed25519") return "Ed25519";
+  if (type === "ssh-rsa") {
+    pr.bytes();
+    return `RSA ${bitLength(pr.bytes())}-bit`;
+  }
+  if (type === "ssh-dss") return `DSA ${bitLength(pr.bytes())}-bit`;
+  if (type.startsWith("ecdsa-sha2-")) return `ECDSA ${type.replace("ecdsa-sha2-nistp", "P-")}`;
+  return type;
+}
+async function infoOf(blob, encrypted) {
+  const b = concatBytes(blob);
+  return { keyType: keyTypeOf(b), publicKey: `${new Reader(b).str()} ${toB64(b)}`, fingerprint: await fingerprint(b), encrypted };
+}
 async function inspectSshKey(text) {
-  const m = text.match(/-----BEGIN OPENSSH PRIVATE KEY-----([\s\S]+?)-----END OPENSSH PRIVATE KEY-----/);
+  const m = text.match(OPENSSH_RE);
   if (!m) {
-    if (/BEGIN (RSA|EC|DSA)? ?PRIVATE KEY/.test(text)) {
-      const t2 = text.match(/BEGIN (RSA|EC|DSA)/)?.[1] ?? "PKCS#8";
-      return { keyType: t2, publicKey: "", fingerprint: "", encrypted: /ENCRYPTED/.test(text) };
+    const pem = /-----BEGIN (?:(RSA|EC|DSA|ENCRYPTED) )?PRIVATE KEY-----/.exec(text);
+    if (!pem) return null;
+    const encrypted = pem[1] === "ENCRYPTED" || /Proc-Type: 4,ENCRYPTED/.test(text);
+    const label = pem[1] && pem[1] !== "ENCRYPTED" ? pem[1] : "PKCS#8";
+    if (!encrypted) {
+      try {
+        const dsa = pem[1] === "DSA" ? dsaBlob(text) : null;
+        return await infoOf(dsa ?? publicBlob(await parsePem(text)), false);
+      } catch {
+      }
     }
-    return null;
+    return { keyType: label, publicKey: "", fingerprint: "", encrypted };
   }
   try {
-    const bytes = fromB64(m[1]);
-    if (fromUtf8(bytes.slice(0, MAGIC.length)) !== MAGIC) return null;
-    const r = new Reader(bytes.slice(MAGIC.length));
-    const cipher = r.str();
-    r.str();
-    r.bytes();
-    r.u32();
-    const pubBlob = r.bytes();
-    const pr = new Reader(pubBlob);
-    const type = pr.str();
-    let keyType = type;
-    if (type === "ssh-ed25519") keyType = "Ed25519";
-    else if (type === "ssh-rsa") {
-      pr.bytes();
-      const n = pr.bytes();
-      const bits2 = (n[0] === 0 ? n.length - 1 : n.length) * 8;
-      keyType = `RSA ${bits2}-bit`;
-    } else if (type.startsWith("ecdsa-sha2-")) keyType = `ECDSA ${type.replace("ecdsa-sha2-nistp", "P-")}`;
-    return {
-      keyType,
-      publicKey: `${type} ${toB64(pubBlob)}`,
-      fingerprint: await fingerprint(pubBlob),
-      encrypted: cipher !== "none"
-    };
+    const { cipher, blob } = openSshContainer(m[1]);
+    return await infoOf(blob, cipher !== "none");
   } catch {
     return null;
   }
 }
-var Reader, MAGIC;
+function bitLength(b) {
+  const v = trim0(b);
+  return v.length ? (v.length - 1) * 8 + (32 - Math.clz32(v[0])) : 0;
+}
+function der(tag, ...body) {
+  const b = concatBytes(...body);
+  const len = b.length < 128 ? [b.length] : b.length < 256 ? [129, b.length] : [130, b.length >> 8, b.length & 255];
+  return concatBytes(new Uint8Array([tag, ...len]), b);
+}
+function derItems(bytes) {
+  const read = (o) => {
+    const tag = bytes[o];
+    let len = bytes[o + 1];
+    let at = o + 2;
+    if (len & 128) {
+      const k = len & 127;
+      if (k < 1 || k > 3) throw new Error("bad DER");
+      len = 0;
+      for (let i = 0; i < k; i++) len = len * 256 + bytes[at++];
+    }
+    if (!(at + len <= bytes.length)) throw new Error("bad DER");
+    return { tag, start: at, end: at + len };
+  };
+  const seq = read(0);
+  if (seq.tag !== 48) throw new Error("bad DER");
+  const out = [];
+  for (let o = seq.start; o < seq.end; ) {
+    const v = read(o);
+    if (v.end > seq.end) throw new Error("bad DER");
+    out.push({ tag: v.tag, body: bytes.subarray(v.start, v.end) });
+    o = v.end;
+  }
+  return out;
+}
+function pemBody(text) {
+  const m = /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----([\s\S]+?)-----END/.exec(text);
+  if (!m) throw new Error("not a PEM key");
+  return fromB64(m[1].replace(/\s+/g, ""));
+}
+function rsaParts(pkcs1) {
+  const [, n, e, d, p, q, dp, dq, qi] = derItems(pkcs1).map((x) => trim0(x.body));
+  if (!qi?.length) throw new Error("bad RSA key");
+  return { kind: "rsa", n, e, d, p, q, dp, dq, qi };
+}
+async function ecParts(sec1, curve) {
+  const items = derItems(sec1);
+  const oid = items.find((x) => x.tag === 160)?.body.subarray(2);
+  const crv = curve ?? Object.keys(CURVES).find((c) => oid && sameBytes(oid, CURVES[c].oid));
+  if (!crv || items[1]?.tag !== 4) throw new Error("unknown curve");
+  const { size } = CURVES[crv];
+  const d = leftPad(items[1].body, size);
+  const given = items.find((x) => x.tag === 161)?.body.subarray(-(1 + 2 * size));
+  if (given?.length === 1 + 2 * size && given[0] === 4) return { kind: "ecdsa", curve: crv, d, point: given };
+  const bare = der(48, der(2, new Uint8Array([0])), der(48, derOid(OID.ec), derOid(CURVES[crv].oid)), der(4, der(48, der(2, new Uint8Array([1])), der(4, d))));
+  const key = await crypto.subtle.importKey("pkcs8", bare, { name: "ECDSA", namedCurve: crv }, true, ["sign"]);
+  const jwk = await crypto.subtle.exportKey("jwk", key);
+  return { kind: "ecdsa", curve: crv, d, point: concatBytes(new Uint8Array([4]), fromB64(jwk.x), fromB64(jwk.y)) };
+}
+async function parsePem(text) {
+  const body = pemBody(text);
+  if (/BEGIN RSA PRIVATE KEY/.test(text)) return rsaParts(body);
+  if (/BEGIN EC PRIVATE KEY/.test(text)) return ecParts(body, null);
+  const [, alg, key] = derItems(body);
+  const [oid, params] = derItems(der(48, alg.body));
+  if (sameBytes(oid.body, OID.rsa)) return rsaParts(key.body);
+  if (sameBytes(oid.body, OID.ec)) return ecParts(key.body, Object.keys(CURVES).find((c) => sameBytes(params.body, CURVES[c].oid)) ?? null);
+  if (sameBytes(oid.body, OID.ed25519) && key.body.length === 34) {
+    const seed = key.body.subarray(2);
+    const jwk = await crypto.subtle.exportKey("jwk", await crypto.subtle.importKey("pkcs8", ed25519Pkcs8(seed), { name: "Ed25519" }, true, ["sign"]));
+    return { kind: "ed25519", seed, pub: fromB64(jwk.x) };
+  }
+  throw new Error("unknown key type");
+}
+function openSshContainer(b64) {
+  const bytes = fromB64(b64.replace(/\s+/g, ""));
+  if (fromUtf8(bytes.slice(0, MAGIC.length)) !== MAGIC) throw new Error("bad OpenSSH key");
+  const r = new Reader(bytes.slice(MAGIC.length));
+  const cipher = r.str();
+  r.str();
+  r.bytes();
+  r.u32();
+  return { cipher, blob: r.bytes(), secret: r.bytes() };
+}
+function parseOpenSsh(text) {
+  const { cipher, secret } = openSshContainer(OPENSSH_RE.exec(text)[1]);
+  if (cipher !== "none") throw new Error("encrypted");
+  const r = new Reader(secret);
+  if (r.u32() !== r.u32()) throw new Error("damaged key");
+  const type = r.str();
+  if (type === "ssh-ed25519") {
+    const pub = r.bytes();
+    return { kind: "ed25519", pub, seed: r.bytes().subarray(0, 32) };
+  }
+  if (type === "ssh-rsa") {
+    const [n, e, d, qi, p, q] = [r.bytes(), r.bytes(), r.bytes(), r.bytes(), r.bytes(), r.bytes()].map(trim0);
+    const rest = (prime) => fromBig(toBig(d) % (toBig(prime) - 1n));
+    return { kind: "rsa", n, e, d, p, q, dp: rest(p), dq: rest(q), qi };
+  }
+  const curve = Object.keys(CURVES).find((c) => type === `ecdsa-sha2-${CURVES[c].ssh}`);
+  if (!curve) throw new Error("unknown key type");
+  r.bytes();
+  const point = r.bytes();
+  return { kind: "ecdsa", curve, point, d: leftPad(r.bytes(), CURVES[curve].size) };
+}
+function publicBlob(k) {
+  if (k.kind === "ed25519") return concatBytes(sshString(utf8("ssh-ed25519")), sshString(k.pub));
+  if (k.kind === "rsa") return concatBytes(sshString(utf8("ssh-rsa")), mpint(k.e), mpint(k.n));
+  return concatBytes(sshString(utf8(ecType(k.curve))), sshString(utf8(CURVES[k.curve].ssh)), sshString(k.point));
+}
+function dsaBlob(text) {
+  const [, p, q, g2, y] = derItems(pemBody(text)).map((x) => x.body);
+  return concatBytes(sshString(utf8("ssh-dss")), mpint(p), mpint(q), mpint(g2), mpint(y));
+}
+function toPkcs8(k) {
+  const zero = der(2, new Uint8Array([0]));
+  if (k.kind === "ed25519") return ed25519Pkcs8(k.seed);
+  if (k.kind === "rsa") return der(48, zero, der(48, derOid(OID.rsa), der(5)), der(4, der(48, zero, ...[k.n, k.e, k.d, k.p, k.q, k.dp, k.dq, k.qi].map(derInt))));
+  const sec1 = der(48, der(2, new Uint8Array([1])), der(4, k.d), der(161, der(3, new Uint8Array([0]), k.point)));
+  return der(48, zero, der(48, derOid(OID.ec), derOid(CURVES[k.curve].oid)), der(4, sec1));
+}
+async function toOpenSsh(k) {
+  const blob = concatBytes(publicBlob(k));
+  const check = new Uint8Array(await crypto.subtle.digest("SHA-256", blob)).subarray(0, 4);
+  const secret = k.kind === "ed25519" ? [sshString(utf8("ssh-ed25519")), sshString(k.pub), sshString(concatBytes(k.seed, k.pub))] : k.kind === "rsa" ? [sshString(utf8("ssh-rsa")), ...[k.n, k.e, k.d, k.qi, k.p, k.q].map(mpint)] : [sshString(utf8(ecType(k.curve))), sshString(utf8(CURVES[k.curve].ssh)), sshString(k.point), mpint(k.d)];
+  let priv = concatBytes(check, check, ...secret, sshString(new Uint8Array(0)));
+  priv = concatBytes(priv, new Uint8Array((8 - priv.length % 8) % 8).map((_, i) => i + 1));
+  const none = sshString(utf8("none"));
+  return wrapPem("OPENSSH PRIVATE KEY", concatBytes(utf8(MAGIC), none, none, sshString(new Uint8Array(0)), u32(1), sshString(blob), sshString(priv)));
+}
+async function convertSshKey(text, format) {
+  const openSsh = OPENSSH_RE.test(text);
+  if (openSsh ? format === "openssh" : format === "pkcs8" && /-----BEGIN PRIVATE KEY-----/.test(text)) return text;
+  if ((await inspectSshKey(text))?.encrypted) throw new Error("This SSH key is protected with a passphrase, so its format can't be changed.");
+  let k;
+  try {
+    k = openSsh ? parseOpenSsh(text) : await parsePem(text);
+  } catch {
+    throw new Error("This isn't an SSH key OpenPassword can convert (Ed25519, RSA or ECDSA).");
+  }
+  if (format === "openssh") return toOpenSsh(k);
+  return `-----BEGIN PRIVATE KEY-----
+${toB64(toPkcs8(k)).replace(/(.{64})(?=.)/g, "$1\n")}
+-----END PRIVATE KEY-----
+`;
+}
+var u32, sshString, Reader, MAGIC, OPENSSH_RE, CURVES, OID, sameBytes, trim0, leftPad, positive, mpint, toBig, fromBig, derInt, derOid, ecType, ed25519Pkcs8, SSH_KEY_FORMATS;
 var init_ssh = __esm({
   "../../packages/core/src/ssh.ts"() {
     "use strict";
     init_encoding();
     init_crypto();
+    u32 = (n) => new Uint8Array([n >>> 24 & 255, n >>> 16 & 255, n >>> 8 & 255, n & 255]);
+    sshString = (b) => concatBytes(u32(b.length), b);
     Reader = class {
       o = 0;
       b;
@@ -6380,6 +6556,57 @@ var init_ssh = __esm({
       }
     };
     MAGIC = "openssh-key-v1\0";
+    OPENSSH_RE = /-----BEGIN OPENSSH PRIVATE KEY-----([\s\S]+?)-----END OPENSSH PRIVATE KEY-----/;
+    CURVES = {
+      "P-256": { ssh: "nistp256", size: 32, oid: [42, 134, 72, 206, 61, 3, 1, 7] },
+      "P-384": { ssh: "nistp384", size: 48, oid: [43, 129, 4, 0, 34] },
+      "P-521": { ssh: "nistp521", size: 66, oid: [43, 129, 4, 0, 35] }
+    };
+    OID = {
+      ed25519: [43, 101, 112],
+      rsa: [42, 134, 72, 134, 247, 13, 1, 1, 1],
+      ec: [42, 134, 72, 206, 61, 2, 1]
+    };
+    sameBytes = (a, b) => a.length === b.length && Array.prototype.every.call(a, (x, i) => x === b[i]);
+    trim0 = (b) => {
+      let i = 0;
+      while (i < b.length - 1 && b[i] === 0) i++;
+      return b.subarray(i);
+    };
+    leftPad = (b, n) => {
+      const v = trim0(b);
+      if (v.length > n) throw new Error("number too large");
+      return concatBytes(new Uint8Array(n - v.length), v);
+    };
+    positive = (b) => {
+      const v = trim0(b);
+      return v[0] & 128 ? concatBytes(new Uint8Array([0]), v) : v;
+    };
+    mpint = (b) => {
+      const v = trim0(b);
+      return sshString(v.length === 1 && v[0] === 0 ? new Uint8Array(0) : positive(v));
+    };
+    toBig = (b) => b.reduce((n, x) => n << 8n | BigInt(x), 0n);
+    fromBig = (n) => {
+      const h = n.toString(16);
+      return new Uint8Array((h.length % 2 ? `0${h}` : h).match(/../g).map((x) => parseInt(x, 16)));
+    };
+    derInt = (b) => der(2, positive(b));
+    derOid = (o) => der(6, new Uint8Array(o));
+    ecType = (c) => `ecdsa-sha2-${CURVES[c].ssh}`;
+    ed25519Pkcs8 = (seed) => der(48, der(2, new Uint8Array([0])), der(48, derOid(OID.ed25519)), der(4, der(4, seed)));
+    SSH_KEY_FORMATS = ["openssh", "pkcs8"];
+  }
+});
+
+// ../../packages/core/src/shares.ts
+var SHARE_HISTORY_LIMIT, addShare, endShares;
+var init_shares = __esm({
+  "../../packages/core/src/shares.ts"() {
+    "use strict";
+    SHARE_HISTORY_LIMIT = 20;
+    addShare = (shares, meta) => [meta, ...(shares ?? []).filter((s) => s.id !== meta.id)].slice(0, SHARE_HISTORY_LIMIT);
+    endShares = (shares, ids, now = Date.now()) => (shares ?? []).map((s) => ids.includes(s.id) ? { ...s, key: "", expiresAt: Math.min(s.expiresAt, now) } : s);
   }
 });
 
@@ -7111,7 +7338,9 @@ var init_src = __esm({
     init_generator();
     init_items();
     init_passkey();
+    init_password_rules();
     init_ssh();
+    init_shares();
     init_strength();
     init_totp();
     init_types();
@@ -7799,12 +8028,16 @@ function parseRef(ref) {
   if (segs.length < 3 || segs.length > 4 || segs.some((s) => !s.trim())) {
     throw invalid(`Invalid secret reference "${raw}"`, "Use opw://<vault>/<item>/<field> or opw://<vault>/<item>/<section>/<field>");
   }
-  for (const k of query.keys()) if (k !== "attribute") throw invalid(`Unknown parameter "${k}" in "${raw}"`, `Supported: ?attribute=${REF_ATTRIBUTES.join("|")}`);
+  for (const k of query.keys()) if (k !== "attribute" && k !== "ssh-format") throw invalid(`Unknown parameter "${k}" in "${raw}"`, `Supported: ?attribute=${REF_ATTRIBUTES.join("|")}, ?ssh-format=${SSH_KEY_FORMATS.join("|")}`);
   const attribute = (query.get("attribute") ?? "value").toLowerCase();
   if (!REF_ATTRIBUTES.includes(attribute)) throw invalid(`Unknown attribute "${attribute}" in "${raw}"`, `Use one of: ${REF_ATTRIBUTES.join(", ")}`);
+  const format = query.get("ssh-format")?.toLowerCase() ?? null;
+  const sshFormat = SSH_KEY_FORMATS.find((f) => f === format) ?? null;
+  if (format !== null && !sshFormat) throw invalid(`Unknown SSH key format "${format}" in "${raw}"`, `Use one of: ${SSH_KEY_FORMATS.join(", ")}`);
+  if (sshFormat && attribute !== "value") throw invalid(`"ssh-format" can't be combined with "attribute=${attribute}" in "${raw}"`);
   const [vault, item] = segs;
   const [section, field2] = segs.length === 4 ? [segs[2], segs[3]] : [null, segs[2]];
-  return { vault, item, section, field: field2, attribute, raw };
+  return { vault, item, section, field: field2, attribute, sshFormat, raw };
 }
 function expandEnv(s, env = typeof process !== "undefined" ? process.env : {}) {
   return s.replace(/\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g, (_m, a, b) => {
@@ -7882,6 +8115,10 @@ async function lookupRef(deps, ref) {
       if (!info) throw notFound(`"${field2.label}" in "${item.title}" isn't an SSH key (${ref.raw})`);
       return { item, field: field2, value: ref.attribute === "public-key" ? info.publicKey : info.fingerprint };
     }
+  }
+  if (ref.sshFormat) {
+    if (field2.type !== "sshKey" || !field2.value) throw notFound(`"${field2.label}" in "${item.title}" isn't an SSH key (${ref.raw})`);
+    return { item, field: field2, value: await convertSshKey(field2.value, ref.sshFormat).catch((e) => Promise.reject(invalid(`${e.message} (${ref.raw})`))) };
   }
   if (field2.type === "passkey") throw invalid(`"${field2.label}" is a passkey: its private key never leaves OpenPassword (${ref.raw})`);
   if (field2.type === "file") {
@@ -8924,7 +9161,7 @@ ${itemSubtitle(i)}`.toLowerCase().includes(search)) return false;
       await this.call((api) => api.createShare({ id, vaultId: item.vaultId, itemId: item.id, enc, expiresAt, oneTime, emails, tokenHash: share.tokenHash }));
       const meta = { id, createdAt: Date.now(), expiresAt, oneTime, key: share.secret, emails, v: 2 };
       try {
-        await this.change(item.id, (cur) => ({ ...cur, shares: [meta, ...(cur.shares ?? []).filter((s) => s.expiresAt > Date.now())] }));
+        await this.change(item.id, (cur) => ({ ...cur, shares: addShare(cur.shares, meta) }));
       } catch (e) {
         await this.call((api) => api.revokeShare(id)).catch(() => {
         });
@@ -8942,13 +9179,13 @@ ${itemSubtitle(i)}`.toLowerCase().includes(search)) return false;
     /** Revokes a share link of the item, or "all" of them. */
     unshare: async (q, shareId) => {
       const item = this.itemFor(await this.fresh(), q);
-      const known = (item.shares ?? []).map((s) => s.id);
+      const known = (item.shares ?? []).filter((s) => s.expiresAt > Date.now()).map((s) => s.id);
       if (shareId !== "all" && !known.includes(shareId)) throw notFound(`"${item.title}" has no share link ${shareId}.`);
       const ids = shareId === "all" ? known : [shareId];
       for (const id of ids) {
         await this.call((api) => api.revokeShare(id)).catch((e) => e instanceof OpenPasswordError && e.code === "not_found" ? void 0 : Promise.reject(e));
       }
-      if (ids.length) await this.change(item.id, (cur) => ({ ...cur, shares: (cur.shares ?? []).filter((s) => !ids.includes(s.id)) }));
+      if (ids.length) await this.change(item.id, (cur) => ({ ...cur, shares: endShares(cur.shares, ids) }));
       return ids;
     },
     /** Brings an archived or deleted item back. */

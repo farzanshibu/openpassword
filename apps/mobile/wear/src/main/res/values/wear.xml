@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+  <style name="OpwWatch" parent="@android:style/Theme.DeviceDefault">
+    <item name="android:windowBackground">@android:color/black</item>
+  </style>
+  <!-- how the phone finds this app (OpwWearBox.CAPABILITY) -->
+  <string-array name="android_wear_capabilities" translatable="false" tools:keep="@array/android_wear_capabilities">
+    <item>openpassword_watch</item>
+  </string-array>
+</resources>

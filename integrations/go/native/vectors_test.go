@@ -62,6 +62,8 @@ type vectors struct {
 	SSHKeys []struct {
 		Text                            string
 		PublicKey, Fingerprint, KeyType *string
+		Encrypted                       bool
+		OpenSSH, PKCS8                  *string
 	} `json:"sshKeys"`
 	URLs       [][3]string     `json:"urls"`
 	Categories json.RawMessage `json:"categories"`
@@ -338,7 +340,7 @@ func TestTOTPKnownAnswers(t *testing.T) {
 
 func TestSSHKeys(t *testing.T) {
 	v := load(t)
-	if len(v.SSHKeys) < 3 {
+	if len(v.SSHKeys) < 12 {
 		t.Fatal("too few SSH keys")
 	}
 	for _, c := range v.SSHKeys {
@@ -347,8 +349,14 @@ func TestSSHKeys(t *testing.T) {
 			t.Errorf("inspect %.40q: %+v", c.Text, info)
 			continue
 		}
-		if info != nil && (info.publicKey != *c.PublicKey || info.fingerprint != *c.Fingerprint || info.keyType != *c.KeyType) {
+		if info != nil && (info.publicKey != *c.PublicKey || info.fingerprint != *c.Fingerprint || info.keyType != *c.KeyType || info.encrypted != c.Encrypted) {
 			t.Errorf("inspect %.40q: %+v, want %s %s %s", c.Text, info, *c.KeyType, *c.PublicKey, *c.Fingerprint)
+		}
+		for format, want := range map[string]*string{"openssh": c.OpenSSH, "pkcs8": c.PKCS8} {
+			got, err := convertSSHKey(c.Text, format)
+			if (err != nil) != (want == nil) || want != nil && got != *want {
+				t.Errorf("%.40q as %s: %v\n%s", c.Text, format, err, got)
+			}
 		}
 	}
 }

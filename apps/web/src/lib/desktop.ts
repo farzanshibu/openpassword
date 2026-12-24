@@ -19,6 +19,8 @@ export interface DesktopVaultState {
   offline: boolean;
   /** Travel Mode is on: vaults not marked safe for travel are hidden (and must disappear everywhere at once) */
   travelMode?: boolean;
+  /** changes when SSH keys or their servers do (no names or addresses) */
+  sshHosts?: string;
 }
 
 export interface QuickAccessField {
@@ -40,6 +42,8 @@ export interface QuickAccessItem {
   favorite: boolean;
   hasWebsite: boolean;
   canFill: boolean;
+  /** why it's listed before anything was typed: it fits the app in front, or was used last on this device */
+  reason?: "front" | "recent";
   fields: QuickAccessField[];
   /** "Sign in with Google · me@gmail.com" */
   signIn?: { provider: string; name: string; color: string; account?: string; iconDomain?: string | null; ref?: string }[];
@@ -57,7 +61,8 @@ export type DesktopRequest =
   | { type: "activity" }
   | { type: "open-settings" }
   | { type: "open-item"; itemId: string }
-  | { type: "search"; query: string }
+  /** `front`: the app Quick Access was opened over, and in a browser the page's address (when that's turned on) */
+  | { type: "search"; query: string; front?: { name?: string; url?: string } }
   | { type: "field"; itemId: string; fieldId: string; use?: "copy" | "type" }
   | { type: "fill"; itemId: string }
   | { type: "website"; itemId: string }
@@ -70,6 +75,14 @@ export type DesktopRequest =
   | { type: "ssh-keys" }
   /** one private key, for a signature the person just approved in the desktop app (never cached there) */
   | { type: "ssh-private-key"; itemId: string }
+  /** public halves of all SSH keys, to compare with the key files on this computer */
+  | { type: "ssh-public-keys" }
+  /** the ssh:// addresses in items (Desktop Settings → SSH) */
+  | { type: "ssh-hosts" }
+  /** a key file the person chose to import in Desktop Settings */
+  | { type: "save-ssh-key"; title: string; privateKey: string }
+  /** items that expired or are about to; titles only when asked for */
+  | { type: "expiring"; titles?: boolean }
   /** the account key (base64), for an `opw signin` the person just approved in the desktop app */
   | { type: "cli-unlock-key"; userId: string };
 

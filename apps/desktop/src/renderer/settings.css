@@ -24,9 +24,16 @@ h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacin
 .key-head { display: flex; align-items: center; gap: 8px; }
 .key-head .t { flex: 1; font-weight: 600; font-size: 13.5px; }
 .key .mono { font-size: 11.5px; color: var(--fg2); word-break: break-all; user-select: text; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.segmented { display: inline-flex; padding: 2px; gap: 2px; border-radius: 8px; background: var(--bg-input); box-shadow: inset 0 0 0 1px var(--line); }
-.segmented button { height: 26px; font-size: 12px; background: transparent; box-shadow: none; color: var(--fg2); border-radius: 6px; padding: 0 10px; }
-.segmented button[aria-checked="true"] { background: var(--bg-pane); color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), inset 0 0 0 1px var(--line); }
+select.compact { width: auto; max-width: 48%; height: 30px; font-size: 13px; flex: none; }
+.check { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; font-size: 12.5px; line-height: 1.45; color: var(--fg2); }
+.check input { width: 15px; height: 15px; margin: 1px 0 0; flex: none; accent-color: var(--accent); box-shadow: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.chip { padding: 2px 8px; border-radius: 999px; font-size: 11.5px; background: color-mix(in srgb, var(--fg3) 14%, transparent); color: var(--fg2); }
+.chip.ok { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
+.chip.warn { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.chip.err { background: color-mix(in srgb, var(--danger) 13%, transparent); color: var(--danger); }
+.key .d { margin: 4px 0 0; }
+#terminal-error { margin-top: 8px; }
 .recorder { min-width: 150px; gap: 4px; }
 .recorder.recording { box-shadow: inset 0 0 0 2px var(--accent); color: var(--fg2); }
 #feed-error, #host-error { margin-top: 8px; }

@@ -21,7 +21,8 @@ encrypts it immediately; JavaScript never sees the native keys.
     "iosApps": ["ABCDE12345.com.example.app"],                                 // optional: from iosapp://<App ID> websites
                                                                                // (logins saved in iOS apps without a website)
     "hasPassword": true, "hasOtp": false,
-    "passkeys": [{ "credentialId": "<b64url>", "rpId": "github.com", "userName": "mia", "userHandle": "<b64url>" }],
+    "passkeys": [{ "credentialId": "<b64url>", "rpId": "github.com", "userName": "mia", "userHandle": "<b64url>",
+                   "alg": "ML-DSA-65" }],                                      // alg: post-quantum passkeys only; absent = ES256
     "signIn": [{ "provider": "google", "name": "Google", "account": "me@gmail.com" }],   // optional reminders
     "updatedAt": 1765650000000
   }]
@@ -39,9 +40,28 @@ are included.
   "password": "…", "otp": "otpauth://totp/…",
   "card": { "holder", "number", "cvv", "expMonth": "08", "expYear": "2029", "type" },
   "identity": { "firstName", "lastName", "fullName", "email", "phone", "street", "city", "state", "zip", "country", "company", "username" },
-  "passkeys": [{ "credentialId", "rpId", "userHandle", "userName", "d", "x", "y", "signCount" }]   // P-256 JWK parts, b64url
+  "passkeys": [{ "credentialId", "rpId", "userHandle", "userName", "signCount",
+                 "d", "x", "y"                    // ES256: the P-256 JWK parts, b64url
+                 | "alg": "ML-DSA-65", "seed" }]  // ML-DSA-44 / -65 / -87: the 32-byte seed (FIPS 204 ξ), b64url
 } } }
 ```
+
+Passkeys whose key is neither are left out of `meta` and `secrets`.
+
+### Passkey algorithms
+
+| | COSE | iOS (CryptoKit) | Android (Bouncy Castle, `OpwMlDsa.kt`) |
+| --- | --- | --- | --- |
+| ES256 | -7 | yes | yes (platform provider) |
+| ML-DSA-44 | -48 | no: CryptoKit doesn't have it | yes |
+| ML-DSA-65 | -49 | iOS 26+ | yes |
+| ML-DSA-87 | -50 | iOS 26+ | yes |
+
+A reader never offers a passkey it can't sign with: `OpwWebAuthn.canUse(alg)` filters the lists, the QuickType identities
+and the Credential Manager entries. A new passkey uses the first algorithm in the site's list that the device can make
+(no list: ES256). The vault stores ML-DSA keys as `privateKeyJwk: {"kty": "AKP", "alg", "pub", "priv": seed}`
+(packages/core/src/mldsa.ts). Signatures are pure ML-DSA with an empty context over
+`authenticatorData ‖ SHA-256(clientDataJSON)`. `tests/mldsa-vectors.json` (made by core) checks both readers.
 
 ## Android (modules/opw-autofill/android, `OpwStore.kt`)
 
@@ -69,7 +89,7 @@ Files in `<filesDir>/opw-autofill/`:
   (item usage for the account's reports — ids and the kind of field only; the app sends it when that account is unlocked).
   The app reads them with `takeInbound()` and deletes each one with `ackInbound([id])` only after it has saved it.
 
-## iOS (targets/autofill/OpwShared.swift, shared with the app module)
+## iOS (targets/autofill/OpwShared.swift and OpwTotp.swift, shared with the app module)
 
 | Keychain item | Access group | Protection | Used for |
 | --- | --- | --- | --- |

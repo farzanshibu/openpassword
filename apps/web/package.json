@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --experimental-strip-types --no-warnings --test ../../scripts/lib/s3.test.mjs src/server/pg-sync.test.ts",
+    "test": "node --experimental-strip-types --no-warnings --test ../../scripts/lib/s3.test.mjs src/server/pg-sync.test.ts src/lib/*.test.ts",
     "test:e2e": "node --experimental-strip-types --no-warnings tests/api.e2e.ts",
     "test:e2e:recovery": "node --experimental-strip-types --no-warnings tests/recovery.e2e.ts",
     "test:e2e:scim": "node --experimental-strip-types --no-warnings tests/scim.e2e.ts",

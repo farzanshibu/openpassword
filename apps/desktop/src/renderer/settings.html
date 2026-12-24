@@ -22,6 +22,7 @@
       <div class="card group">
         <div class="row"><div class="texts"><div class="t">Open at login</div><div class="d" id="login-desc">Start OpenPassword when you log in to this computer.</div></div><button class="switch" role="switch" id="launchAtLogin" aria-label="Open at login"></button></div>
         <div class="row"><div class="texts"><div class="t" id="tray-title">Start in the menu bar</div><div class="d">Start without opening the window. Quick Access and the SSH agent keep working.</div></div><button class="switch" role="switch" id="startInTray" aria-label="Start in the menu bar"></button></div>
+        <div class="row"><div class="texts"><div class="t">Notify me when items expire</div><div class="d">Once for each date an item alerts you about, while OpenPassword is unlocked. Notifications can show on the lock screen, so titles are left out unless you choose them.</div></div><select id="expiryNotifications" class="compact" aria-label="Notify me when items expire"><option value="off">Off</option><option value="count">Without titles</option><option value="titles">With titles</option></select></div>
         <div class="row"><div class="texts"><div class="t">Server</div><div class="d mono" id="server"></div></div><button id="change-server">Change Server…</button></div>
       </div>
     </section>
@@ -31,6 +32,7 @@
       <div class="card group">
         <div class="row"><div class="texts"><div class="t">Keyboard shortcut</div><div class="d" id="shortcut-desc">Search your vaults from any app.</div></div><button id="shortcut" class="recorder" aria-label="Quick Access shortcut"></button></div>
         <div class="row"><div class="texts"><div class="t">Press Return after filling</div><div class="d">Fill types your username, Tab and password; this also presses Return to sign in.</div></div><button class="switch" role="switch" id="fillPressEnter" aria-label="Press Return after filling"></button></div>
+        <div class="row" id="website-row" hidden><div class="texts"><div class="t">Suggest logins for the website in front</div><div class="d">Asks Safari, Chrome, Edge, Brave or Vivaldi for the address of the page you're on when Quick Access opens. macOS asks you to allow it once for each browser.</div></div><button class="switch" role="switch" id="quickAccessWebsite" aria-label="Suggest logins for the website in front"></button></div>
         <div class="row"><div class="texts"><div class="t">Fill into other apps</div><div class="d" id="access-desc"></div></div><button id="access-open" hidden>Open Settings</button></div>
       </div>
     </section>
@@ -41,8 +43,8 @@
         <div class="row"><div class="texts"><div class="t">Use the OpenPassword SSH agent</div><div class="d">Serve the SSH keys in your vaults to ssh, Git and other tools. The private keys never leave OpenPassword, and each app has to be approved.</div></div><button class="switch" role="switch" id="sshAgent" aria-label="Use the OpenPassword SSH agent"></button></div>
         <div id="ssh-on" hidden>
           <div class="row"><div class="texts"><div class="t">Status</div><div class="d" id="ssh-status"></div></div></div>
-          <div class="row"><div class="texts"><div class="t">Ask for approval</div><div class="d">Touch ID (on a Mac) or a confirmation for each app that uses a key.</div></div>
-            <div class="segmented" role="radiogroup" aria-label="Ask for approval"><button role="radio" data-approval="app">Once per app until locked</button><button role="radio" data-approval="always">Every time</button></div>
+          <div class="row"><div class="texts"><div class="t">Ask for approval</div><div class="d">Touch ID (on a Mac) or a confirmation for each app that uses a key. Approvals always end when OpenPassword locks.</div></div>
+            <select id="sshApproval" class="compact" aria-label="Ask for approval"><option value="app">Once per app until locked</option><option value="1h">Once per app for 1 hour</option><option value="4h">Once per app for 4 hours</option><option value="8h">Once per app for 8 hours</option><option value="always">Every time</option></select>
           </div>
           <div class="block">
             <div class="t">Use it from the terminal</div>
@@ -85,9 +87,69 @@
     </section>
 
     <section>
+      <h2>SSH Servers</h2>
+      <div class="card group">
+        <div class="block">
+          <div class="t">Servers in your items</div>
+          <p class="d">Addresses like ssh://git@github.com, saved with an SSH key or as the website of another item.</p>
+          <div id="hosts" class="keys"></div>
+        </div>
+        <div class="row">
+          <div class="texts"><div class="t">Open servers in</div><div class="d" id="terminal-desc"></div></div>
+          <select id="sshTerminal" class="compact" aria-label="Open servers in"><option value="default">Default terminal</option><option value="iterm">iTerm</option><option value="custom">Another terminal</option></select>
+        </div>
+        <form class="block" id="terminal-form" hidden>
+          <div class="inline"><input id="terminal-command" class="mono" placeholder="wezterm start -- {ssh}" aria-label="Terminal command" spellcheck="false" autocomplete="off" /><button type="submit">Save</button></div>
+          <p id="terminal-error" class="alert" hidden></p>
+        </form>
+        <div class="row"><div class="texts"><div class="t">Give each server its own key</div><div class="d">Writes an ssh configuration file that offers each server only the keys saved for it, so it doesn't refuse you with “Too many authentication failures”.</div><div class="d" id="host-config-status"></div></div><button class="switch" role="switch" id="sshHostConfig" aria-label="Give each server its own key"></button></div>
+        <div class="block" id="include-block" hidden>
+          <p class="d" data-i18n-skip id="include-desc"></p>
+          <div class="snippet"><pre id="include-line" class="mono"></pre><button class="sm" data-copy="include-line">Copy</button><button class="sm" id="include-add" type="button">Add It for Me…</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>SSH Keys on This Computer</h2>
+      <div class="card group">
+        <div class="row"><div class="texts"><div class="t">Check my .ssh folder</div><div class="d">Finds private keys lying there without a passphrase, old kinds of keys, and files others can read. It only looks: nothing is changed, and nothing leaves this computer.</div></div><button id="disk-check">Check Now</button></div>
+        <div class="block" id="disk-block" hidden>
+          <p class="d" id="disk-summary"></p>
+          <div id="disk-keys" class="keys"></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
       <h2>Command line</h2>
       <div class="card group">
         <div class="row"><div class="texts"><div class="t">Unlock opw with OpenPassword</div><div class="d">While OpenPassword is unlocked, approve opw signin here instead of typing your password. Every request names the program asking, and approving it gives that program access to your vaults.</div><div class="d" id="cli-status"></div></div><button class="switch" role="switch" id="cliUnlock" aria-label="Unlock opw with OpenPassword"></button></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Browsers</h2>
+      <div class="card group">
+        <div class="row"><div class="texts"><div class="t">Unlock browsers with OpenPassword</div><div class="d">Unlock the OpenPassword extension here, with Touch ID or a question, instead of typing your password in the browser. The browser locks again when this app locks.</div><div class="d" id="browser-status"></div></div><button class="switch" role="switch" id="browserUnlock" aria-label="Unlock browsers with OpenPassword"></button></div>
+        <div id="browser-on" hidden>
+          <div class="block">
+            <div class="t">Extension ID</div>
+            <p class="d">For Chrome, Edge, Brave and other Chromium-based browsers: copy the ID from the OpenPassword extension's settings. Only the extensions listed here can reach this app. Firefox needs nothing here.</p>
+            <div id="browser-ids" class="keys"></div>
+            <form class="inline" id="browser-id-form"><input id="browser-id" class="mono" placeholder="abcdefghijklmnopabcdefghijklmnop" aria-label="Extension ID" spellcheck="false" autocomplete="off" /><button type="submit">Allow</button></form>
+            <p id="browser-id-error" class="alert" hidden></p>
+          </div>
+          <div class="block">
+            <div class="head"><div class="t">Browsers on this computer</div><button id="browser-add" class="sm" type="button">Add Browser…</button></div>
+            <div id="browser-places" class="keys"></div>
+          </div>
+          <div class="block">
+            <div class="t">Connected</div>
+            <p class="d">Connect a browser in the OpenPassword extension: Settings → Unlock with the desktop app.</p>
+            <div id="browser-connected" class="keys"></div>
+          </div>
+        </div>
       </div>
     </section>
 

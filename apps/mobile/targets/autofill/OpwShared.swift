@@ -220,7 +220,11 @@ public enum OpwKeys {
 // MARK: - index model
 
 public struct IndexUrl: Codable { public let url: String; public let match: String }
-public struct IndexPasskeyRef: Codable { public let credentialId: String; public let rpId: String; public let userName: String; public let userHandle: String }
+public struct IndexPasskeyRef: Codable {
+  public let credentialId: String; public let rpId: String; public let userName: String; public let userHandle: String
+  /// post-quantum ones only ("ML-DSA-65"…); absent: ES256
+  public let alg: String?
+}
 public struct IndexSignIn: Codable { public let provider: String; public let name: String; public let account: String }
 public struct IndexEntry: Codable {
   public let id: String
@@ -255,7 +259,11 @@ public struct IdentitySecret: Codable {
 }
 public struct PasskeySecret: Codable {
   public let credentialId: String; public let rpId: String; public let userHandle: String; public let userName: String
-  public let d: String; public let x: String; public let y: String; public let signCount: Int
+  /// P-256 (ES256) JWK parts
+  public var d: String?; public var x: String?; public var y: String?
+  /// ML-DSA: "ML-DSA-65"… and its 32-byte seed
+  public var alg: String?; public var seed: String?
+  public let signCount: Int
 }
 public struct EntrySecret: Codable {
   public var password: String?
@@ -512,7 +520,7 @@ public extension Data {
   }
 }
 
-// MARK: - WebAuthn (ES256), same layout as packages/core/src/passkey.ts
+// MARK: - WebAuthn (ES256, ML-DSA), same layout as packages/core/src/passkey.ts
 
 public enum OpwWebAuthn {
   /// AAGUID d62b2362-3db1-4b38-808e-359440af1f5e (core PASSKEY_AAGUID)
@@ -546,21 +554,90 @@ public enum OpwWebAuthn {
     return d
   }
 
+  /// {1: 7, 3: alg, -1: pub} (kty AKP)
+  static func coseKey(mlDsa alg: Int, pub: Data) -> Data {
+    var d = head(5, 3)
+    for part: Data in [int(1), int(7), int(3), int(alg), int(-1), bytes(pub)] { d.append(part) }
+    return d
+  }
+
+  public static let ES256 = -7
+
+  /// The ML-DSA sets CryptoKit has, by COSE id. ML-DSA-44 isn't one of them: such a passkey stays usable in the
+  /// browser extension, but this device neither creates nor offers it.
+  static func mlDsaName(cose: Int) -> String? {
+    guard #available(iOS 26.0, macOS 26.0, *) else { return nil }
+    return [-49: "ML-DSA-65", -50: "ML-DSA-87"][cose]
+  }
+
+  /// Whether this device can sign with a stored passkey (nil: ES256).
+  public static func canUse(alg: String?) -> Bool {
+    guard let alg else { return true }
+    return [-49, -50].contains { mlDsaName(cose: $0) == alg }
+  }
+
+  /// The site's first algorithm this device can make a passkey with; nil for none. No list means ES256.
+  public static func pickAlgorithm(_ wanted: [Int]) -> Int? {
+    wanted.isEmpty ? ES256 : wanted.first { $0 == ES256 || mlDsaName(cose: $0) != nil }
+  }
+
+  @available(iOS 26.0, macOS 26.0, *)
+  static func mlDsaPublicKey(_ alg: String, seed: Data) throws -> Data {
+    alg == "ML-DSA-87"
+      ? try MLDSA87.PrivateKey(seedRepresentation: seed, publicKey: nil).publicKey.rawRepresentation
+      : try MLDSA65.PrivateKey(seedRepresentation: seed, publicKey: nil).publicKey.rawRepresentation
+  }
+
+  @available(iOS 26.0, macOS 26.0, *)
+  static func mlDsaSign(_ alg: String, seed: Data, _ message: Data) throws -> Data {
+    switch alg {
+    case "ML-DSA-65": return try MLDSA65.PrivateKey(seedRepresentation: seed, publicKey: nil).signature(for: message)
+    case "ML-DSA-87": return try MLDSA87.PrivateKey(seedRepresentation: seed, publicKey: nil).signature(for: message)
+    default: throw OpwError.crypto(L("This device can't use this kind of passkey."))
+    }
+  }
+
+  static func randomBytes(_ n: Int) -> Data {
+    var d = Data(count: n)
+    _ = d.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, n, $0.baseAddress!) }
+    return d
+  }
+
   public struct Created {
     public let credentialId: Data
     public let attestationObject: Data
     public let secret: PasskeySecret
+    public let privateKeyJwk: [String: String]
     public let publicKeyCose: Data
   }
 
   /// authenticatorMakeCredential with "none" attestation; backup-eligible + backed-up like other synced providers.
-  public static func create(rpId: String, userName: String, userHandle: Data) -> Created {
-    let key = P256.Signing.PrivateKey()
-    let raw = key.publicKey.rawRepresentation // x ‖ y
-    let x = raw.prefix(32), y = raw.suffix(32)
-    var credId = Data(count: 16)
-    _ = credId.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 16, $0.baseAddress!) }
-    let cose = coseKey(x: Data(x), y: Data(y))
+  /// `alg`: from pickAlgorithm.
+  public static func create(rpId: String, userName: String, userHandle: Data, alg: Int = ES256) throws -> Created {
+    let credId = randomBytes(16)
+    var secret = PasskeySecret(credentialId: credId.base64url, rpId: rpId, userHandle: userHandle.base64url, userName: userName, signCount: 0)
+    let cose: Data
+    // what the vault stores (packages/core PasskeyData.privateKeyJwk)
+    let jwk: [String: String]
+    if alg != ES256, let name = mlDsaName(cose: alg), #available(iOS 26.0, macOS 26.0, *) {
+      let seed = randomBytes(32)
+      let pub = try mlDsaPublicKey(name, seed: seed)
+      cose = coseKey(mlDsa: alg, pub: pub)
+      secret.alg = name
+      secret.seed = seed.base64url
+      jwk = ["kty": "AKP", "alg": name, "pub": pub.base64url, "priv": seed.base64url]
+    } else {
+      guard alg == ES256 else { throw OpwError.crypto(L("This device can't use this kind of passkey.")) }
+      let key = P256.Signing.PrivateKey()
+      let raw = key.publicKey.rawRepresentation // x ‖ y
+      let x = Data(raw.prefix(32)), y = Data(raw.suffix(32))
+      cose = coseKey(x: x, y: y)
+      let d = key.rawRepresentation.base64url
+      secret.d = d
+      secret.x = x.base64url
+      secret.y = y.base64url
+      jwk = ["kty": "EC", "crv": "P-256", "x": x.base64url, "y": y.base64url, "d": d]
+    }
     var attested = aaguid
     attested.append(contentsOf: [UInt8(credId.count >> 8), UInt8(credId.count & 0xff)])
     attested.append(credId)
@@ -569,87 +646,21 @@ public enum OpwWebAuthn {
     // {"fmt": "none", "attStmt": {}, "authData": …}
     var att = head(5, 3)
     for part: Data in [text("fmt"), text("none"), text("attStmt"), head(5, 0), text("authData"), bytes(authData)] { att.append(part) }
-    let secret = PasskeySecret(credentialId: credId.base64url, rpId: rpId, userHandle: userHandle.base64url, userName: userName,
-                               d: key.rawRepresentation.base64url, x: Data(x).base64url, y: Data(y).base64url, signCount: 0)
-    return Created(credentialId: credId, attestationObject: att, secret: secret, publicKeyCose: cose)
+    return Created(credentialId: credId, attestationObject: att, secret: secret, privateKeyJwk: jwk, publicKeyCose: cose)
   }
 
   public struct Assertion { public let authenticatorData: Data; public let signature: Data }
 
   public static func assert(_ p: PasskeySecret, clientDataHash: Data) throws -> Assertion {
-    guard let d = Data(base64url: p.d) else { throw OpwError.crypto("bad passkey key") }
-    let key = try P256.Signing.PrivateKey(rawRepresentation: d)
     let authData = authenticatorData(rpId: p.rpId, flags: UP | UV | BE | BS, signCount: UInt32(max(0, p.signCount)))
-    let sig = try key.signature(for: authData + clientDataHash)
+    if let alg = p.alg {
+      guard canUse(alg: alg), #available(iOS 26.0, macOS 26.0, *) else { throw OpwError.crypto(L("This device can't use this kind of passkey.")) }
+      guard let seed = Data(base64url: p.seed ?? ""), seed.count == 32 else { throw OpwError.crypto("bad passkey key") }
+      return Assertion(authenticatorData: authData, signature: try mlDsaSign(alg, seed: seed, authData + clientDataHash))
+    }
+    guard let d = Data(base64url: p.d ?? "") else { throw OpwError.crypto("bad passkey key") }
+    let sig = try P256.Signing.PrivateKey(rawRepresentation: d).signature(for: authData + clientDataHash)
     return Assertion(authenticatorData: authData, signature: sig.derRepresentation)
-  }
-}
-
-// MARK: - TOTP (RFC 6238), same rules as packages/core/src/totp.ts
-
-public enum OpwTotp {
-  static func base32(_ s: String) -> Data? {
-    let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
-    var bits = 0, value = 0
-    var out = Data()
-    for ch in s.uppercased() where !" =-".contains(ch) {
-      guard let idx = alphabet.firstIndex(of: ch) else { return nil }
-      value = (value << 5) | idx
-      bits += 5
-      if bits >= 8 {
-        out.append(UInt8((value >> (bits - 8)) & 0xff))
-        bits -= 8
-      }
-    }
-    return out
-  }
-
-  public static func code(_ input: String, at date: Date = Date()) -> (code: String, remaining: Int)? {
-    var secret = input.trimmingCharacters(in: .whitespaces)
-    var digits = 6, period = 30, alg = "SHA1", steam = false
-    if secret.lowercased().hasPrefix("steam://") {
-      secret = String(secret.dropFirst("steam://".count))
-      if secret.hasSuffix("/") { secret.removeLast() }
-      steam = true
-    } else if secret.lowercased().hasPrefix("otpauth://"), let comps = URLComponents(string: secret) {
-      let items = comps.queryItems ?? []
-      func q(_ n: String) -> String? { items.first { $0.name.lowercased() == n }?.value }
-      secret = q("secret") ?? ""
-      digits = Int(q("digits") ?? "") ?? 6
-      period = Int(q("period") ?? "") ?? 30
-      // Steam's own setup links say nothing but the issuer; other apps add encoder=steam
-      let label = comps.path.hasPrefix("/") ? String(comps.path.dropFirst()) : comps.path
-      var issuer = q("issuer") ?? ""
-      if issuer.isEmpty, let colon = label.firstIndex(of: ":") { issuer = String(label[..<colon]) }
-      steam = q("encoder")?.lowercased() == "steam" || issuer.lowercased() == "steam"
-      alg = (q("algorithm") ?? "SHA1").uppercased().replacingOccurrences(of: "-", with: "")
-    }
-    guard let key = base32(secret), key.count >= 5, period > 0 else { return nil }
-    let t = Int(date.timeIntervalSince1970)
-    var counter = UInt64(t / period).bigEndian
-    let msg = Data(bytes: &counter, count: 8)
-    let sk = SymmetricKey(data: key)
-    let mac: Data
-    switch alg {
-    case "SHA256": mac = Data(HMAC<SHA256>.authenticationCode(for: msg, using: sk))
-    case "SHA512": mac = Data(HMAC<SHA512>.authenticationCode(for: msg, using: sk))
-    default: mac = Data(HMAC<Insecure.SHA1>.authenticationCode(for: msg, using: sk))
-    }
-    let off = Int(mac[mac.count - 1] & 0x0f)
-    let bin = (UInt32(mac[off] & 0x7f) << 24) | (UInt32(mac[off + 1]) << 16) | (UInt32(mac[off + 2]) << 8) | UInt32(mac[off + 3])
-    if steam {
-      let alphabet = Array("23456789BCDFGHJKMNPQRTVWXY")
-      var left = Int(bin), out = ""
-      for _ in 0..<5 {
-        out.append(alphabet[left % alphabet.count])
-        left /= alphabet.count
-      }
-      return (out, period - (t % period))
-    }
-    var mod: UInt32 = 1
-    for _ in 0..<digits { mod *= 10 }
-    let code = String(bin % mod)
-    return (String(repeating: "0", count: max(0, digits - code.count)) + code, period - (t % period))
   }
 }
 

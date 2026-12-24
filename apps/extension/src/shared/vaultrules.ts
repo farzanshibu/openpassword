@@ -5,15 +5,17 @@
 import { isConcealedField, vaultCan, type Field, type Item, type Vault } from "@openpassword/core";
 import { HIDDEN_VALUE } from "./messages.ts";
 
-type VaultLike = Pick<Vault, "id" | "type"> & { permissions?: number | null; permission?: Vault["permission"] | null };
+type VaultLike = Pick<Vault, "id"> & { type: string } & { permissions?: number | null; permission?: Vault["permission"] | null };
 
 /**
  * Where new items go (logins, cards, addresses, passkeys, sign-in methods): the first vault where I can create
  * items — Personal first, as synced vaults are sorted. Null when there's none: a guest's only vault, or vaults
- * shared view-only. Guests have no Personal vault at all.
+ * shared view-only. Guests have no Personal vault at all. `preferred` (Settings → Default vault) comes first while
+ * it's there and takes new items.
  */
-export function saveVaultOf<V extends VaultLike>(vaults: readonly V[]): V | null {
-  return vaults.find((v) => vaultCan(v, "create_items")) ?? null;
+export function saveVaultOf<V extends VaultLike>(vaults: readonly V[], preferred?: string | null): V | null {
+  const can = vaults.filter((v) => vaultCan(v, "create_items"));
+  return can.find((v) => v.id === preferred) ?? can[0] ?? null;
 }
 
 /**

@@ -5,19 +5,20 @@
  * Key items needs the web app's `ssh-keys` / `ssh-private-key` answers (see README); everything else is the real
  * path: the Desktop Settings switch, the vault's lock state, the agent protocol, key parsing and signing, the
  * approval prompt (OPENPASSWORD_DESKTOP_TEST_SSH_APPROVAL replaces the Touch ID / dialog prompt), remembered approvals,
- * the configuration file, per-host public keys and the activity log.
+ * the configuration file, per-host public keys and the activity log. Also servers from items (terminal, ssh-config,
+ * Include), the check of private keys on disk, expiry notifications and Quick Access suggestions.
  *
  * OPENPASSWORD_TEST_OLD_WEB=1: the server build predates vault names in the `ssh-keys` answer.
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { ElectronApplication, Page } from "playwright";
-import { newItem } from "../../../packages/core/src/index.ts";
-import { SERVER, TEST_TMP, addItemsTo, createAccount, hook, launch, sleep, windowMatching, type TestAccount } from "./fixtures.ts";
+import { newItem, newWebsite } from "../../../packages/core/src/index.ts";
+import { SERVER, TEST_TMP, addItemsTo, createAccount, fetchItems, hook, launch, sleep, windowMatching, type TestAccount } from "./fixtures.ts";
 
 const has = (cmd: string) => spawnSync("/bin/sh", ["-c", `command -v ${cmd}`]).status === 0;
 const skip = process.platform === "win32" ? "Unix sockets only" : !has("ssh-keygen") || !has("ssh-add") || !has("git") ? "needs OpenSSH and git" : false;
@@ -31,6 +32,7 @@ let sock: string;
 let sshd: ChildProcess | null = null;
 let sshdPort = "";
 let opwHome = "";
+let sshHome = "";
 
 const keys: Record<string, string> = {};
 const env = () => ({ ...process.env, SSH_AUTH_SOCK: sock, GIT_CONFIG_NOSYSTEM: "1", HOME: work });
@@ -54,6 +56,9 @@ describe("SSH agent", { skip }, () => {
       execFileSync("ssh-keygen", [...args, "-q", "-N", "", "-C", `${name}@opw-test`, "-f", path.join(work, name)]);
       keys[name] = path.join(work, name);
     }
+    sshHome = path.join(work, "dot-ssh");
+    mkdirSync(sshHome, { mode: 0o700 });
+    sshdPort = has("/usr/sbin/sshd") ? String(20000 + Math.floor(Math.random() * 20000)) : "";
     a = await createAccount();
     // real SSH Key items in the vault: the agent gets public keys and (per approved signature) private keys from the
     // vault page through the desktop bridge
@@ -62,10 +67,18 @@ describe("SSH agent", { skip }, () => {
         const it = newItem("SSH_KEY", vaultId, userId);
         it.title = title;
         it.sections = it.sections.map((s) => ({ ...s, fields: s.fields.map((f) => (f.type === "sshKey" ? { ...f, value: readFileSync(file, "utf8") } : f)) }));
+        // the servers each key is for, and addresses someone else could have put into a shared item
+        it.websites = (title === "Old server (RSA)" ? [`ssh://${os.userInfo().username}@127.0.0.1:${sshdPort || 22}`] : title.startsWith("GitHub") ? ["ssh://git@github.com", "ssh://-oProxyCommand=touch%20x", "ssh://a;b", "ssh://h\nHost *"] : []).map((u) => newWebsite(u));
         return it;
       }),
     );
-    ({ app } = await launch({ env: { OPENPASSWORD_DESKTOP_TEST_SSH_SOCKET: sock, OPENPASSWORD_DESKTOP_TEST_SSH_APPROVAL: "approve-remember", OPENPASSWORD_DESKTOP_TEST_SSH_UNLOCK_WAIT_MS: "1500", OPENPASSWORD_DESKTOP_TEST_HOME: opwHome } }));
+    await addItemsTo(a, (vaultId, userId) => {
+      const server = { ...newItem("SERVER", vaultId, userId), title: "Database host", websites: [newWebsite("ssh://db.example")] };
+      const visa = { ...newItem("SECURE_NOTE", vaultId, userId), title: "Visa for Japan" };
+      visa.sections[0].fields.push({ id: "exp", type: "date", label: "valid until", value: new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), alertDays: 60 });
+      return [server, visa];
+    });
+    ({ app } = await launch({ env: { OPENPASSWORD_DESKTOP_TEST_SSH_SOCKET: sock, OPENPASSWORD_DESKTOP_TEST_SSH_APPROVAL: "approve-remember", OPENPASSWORD_DESKTOP_TEST_SSH_UNLOCK_WAIT_MS: "1500", OPENPASSWORD_DESKTOP_TEST_HOME: opwHome, OPENPASSWORD_DESKTOP_TEST_SSH_DIR: sshHome } }));
     const setup = await windowMatching(app, (u) => u.endsWith("/renderer/setup.html"));
     await setup.fill("#server", SERVER);
     await setup.click("#server-go");
@@ -151,8 +164,7 @@ describe("SSH agent", { skip }, () => {
     const d = mkdtempSync(path.join(TEST_TMP, "opw-sshd-"));
     execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", path.join(d, "hostkey")]);
     writeFileSync(path.join(d, "authorized_keys"), readFileSync(`${keys.rsa}.pub`), { mode: 0o600 });
-    const port = String(20000 + Math.floor(Math.random() * 20000));
-    sshdPort = port;
+    const port = sshdPort;
     writeFileSync(
       path.join(d, "sshd_config"),
       [`Port ${port}`, "ListenAddress 127.0.0.1", `HostKey ${d}/hostkey`, `AuthorizedKeysFile ${d}/authorized_keys`, `PidFile ${d}/sshd.pid`, "UsePAM no", "StrictModes no", "PasswordAuthentication no", "KbdInteractiveAuthentication no"].join("\n") + "\n",
@@ -266,6 +278,172 @@ describe("SSH agent", { skip }, () => {
       const log = await hook<{ key: string }[]>(app, "sshActivity");
       assert.deepEqual([...new Set(log.map((x) => x.key))], ["Old server (RSA)"], "only that key was offered and used");
     }
+  });
+
+  const settingsPage = () => windowMatching(app, (u) => u.endsWith("/renderer/settings.html"));
+  const shot = async (page: Page, name: string, selector: string) => {
+    if (!SHOTS) return;
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.locator(selector).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(SHOTS, `${name}-${scheme}.png`) });
+    }
+    await page.emulateMedia({ colorScheme: null });
+  };
+
+  test("servers from items: opened in a terminal, hostile addresses never listed", async () => {
+    const prefs = await settingsPage();
+    await prefs.waitForFunction(() => document.querySelectorAll("#hosts .key").length === 3);
+    assert.deepEqual((await prefs.locator("#hosts .mono").allTextContents()).sort(), [`ssh://${os.userInfo().username}@127.0.0.1:${sshdPort || 22}`, "ssh://db.example", "ssh://git@github.com"].sort());
+    await prefs.getByRole("button", { name: "Open ssh://git@github.com" }).click();
+    let plan: { command: string; args: string[] } | null = null;
+    for (let i = 0; i < 40 && !(plan = await hook(app, "lastTerminalPlan")); i++) await sleep(100);
+    if (process.platform === "darwin") assert.deepEqual(plan, { command: "/usr/bin/open", args: ["-b", "com.apple.Terminal", "ssh://git@github.com"] });
+    // the person's own terminal: a command line of separate words
+    await prefs.selectOption("#sshTerminal", "custom");
+    await prefs.fill("#terminal-command", "sh -c '{ssh} x'");
+    await prefs.click("#terminal-form button");
+    await prefs.waitForSelector("#terminal-error:not([hidden])");
+    await prefs.fill("#terminal-command", "wezterm start -- {ssh}");
+    await prefs.click("#terminal-form button");
+    await prefs.waitForSelector("#terminal-error", { state: "hidden" });
+    await prefs.getByRole("button", { name: "Open ssh://git@github.com" }).click();
+    for (let i = 0; i < 40 && plan?.command !== "wezterm"; i++, plan = await hook(app, "lastTerminalPlan")) await sleep(100);
+    assert.deepEqual(plan!.args.slice(0, 3), ["start", "--", "ssh"]);
+    assert.deepEqual(plan!.args.slice(-4), ["-l", "git", "--", "github.com"]);
+    assert.ok(plan!.args.includes("-oIdentitiesOnly=yes"));
+    await shot(prefs, "ssh-servers", "#terminal-form");
+  });
+
+  test("each server gets its own key: the file, the Include line (asked, with a backup), a real login", async () => {
+    const prefs = await settingsPage();
+    const file = path.join(opwHome, "ssh-config");
+    await prefs.click("#sshHostConfig");
+    for (let i = 0; i < 50 && !existsSync(file); i++) await sleep(100);
+    const text = readFileSync(file, "utf8");
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+    assert.match(text, /^Host github\.com\n  User git\n/m);
+    assert.ok(!text.includes("db.example"), "no key is saved with that one");
+    if (sshdPort) {
+      const r = run("ssh", ["-F", file, "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "BatchMode=yes", "-o", "LogLevel=ERROR", "127.0.0.1", "echo own-key"]);
+      assert.equal(r.stdout.trim(), "own-key", r.stderr);
+    }
+    const config = path.join(sshHome, "config");
+    writeFileSync(config, "Host *\n  ServerAliveInterval 30\n", { mode: 0o640 });
+    // not without asking
+    await app.evaluate(() => void (process.env.OPENPASSWORD_DESKTOP_TEST_SSH_INCLUDE = "deny"));
+    await prefs.click("#include-add");
+    await sleep(500);
+    assert.equal(readFileSync(config, "utf8"), "Host *\n  ServerAliveInterval 30\n");
+    await app.evaluate(() => void (process.env.OPENPASSWORD_DESKTOP_TEST_SSH_INCLUDE = "approve"));
+    await prefs.click("#include-add");
+    await prefs.waitForSelector("#include-add", { state: "hidden" });
+    assert.match(readFileSync(config, "utf8"), /^# .*\nInclude .*ssh-config\n\nHost \*\n  ServerAliveInterval 30\n$/);
+    assert.equal(statSync(config).mode & 0o777, 0o640);
+    const backup = readdirSync(sshHome).find((n) => n.startsWith("config.before-openpassword-"))!;
+    assert.equal(readFileSync(path.join(sshHome, backup), "utf8"), "Host *\n  ServerAliveInterval 30\n");
+    await shot(prefs, "ssh-config", "#include-block");
+    await prefs.click("#sshHostConfig");
+    for (let i = 0; i < 50 && existsSync(file); i++) await sleep(100);
+    assert.ok(!existsSync(file), "turned off: our file goes");
+  });
+
+  test("a link isn't written through", async () => {
+    const prefs = await settingsPage();
+    await prefs.click("#sshHostConfig");
+    await prefs.waitForSelector("#include-block:not([hidden])");
+    const config = path.join(sshHome, "config");
+    const target = path.join(work, "dotfiles-config");
+    writeFileSync(target, "Host x\n");
+    rmSync(config);
+    symlinkSync(target, config);
+    await prefs.waitForTimeout(400);
+    await prefs.evaluate(() => (document.getElementById("include-add") as HTMLButtonElement).click());
+    await prefs.getByText(/is a link to another file/).waitFor();
+    assert.equal(readFileSync(target, "utf8"), "Host x\n");
+    rmSync(config);
+    await prefs.click("#sshHostConfig");
+  });
+
+  test("private keys in ~/.ssh: found when asked, imported on a click, files left alone", async () => {
+    const prefs = await settingsPage();
+    execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "laptop key", "-f", path.join(sshHome, "id_new")]);
+    execFileSync("ssh-keygen", ["-q", "-t", "rsa", "-b", "2048", "-N", "a passphrase", "-f", path.join(sshHome, "id_locked")]);
+    writeFileSync(path.join(sshHome, "id_known"), readFileSync(keys.ed25519), { mode: 0o644 });
+    symlinkSync(keys.rsa, path.join(sshHome, "elsewhere"));
+    assert.equal(await prefs.locator("#disk-block").isVisible(), false, "nothing is looked at before it's asked for");
+    await prefs.click("#disk-check");
+    const row = (name: string) => prefs.locator("#disk-keys .key", { has: prefs.getByText(name, { exact: true }) });
+    await row("id_new").waitFor();
+    assert.match((await row("id_known").textContent())!, /No passphrase.*Others on this computer can read it.*In your vault/);
+    assert.match((await row("id_locked").textContent())!, /Has a passphrase.*Shorter than/);
+    assert.match((await prefs.textContent("#disk-summary"))!, /3 private keys, 2 without a passphrase.*elsewhere/);
+    assert.ok(!(await prefs.content()).includes("PRIVATE KEY"));
+    await shot(prefs, "ssh-disk", "#disk-keys");
+    await row("id_new").getByRole("button").click();
+    await prefs.waitForFunction(() => /In your vault/.test([...document.querySelectorAll("#disk-keys .key")].find((k) => /id_new/.test(k.textContent!))?.textContent ?? ""));
+    const saved = (await fetchItems(a)).find((i) => i.title === "laptop key")!;
+    assert.equal(saved.category, "SSH_KEY");
+    assert.equal(saved.sections.flatMap((x) => x.fields).find((f) => f.type === "sshKey")!.value, readFileSync(path.join(sshHome, "id_new"), "utf8"));
+    assert.ok(existsSync(path.join(sshHome, "id_new")));
+  });
+
+  test("time-limited approvals: asked again once the time is over", async () => {
+    const prefs = await settingsPage();
+    await app.evaluate(() => void Object.assign(process.env, { OPENPASSWORD_DESKTOP_TEST_SSH_APPROVAL: "approve-remember", OPENPASSWORD_DESKTOP_TEST_SSH_HOUR_MS: "3000" }));
+    await prefs.selectOption("#sshApproval", "1h");
+    await sleep(400);
+    const asked = async () => (await hook<unknown[]>(app, "sshApprovals")).length;
+    const sign = () => assert.equal(run("ssh-keygen", ["-Y", "sign", "-n", "file", "-f", `${keys.ecdsa}.pub`, path.join(work, "allowed_signers")], { input: "y\n" }).status, 0);
+    const before = await asked();
+    sign();
+    sign();
+    assert.equal(await asked(), before + 1);
+    await sleep(3200);
+    sign();
+    assert.equal(await asked(), before + 2);
+    await prefs.selectOption("#sshApproval", "app");
+  });
+
+  test("expiry notifications: off by default, without titles unless chosen, once", async () => {
+    const prefs = await settingsPage();
+    const shown = () => hook<{ title: string; body: string }[]>(app, "expiryNotices");
+    await hook(app, "checkExpiring");
+    assert.deepEqual(await shown(), []);
+    await prefs.selectOption("#expiryNotifications", "count");
+    for (let i = 0; i < 50 && !(await shown()).length; i++) await sleep(100);
+    assert.equal((await shown())[0].title, "1 item needs attention");
+    assert.ok(!JSON.stringify(await shown()).includes("Visa for Japan"));
+    await hook(app, "checkExpiring");
+    assert.equal((await shown()).length, 1, "not again");
+    await prefs.selectOption("#expiryNotifications", "off");
+    await prefs.selectOption("#expiryNotifications", "titles");
+    for (let i = 0; i < 50 && (await shown()).length < 2; i++) await sleep(100);
+    assert.match((await shown())[1].body, /Visa for Japan/);
+    await shot(prefs, "desktop-settings-top", "main");
+  });
+
+  test("Quick Access lists what fits the app or website in front first, then what was used last", async () => {
+    const qa = await windowMatching(app, (u) => u.endsWith("/renderer/quick-access.html"));
+    const first = async (front: object | null) => {
+      await hook(app, "setTestFront", front);
+      await hook(app, "hideQuickAccess");
+      await hook(app, "showQuickAccess");
+      await qa.waitForTimeout(700);
+      const li = qa.locator("#list li").first();
+      return [(await li.locator(".title").textContent())!, await qa.locator(".suggested").count()] as const;
+    };
+    await qa.keyboard.press("ArrowDown").catch(() => {});
+    assert.deepEqual(await first({ name: "Google Chrome", url: "https://login.gitforge.test/x?y" }), ["GitforgeSuggested", 1]);
+    assert.match((await qa.locator("#list li.sel").textContent())!, /^GGitforge|^Gitforge/, "Return acts on the suggestion");
+    if (SHOTS) await qa.screenshot({ path: path.join(SHOTS, "quick-access-suggested.png") });
+    assert.deepEqual(await first({ name: "Acme" }), ["Acme CorpSuggested", 1]);
+    assert.equal((await first({ name: "Google Chrome", url: "https://notgitforge.test.evil.example" }))[1], 0);
+    await main.evaluate(() => void (location.hash = "#/AllItems"));
+    await main.locator("[data-item-row]", { hasText: "Travel Visa" }).click();
+    await sleep(1200);
+    assert.deepEqual(await first({}), ["Travel Visa", 0]);
+    await hook(app, "hideQuickAccess");
   });
 
   test("turning it off removes the socket", async () => {

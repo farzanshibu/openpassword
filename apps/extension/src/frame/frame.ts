@@ -2,7 +2,8 @@
  * OpenPassword's UI inside web pages: an extension page shown in an iframe the content script places over the
  * page (frame.html#<session>), so the page can't read it, restyle it or send it events — the inline menu,
  * save / update prompts and passkey dialogs. The same page is the confirmation window for filling a card
- * or identity (frame.html?confirm=<id>, opened with windows.create).
+ * or identity, for "Ask before filling" and for the browser's sign-in pop-up (frame.html?confirm=<id>, opened with
+ * windows.create), and the window that connects this browser to the desktop app (frame.html?desktop=1).
  *
  * What to show comes from the background (ui:get); choices go back to it (ui:result) with whether this
  * frame could verify it was fully visible and on top (IntersectionObserver v2: opacity, filters, transforms
@@ -13,13 +14,14 @@
  * handled below (Escape hands the focus back to the page's field). Rows are buttons with listbox / option
  * roles, dialogs have role="dialog" and a label, for screen readers.
  */
-import { send, type UiResult, type UiRow, type UiSpec } from "../shared/messages.ts";
+import { send, type ConfirmView, type DesktopPairView, type UiResult, type UiRow, type UiSpec } from "../shared/messages.ts";
 import { UI_CSS, h, icon, logo } from "../content/ui.ts";
 import { t } from "@openpassword/core/i18n/index";
 import { initI18n } from "../shared/i18n.ts";
 
 const params = new URLSearchParams(location.search);
 const confirmId = params.get("confirm");
+const desktop = params.has("desktop");
 const sid = location.hash.slice(1);
 
 const style = document.createElement("style");
@@ -33,6 +35,8 @@ body > .vars { background: var(--bg); min-height: 100vh; }
 .menu { max-height: 338px; overflow: auto; }
 .row:focus-visible, .btn:focus-visible, .x:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .confirm { padding: 18px; }
+.confirm .choices { max-height: 190px; }
+.pair { font: 600 30px/1.3 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .06em; text-align: center; margin: 14px 0; }
 .confirm .origins { margin-top: 8px; color: var(--fg2); font-size: 12px; word-break: break-all; }
 `;
 document.head.append(style);
@@ -304,31 +308,107 @@ async function startConfirm(cid: string) {
     root.replaceChildren(h("div", { class: "card confirm" }, h("div", { class: "card-title" }, t("This request has expired."))));
     return;
   }
-  const isCard = d.kind === "card";
-  const what = isCard ? t("card") : t("identity");
+  const { title, sub, what } = confirmText(d);
+  let choice = d.choices?.[0]?.id;
+  const list = d.choices?.length
+    ? h("div", { class: "choices", role: "radiogroup", "aria-label": t("Login") }, ...d.choices.map((c) =>
+        h("button", { class: c.id === choice ? "row choice sel" : "row choice", role: "radio", "data-c": c.id, "aria-checked": String(c.id === choice) }, h("div", { class: "avatar" }, (c.title[0] ?? "?").toUpperCase()), h("div", { class: "txt" }, h("div", { class: "t1" }, c.title), c.sub ? h("div", { class: "t2" }, c.sub) : null)),
+      ))
+    : null;
+  const rows = Array.from(list?.children ?? []) as HTMLElement[];
+  const pick = (b: HTMLElement) => {
+    choice = b.dataset.c;
+    for (const r of rows) {
+      r.classList.toggle("sel", r === b);
+      r.setAttribute("aria-checked", String(r === b));
+    }
+    b.focus();
+  };
+  rows.forEach((b, i) => {
+    b.addEventListener("click", () => pick(b));
+    b.addEventListener("keydown", (e) => {
+      const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      pick(rows[(i + step + rows.length) % rows.length]);
+    });
+  });
   const card = h(
     "div",
-    { class: "card confirm", role: "dialog", "aria-label": isCard ? t("Fill card") : t("Fill identity") },
-    h("div", { class: "card-head" }, logo(28), h("div", { class: "txt" }, h("div", { class: "card-title" }, isCard ? t("Fill card on {host}?", { host: d.host }) : t("Fill identity on {host}?", { host: d.host })), h("div", { class: "card-sub" }, t("OpenPassword couldn't check that its menu was fully visible on the page, so it asks here.")))),
-    h("div", { class: "kv" }, h("div", {}, h("span", { class: "k" }, what), h("span", { class: "v" }, d.title)), d.subtitle ? h("div", {}, h("span", { class: "k" }, t("details")), h("span", { class: "v" }, d.subtitle)) : null),
-    h("div", { class: "origins" }, t("Fills fields on: {sites}", { sites: d.origins.join(", ") || d.host })),
-    h("div", { class: "actions" }, h("button", { class: "btn", "data-a": "cancel" }, t("Cancel")), h("button", { class: "btn primary", "data-a": "fill", autofocus: "" }, t("Fill"))),
+    { class: "card confirm", role: "dialog", "aria-label": title },
+    h("div", { class: "card-head" }, logo(28), h("div", { class: "txt" }, h("div", { class: "card-title" }, title), h("div", { class: "card-sub" }, sub))),
+    list ?? h("div", { class: "kv" }, h("div", {}, h("span", { class: "k" }, what), h("span", { class: "v" }, d.title)), d.subtitle ? h("div", {}, h("span", { class: "k" }, d.kind === "login" ? t("username") : t("details")), h("span", { class: "v" }, d.subtitle)) : null),
+    h("div", { class: "origins" }, (d.kind === "signin" ? t("Sends it to: {sites}", { sites: d.origins.join(", ") }) : t("Fills fields on: {sites}", { sites: d.origins.join(", ") || d.host }))),
+    h("div", { class: "actions" }, h("button", { class: "btn", "data-a": "cancel" }, t("Cancel")), h("button", { class: "btn primary", "data-a": "fill" }, d.kind === "signin" ? t("Sign in") : t("Fill"))),
   );
   root.replaceChildren(card);
+  // the window can open while someone is typing in the page: keys and clicks of the first moment aren't an answer
+  const shown = performance.now();
   const done = async (ok: boolean) => {
-    await send("ui:confirm", { cid, ok }).catch(() => {});
+    if (ok && performance.now() - shown < 500) return;
+    await send("ui:confirm", { cid, ok, choice }).catch(() => {});
     window.close();
   };
-  card.querySelector<HTMLButtonElement>('[data-a="fill"]')!.addEventListener("click", () => void done(true));
+  card.querySelector<HTMLButtonElement>('[data-a="fill"]')!.addEventListener("click", (e) => e.isTrusted && void done(true));
   card.querySelector<HTMLButtonElement>('[data-a="cancel"]')!.addEventListener("click", () => void done(false));
   document.addEventListener("keydown", (e) => e.key === "Escape" && void done(false));
   card.querySelector<HTMLButtonElement>('[data-a="fill"]')!.focus();
+}
+
+function confirmText(d: ConfirmView): { title: string; sub: string; what: string } {
+  const covered = t("OpenPassword couldn't check that its menu was fully visible on the page, so it asks here.");
+  const setting = t("You asked OpenPassword to check with you before filling. You can change this in its settings.");
+  if (d.kind === "signin") return { title: t("Sign in to {host}?", { host: d.host }), sub: t("This website asks for a login in your browser's own sign-in window. Cancel to type one there instead."), what: "" };
+  const sub = d.why === "covered" ? covered : setting;
+  if (d.kind === "login") return { title: t("Fill login on {host}?", { host: d.host }), sub, what: t("login") };
+  return d.kind === "card" ? { title: t("Fill card on {host}?", { host: d.host }), sub, what: t("card") } : { title: t("Fill identity on {host}?", { host: d.host }), sub, what: t("identity") };
+}
+
+/** "Unlock with the desktop app": shows the code to compare with the app's question. */
+async function startDesktop() {
+  document.title = t("OpenPassword — connect to the desktop app");
+  let last = "";
+  const draw = (v: DesktopPairView) => {
+    const key = JSON.stringify(v);
+    if (key === last) return;
+    last = key;
+    const button = (text: string, primary: boolean, run: () => void) => {
+      const b = h("button", { class: primary ? "btn primary" : "btn" }, text);
+      b.addEventListener("click", run);
+      return b;
+    };
+    const close = button(v.step === "done" ? t("Done") : t("Cancel"), v.step === "done", () => window.close());
+    const body =
+      v.step === "code"
+        ? [h("div", { class: "pair", role: "status", id: "pair-code" }, v.code), h("div", { class: "note" }, t("The desktop app is asking whether to connect this browser. Choose “The Codes Match” there only if it shows this same code."))]
+        : v.step === "done"
+          ? [h("div", { class: "ok", role: "status", style: "margin-top: 14px" }, icon("check", 18), h("span", {}, t("Connected. You can now unlock OpenPassword here with the desktop app.")))]
+          : v.step === "failed"
+            ? [h("div", { class: "error", role: "alert" }, v.message)]
+            : [h("div", { class: "note", role: "status" }, t("Looking for the desktop app…"))];
+    root.replaceChildren(
+      h(
+        "div",
+        { class: "card confirm", role: "dialog", "aria-label": t("Connect to the desktop app") },
+        h("div", { class: "card-head" }, logo(28), h("div", { class: "txt" }, h("div", { class: "card-title" }, t("Connect to the desktop app")), h("div", { class: "card-sub" }, t("Unlock OpenPassword in this browser with the desktop app, for example with Touch ID.")))),
+        ...body,
+        h("div", { class: "actions" }, close, v.step === "failed" ? button(t("Try again"), true, () => void poll(true)) : null),
+      ),
+    );
+  };
+  const poll = async (start = false) => {
+    const v = await send("ui:desktopPair", { start }).catch((e): DesktopPairView => ({ step: "failed", message: e instanceof Error ? e.message : String(e) }));
+    draw(v);
+    if (v.step === "connecting" || v.step === "code") setTimeout(() => void poll(), 400);
+  };
+  await poll(true);
 }
 
 void initI18n()
   .catch(() => {})
   .then(() => {
     if (confirmId) void startConfirm(confirmId);
+    else if (desktop) void startDesktop();
     else if (sid)
       void send("ui:get", { sid })
         .then(({ spec: s, token: secret }) => {

@@ -8,6 +8,8 @@ import { appWindow, createAppWindow, setQuitting, showAppWindow } from "./app-wi
 import { lastPlanForTests, openAccessibilitySettings } from "./autotype.ts";
 import { clearOnQuit } from "./clipboard.ts";
 import { cliUnlockLog, cliUnlockStatus, forgetCliGrants, initCliUnlock, setCliTestKey, shutdownCliUnlock } from "./cli-unlock.ts";
+import { addBrowserFolder, browserUnlockLog, browserUnlockStatus, endBrowserSessions, initBrowserUnlock, setBrowserTestKey, shutdownBrowserUnlock } from "./browser-bridge.ts";
+import { relayArgument, runBrowserRelay } from "./browser-relay.ts";
 import { isTestMode } from "./env.ts";
 import { applyLoginItem, launchedAtLogin } from "./login-item.ts";
 import { buildAppMenu } from "./menu.ts";
@@ -28,8 +30,10 @@ import { registerSettingsWindow, reloadSettingsWindow, showSettingsWindow } from
 import { initSsh, setSshTestKeys, shutdownSsh, sshStatus } from "./ssh.ts";
 import { approvalLog } from "./ssh-agent.ts";
 import { sshActivity } from "./ssh-activity.ts";
+import { initSshHosts, lastTerminalPlan } from "./ssh-hosts.ts";
+import { checkExpiring, initExpiry, shownForTests } from "./expiry.ts";
 import { checkForUpdates, initUpdater, updateStatus } from "./updater.ts";
-import { stubQuickAccess } from "./quick-access.ts";
+import { setTestFront, stubQuickAccess } from "./quick-access.ts";
 import { t } from "@openpassword/core/i18n/index";
 
 // A development checkout keeps its data apart from the installed app; tests point it at a fresh folder.
@@ -43,7 +47,11 @@ registerLocalScheme();
 let ready = false;
 let pendingLink: string | null = findDeepLink(process.argv);
 
-if (!app.requestSingleInstanceLock()) {
+const relay = relayArgument();
+if (relay) {
+  // a browser started us only to reach the running app
+  runBrowserRelay(relay);
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", (_e, argv) => {
@@ -59,6 +67,7 @@ if (!app.requestSingleInstanceLock()) {
   hardenApp(() => settings().serverUrl);
   app.on("will-quit", () => void shutdownSsh());
   app.on("will-quit", () => shutdownCliUnlock());
+  app.on("will-quit", () => shutdownBrowserUnlock());
   app.on("before-quit", () => {
     setQuitting();
     clearOnQuit();
@@ -118,6 +127,7 @@ async function handleDeepLink(url: string) {
 function lockNow(reason: LockReason) {
   // at once, not only when the page has locked
   forgetCliGrants();
+  endBrowserSessions();
   if (vaultState().phase === "unlocked") lockVault();
   if (reason !== "idle") hideQuickAccess();
 }
@@ -151,7 +161,10 @@ function start() {
   initIcons();
   initSessionWatch();
   initSsh();
+  initSshHosts();
+  initExpiry();
   initCliUnlock();
+  initBrowserUnlock();
   initUpdater();
   initPowerLock(lockNow);
   initQuickAccess();
@@ -194,8 +207,16 @@ function start() {
       cliUnlockStatus,
       cliUnlockRequests: () => cliUnlockLog,
       setCliTestKey,
+      browserUnlockStatus,
+      browserUnlockRequests: () => browserUnlockLog,
+      addBrowserFolder,
+      setBrowserTestKey,
       sshApprovals: () => approvalLog.map((a) => ({ client: a.client.name, app: a.client.app, key: a.key.title, purpose: a.purpose })),
       stubQuickAccess,
+      setTestFront,
+      lastTerminalPlan: () => lastTerminalPlan,
+      checkExpiring,
+      expiryNotices: () => shownForTests,
       showSettingsWindow,
       checkForUpdates: () => checkForUpdates(false),
       updateStatus,

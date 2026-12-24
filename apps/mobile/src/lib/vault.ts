@@ -28,6 +28,7 @@ import {
   OfflinePasswordError,
   ServerProofError,
   SsoRequiredError,
+  addShare,
   applySync,
   createShareSecret,
   decryptFile,
@@ -36,6 +37,7 @@ import {
   fileDigest,
   encryptItem,
   encryptJSON,
+  endShares,
   formatSecretKey,
   fromB64,
   isValidSecretKey,
@@ -67,6 +69,7 @@ import {
   type SessionEndReason,
   type VaultPermissionName,
   type ShareMeta,
+  type ShareState,
   type StorageUsage,
   type SyncResponse,
   type UnlockedKeyset,
@@ -117,6 +120,17 @@ export interface Settings {
   quickType: boolean;
   /** biometric unlock asks for the account password again after this many days */
   passwordEveryDays: number;
+  /** iOS: item titles and user names in Spotlight (they leave the encrypted store: off by default) */
+  spotlight: boolean;
+  /** Home shows items saved near where the person is */
+  nearby: boolean;
+  /** local notifications for items about to expire, and whether they may name the item */
+  expiryAlerts: boolean;
+  expiryAlertTitles: boolean;
+  /** lists show user names and card numbers only while touched */
+  hideDetails: boolean;
+  /** the watch app gets the items marked for it (AccountLocal.watchItems) */
+  watch: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -130,7 +144,26 @@ export const DEFAULT_SETTINGS: Settings = {
   autofillPreviews: false,
   quickType: true,
   passwordEveryDays: 14,
+  spotlight: false,
+  nearby: false,
+  expiryAlerts: false,
+  expiryAlertTitles: false,
+  hideDetails: false,
+  watch: false,
 };
+
+/** What this device remembers for one account (opw/<account>/local.json): ids only, gone when it signs out. */
+export interface AccountLocal {
+  /** where new items go; absent: the Personal vault */
+  defaultVault?: string;
+  /** items opened here, latest first */
+  recent: string[];
+  /** items marked "Show on Apple Watch" */
+  watchItems: string[];
+}
+
+const NO_LOCAL: AccountLocal = { recent: [], watchItems: [] };
+const RECENT_LIMIT = 15;
 
 export type Phase = "loading" | "welcome" | "locked" | "unlocked";
 
@@ -143,6 +176,7 @@ export interface VaultState {
   user: UserInfo | null;
   account: AccountInfo | null;
   policies: Policies;
+  local: AccountLocal;
   travelMode: boolean;
   /** unlocked from the offline copy / the server can't be reached: read-only */
   offline: boolean;
@@ -176,6 +210,7 @@ let state: VaultState = {
   user: null,
   account: null,
   policies: DEFAULT_POLICIES,
+  local: NO_LOCAL,
   travelMode: false,
   offline: false,
   syncing: false,
@@ -293,6 +328,22 @@ export function deviceName(): string {
 // ───────────────────────────── persistence ─────────────────────────────
 
 const copyPath = (id: string) => `${id}/offline.json`;
+const localPath = (id: string) => `${id}/local.json`;
+
+const loadLocal = async (id: string): Promise<AccountLocal> => ({ ...NO_LOCAL, ...(await readJSON<Partial<AccountLocal>>(localPath(id))) });
+
+export async function saveLocal(patch: Partial<AccountLocal>) {
+  const s = sess;
+  if (!s) return;
+  const local = { ...state.local, ...patch };
+  set({ local });
+  await writeJSON(localPath(s.accountId), local);
+}
+
+export function noteOpened(id: string) {
+  if (state.local.recent[0] === id || !state.items[id]) return;
+  void saveLocal({ recent: [id, ...state.local.recent.filter((x) => x !== id)].slice(0, RECENT_LIMIT) }).catch(() => {});
+}
 
 async function saveAccounts(accounts: AccountConfig[]) {
   set({ accounts });
@@ -477,6 +528,7 @@ async function finishLogin(a: ApiClient, r: LoginResult, creds: Creds, _password
     kdf: r.kdf,
     profile: { user, account: r.session.account, policies },
   };
+  const local = await loadLocal(id);
   ring = new KeyRing(r.keys);
   api = a;
   records = {};
@@ -490,6 +542,7 @@ async function finishLogin(a: ApiClient, r: LoginResult, creds: Creds, _password
     user,
     account: r.session.account,
     policies: policies ?? DEFAULT_POLICIES,
+    local,
     offline: false,
     lockReason: null,
     syncError: null,
@@ -506,6 +559,7 @@ async function finishLogin(a: ApiClient, r: LoginResult, creds: Creds, _password
 // ───────────────────────────── unlock ─────────────────────────────
 
 async function openWith(keys: UnlockedKeyset, acc: AccountConfig, copy: OfflineCopy, secretKey: string, token: string | null) {
+  const local = await loadLocal(acc.id);
   ring = new KeyRing(keys);
   api = token ? newApi(acc.serverUrl, token) : null;
   sess = {
@@ -524,6 +578,7 @@ async function openWith(keys: UnlockedKeyset, acc: AccountConfig, copy: OfflineC
     user: copy.user,
     account: copy.account,
     policies: copy.policies ?? DEFAULT_POLICIES,
+    local,
     offline: !token,
     lockReason: null,
     syncError: null,
@@ -691,6 +746,7 @@ export function lock(reason: string | null = null) {
     vaults: [],
     user: null,
     account: null,
+    local: NO_LOCAL,
     offline: false,
     syncing: false,
     syncError: null,
@@ -784,6 +840,10 @@ export function sync(full = false): Promise<SyncResult> {
       syncAt = next.serverTime;
       set({ items: res.items, vaults: res.vaults, travelMode: next.travelMode, lastSyncedAt: Date.now(), syncError: null, offline: false });
       if (changed || !copySaved) await saveCopy();
+      if (next.travelMode && !wasTraveling) {
+        // even an id says that something isn't here
+        await saveLocal({ recent: state.local.recent.filter((id) => state.items[id]), watchItems: state.local.watchItems.filter((id) => state.items[id]), ...(res.vaults.some((v) => v.id === state.local.defaultVault) ? {} : { defaultVault: undefined }) }).catch(() => {});
+      }
       if (next.travelMode && !wasTraveling) for (const fn of travelHooks) await Promise.resolve(fn()).catch((e) => console.warn("OpenPassword: travel hook failed", e));
       for (const fn of syncHooks) await Promise.resolve(fn("sync")).catch((e) => console.warn("OpenPassword: hook failed", e));
       // a vault I didn't have before (Travel Mode off, a new share…): a delta has none of its older items
@@ -834,10 +894,11 @@ async function ensureOnline() {
 
 // ───────────────────────────── items ─────────────────────────────
 
-/** Where new items go: the Personal vault, or (guests have none) the first vault I can create items in. */
-export function personalVault(): Vault | null {
-  const creatable = state.vaults.filter((v) => vaultCan(v, "create_items"));
-  return creatable.find((v) => v.type === "personal") ?? creatable[0] ?? null;
+/** Where new items go: the vault chosen in Settings, the Personal vault, or (guests have none) the first I can create items in. */
+export function defaultVault(): Vault | null {
+  const creatable = creatableVaults();
+  const chosen = creatable.find((v) => v.id === state.local.defaultVault);
+  return chosen ?? creatable.find((v) => v.type === "personal") ?? creatable[0] ?? null;
 }
 
 /** My permission in a vault (docs/vault-permissions.md; older servers: from the legacy `permission` level). */
@@ -960,6 +1021,7 @@ export async function deleteItemForever(id: string) {
   records = restRecords;
   set({ items: rest });
   void saveCopy();
+  for (const fn of syncHooks) void Promise.resolve(fn("change")).catch(() => {});
 }
 
 // ───────────────────────────── attachments ─────────────────────────────
@@ -1093,7 +1155,7 @@ export async function createShareLink(item: Item, o: { expiresInDays: number; on
     throw friendly(e);
   }
   const meta: ShareMeta = { id, createdAt: Date.now(), expiresAt, oneTime: o.oneTime, key: share.secret, emails: o.emails, v: 2 };
-  await updateItem(item.id, (cur) => ({ ...cur, shares: [meta, ...(cur.shares ?? []).filter((s) => s.expiresAt > Date.now())] }), { history: false });
+  await updateItem(item.id, (cur) => ({ ...cur, shares: addShare(cur.shares, meta) }), { history: false });
   reportUsage(item, "share");
   return shareUrl(meta);
 }
@@ -1109,7 +1171,17 @@ export async function revokeShareLink(item: Item, shareId: string) {
   } catch (e) {
     throw friendly(e);
   }
-  await updateItem(item.id, (cur) => ({ ...cur, shares: (cur.shares ?? []).filter((s) => s.id !== shareId) }), { history: false });
+  await updateItem(item.id, (cur) => ({ ...cur, shares: endShares(cur.shares, [shareId]) }), { history: false });
+}
+
+/** What the server knows of the links I made (views, revoked), by id; null when offline or it doesn't answer. */
+export async function shareStates(): Promise<Map<string, ShareState> | null> {
+  if (!api || state.offline) return null;
+  try {
+    return new Map((await api.myShares()).map((s) => [s.id, s]));
+  } catch {
+    return null;
+  }
 }
 
 /**

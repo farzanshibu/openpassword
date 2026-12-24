@@ -11,6 +11,7 @@ import {
   formatCardNumber,
   formatOtp,
   inspectSshKey,
+  isAkpJwk,
   normalizeUrl,
   parseOtp,
   totp,
@@ -379,6 +380,12 @@ function FileField({ field, item }: { field: Field; item: Item }) {
   );
 }
 
+/** "ES256", or an ML-DSA name with a note that it's post-quantum */
+export function passkeyAlgorithm(field: Field): string {
+  const jwk: unknown = field.passkey?.privateKeyJwk;
+  return isAkpJwk(jwk) ? t("{algorithm} (post-quantum)", { algorithm: jwk.alg }) : "ES256";
+}
+
 function PasskeyField({ field }: { field: Field }) {
   const p = field.passkey!;
   return (
@@ -391,7 +398,7 @@ function PasskeyField({ field }: { field: Field }) {
         </span>
       </span>
       <span className="mt-0.5 block text-[12px] text-fg3">
-        {[t("Created {date}", { date: new Date(p.createdAt).toLocaleDateString(uiLocale(), { year: "numeric", month: "short", day: "numeric" }) }), p.lastUsedAt ? t("last used {date}", { date: new Date(p.lastUsedAt).toLocaleDateString(uiLocale(), { month: "short", day: "numeric" }) }) : "", t("sign in with the OpenPassword browser extension")].filter(Boolean).join(" · ")}
+        {[t("Created {date}", { date: new Date(p.createdAt).toLocaleDateString(uiLocale(), { year: "numeric", month: "short", day: "numeric" }) }), p.lastUsedAt ? t("last used {date}", { date: new Date(p.lastUsedAt).toLocaleDateString(uiLocale(), { month: "short", day: "numeric" }) }) : "", passkeyAlgorithm(field), t("sign in with the OpenPassword browser extension")].filter(Boolean).join(" · ")}
       </span>
     </FieldShell>
   );

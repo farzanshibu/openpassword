@@ -110,6 +110,46 @@ const PATHS: Record<string, ReactNode> = {
   ),
   logout: <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />,
   fill: <path d="M4 12h12M12 6l6 6-6 6M20 4v16" />,
+  close: <path d="M18 6 6 18M6 6l12 12" />,
+  edit: <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM14 6l4 4" />,
+  minus: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 12h8" />
+    </>
+  ),
+  star: <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z" />,
+  archive: <path d="M3 4h18v5H3zM5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4" />,
+  trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />,
+  history: (
+    <>
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path d="M3 3v5h5M12 7v5l3 2" />
+    </>
+  ),
+  keyboard: (
+    <>
+      <rect x="2" y="6" width="20" height="12" rx="2" />
+      <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />
+    </>
+  ),
+  qr: <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 20h2" />,
+  tag: (
+    <>
+      <path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z" />
+      <circle cx="7.5" cy="7.5" r="1" />
+    </>
+  ),
+  pin: (
+    <>
+      <path d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11z" />
+      <circle cx="12" cy="10" r="2.5" />
+    </>
+  ),
+  window: <path d="M4 5h16v14H4zM4 9h16" />,
+  sliders: <path d="M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4" />,
+  chevron: <path d="m6 9 6 6 6-6" />,
+  file: <path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5" />,
   cloudOff: <path d="M2 2l20 20M5.8 7.6A6 6 0 0 0 7 19h10.5M21.4 15.6A4.5 4.5 0 0 0 17.5 9h-1.3A7 7 0 0 0 9.5 5.2" />,
 };
 
@@ -203,17 +243,23 @@ export function ColoredPassword({ value }: { value: string }) {
 
 // ───────────── toast + clipboard ─────────────
 
-let showToast: ((message: string) => void) | null = null;
-export const toast = (message: string) => showToast?.(message);
+interface ToastAction {
+  label: string;
+  run: () => void;
+}
+let showToast: ((message: string, action?: ToastAction) => void) | null = null;
+export const toast = (message: string, action?: ToastAction) => showToast?.(message, action);
 
 export function Toaster() {
   const [text, setText] = useState<string | null>(null);
+  const [action, setAction] = useState<ToastAction | null>(null);
   const timer = useRef<number>(0);
   useEffect(() => {
-    showToast = (message) => {
+    showToast = (message, act) => {
       setText(message);
+      setAction(act ?? null);
       clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setText(null), 2200);
+      timer.current = window.setTimeout(() => setText(null), act ? 6000 : 2200);
     };
     return () => {
       showToast = null;
@@ -223,7 +269,18 @@ export function Toaster() {
   return (
     <div className="toast" role="status">
       <Icon name="check" size={14} />
-      {text}
+      <span>{text}</span>
+      {action && (
+        <button
+          className="linkbtn"
+          onClick={() => {
+            setText(null);
+            action.run();
+          }}
+        >
+          {action.label}
+        </button>
+      )}
     </div>
   );
 }

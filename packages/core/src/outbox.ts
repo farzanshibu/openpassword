@@ -12,7 +12,7 @@
  *  - saved → done;
  *  - 409 with the server's current record:
  *     - it already holds this exact change (an earlier replay whose answer was lost) → done;
- *     - the other device and this one changed different things (fields, websites, tags, favorite, state) → both
+ *     - the other device and this one changed different things (fields, websites, places, tags, favorite, state) → both
  *       changes are kept in one version, saved on top of the server's;
  *     - both changed the same thing → the server's version stays and this one is saved as a new item,
  *       "… (conflicted copy)" — nobody's data is overwritten;
@@ -28,7 +28,7 @@ import { sha256 } from "./crypto.ts";
 import { toHex } from "./encoding.ts";
 import { itemFileIds } from "./events.ts";
 import { HISTORY_LIMIT } from "./items.ts";
-import { itemState, type Item, type ItemData, type ItemRecord, type ItemState, type ItemVersion, type Section, type ShareMeta, type Website } from "./types.ts";
+import { itemState, type Item, type ItemData, type ItemLocation, type ItemRecord, type ItemState, type ItemVersion, type Section, type ShareMeta, type Website } from "./types.ts";
 
 export const OUTBOX_VERSION = 1;
 
@@ -205,8 +205,8 @@ export interface ItemMerge {
 }
 
 /**
- * Merges the changes made here (`local`) and on another device (`remote`) since `base`. Fields, sections, websites
- * and share links merge by id, tags and dismissed alerts as sets, history as a list; a field both sides changed
+ * Merges the changes made here (`local`) and on another device (`remote`) since `base`. Fields, sections, websites,
+ * places and share links merge by id, tags and dismissed alerts as sets, history as a list; a field both sides changed
  * differently is a conflict. Whether the item is archived or in Recently Deleted is one flag: when both changed it
  * differently, the other device's choice is kept (and listed in `overridden`).
  */
@@ -237,6 +237,9 @@ export function mergeItemData(base: ItemData, local: ItemData, remote: ItemData)
         break;
       case "websites":
         v = mergeList<Website>(base.websites, local.websites, remote.websites, (w) => w.id, pick3);
+        break;
+      case "locations":
+        v = mergeList<ItemLocation>(base.locations, local.locations, remote.locations, (l) => l.id, pick3);
         break;
       case "shares": {
         // share links are made and deleted online only: when the lists can't be merged, the server's stands

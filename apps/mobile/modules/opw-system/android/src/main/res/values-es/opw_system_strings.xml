@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="opw_expiry_channel">Avisos de caducidad</string>
+  <string name="opw_shortcut_search">Buscar</string>
+  <string name="opw_shortcut_login">Nuevo inicio de sesión</string>
+  <string name="opw_shortcut_note">Nueva nota segura</string>
+  <string name="opw_shortcut_generator">Generador de contraseñas</string>
+</resources>

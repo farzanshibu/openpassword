@@ -3,11 +3,12 @@
 Ported from packages/sdk/src (refs.ts, lookup.ts, inject.ts, environments.ts) so a reference resolves to the same
 value, or fails with the same message, as with ``opw read`` and the TypeScript SDK::
 
-    opw://<vault>/<item>/[<section>/]<field>[?attribute=<attribute>]
+    opw://<vault>/<item>/[<section>/]<field>[?attribute=<attribute> or ?ssh-format=<format>]
 
 vault, item: name (ignoring case) or id. section, field: label or id; without a section the primary section is
 searched first, then the others; also "username"/"password" (the sign-in fields), "notesPlain"/"notes", "title",
 "website"/"url". attribute: value (default), otp/totp, type, id, label, public-key/fingerprint (SSH keys).
+ssh-format: openssh or pkcs8, an SSH private key in that format whatever format it was saved in.
 Segments may be percent-encoded (``%2F`` for a "/" in a name).
 """
 
@@ -31,7 +32,7 @@ from ._items import (
     vault_can,
 )
 from ._otp import decode_uri_component, parse_otp, totp
-from ._ssh import inspect_ssh_key
+from ._ssh import SSH_KEY_FORMATS, convert_ssh_key, inspect_ssh_key
 from .errors import AmbiguousError, ForbiddenError, InvalidError, NotFoundError
 
 REF_SCHEME = "opw://"
@@ -172,6 +173,8 @@ class SecretRef:
     field: str
     attribute: str
     raw: str
+    #: "openssh" or "pkcs8"; None: as it was saved
+    ssh_format: str | None = None
 
 
 def parse_ref(ref: str) -> SecretRef:
@@ -189,14 +192,19 @@ def parse_ref(ref: str) -> SecretRef:
     if len(segs) < 3 or len(segs) > 4 or any(not js_trim(s) for s in segs):
         raise InvalidError(f'Invalid secret reference "{raw}"', hint="Use opw://<vault>/<item>/<field> or opw://<vault>/<item>/<section>/<field>")
     for k, _ in query:
-        if k != "attribute":
-            raise InvalidError(f'Unknown parameter "{k}" in "{raw}"', hint=f"Supported: ?attribute={'|'.join(REF_ATTRIBUTES)}")
+        if k not in ("attribute", "ssh-format"):
+            raise InvalidError(f'Unknown parameter "{k}" in "{raw}"', hint=f"Supported: ?attribute={'|'.join(REF_ATTRIBUTES)}, ?ssh-format={'|'.join(SSH_KEY_FORMATS)}")
     attribute = next((v for k, v in query if k == "attribute"), "value").lower()
     if attribute not in REF_ATTRIBUTES:
         raise InvalidError(f'Unknown attribute "{attribute}" in "{raw}"', hint=f"Use one of: {', '.join(REF_ATTRIBUTES)}")
+    ssh_format = next((v.lower() for k, v in query if k == "ssh-format"), None)
+    if ssh_format is not None and ssh_format not in SSH_KEY_FORMATS:
+        raise InvalidError(f'Unknown SSH key format "{ssh_format}" in "{raw}"', hint=f"Use one of: {', '.join(SSH_KEY_FORMATS)}")
+    if ssh_format and attribute != "value":
+        raise InvalidError(f'"ssh-format" can\'t be combined with "attribute={attribute}" in "{raw}"')
     if len(segs) == 4:
-        return SecretRef(segs[0], segs[1], segs[2], segs[3], attribute, raw)
-    return SecretRef(segs[0], segs[1], None, segs[2], attribute, raw)
+        return SecretRef(segs[0], segs[1], segs[2], segs[3], attribute, raw, ssh_format)
+    return SecretRef(segs[0], segs[1], None, segs[2], attribute, raw, ssh_format)
 
 
 def expand_env(s: str, env: Mapping[str, str] | None = None) -> str:
@@ -300,6 +308,13 @@ def resolve_ref(d: Data, ref: SecretRef, read_file: ReadFile | None = None, now_
             raise NotFoundError(f'"{label}" in "{item["title"]}" isn\'t an SSH key ({ref.raw})')
         return Resolved(item, fld, info.public_key if ref.attribute == "public-key" else info.fingerprint)
     t = fld.get("type")
+    if ref.ssh_format:
+        if t != "sshKey" or not fld.get("value"):
+            raise NotFoundError(f'"{label}" in "{item["title"]}" isn\'t an SSH key ({ref.raw})')
+        try:
+            return Resolved(item, fld, convert_ssh_key(str(fld["value"]), ref.ssh_format))
+        except ValueError as e:
+            raise InvalidError(f"{e} ({ref.raw})") from None
     if t == "passkey":
         raise InvalidError(f'"{label}" is a passkey: its private key never leaves OpenPassword ({ref.raw})')
     if t == "file":

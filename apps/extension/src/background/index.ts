@@ -4,11 +4,15 @@
  */
 import { vaultPermissions, type ItemUsageField } from "@openpassword/core";
 import { ExtError, type Command, type Msg, type MsgType, type Reply, type TabMsg } from "../shared/messages.ts";
+import { rulesForSite } from "../shared/passwordquirks.ts";
 import { popupItem } from "../shared/vaultrules.ts";
-import { captured, fillForSender, fillPasswordInTab, fillTab, isAppOrigin, matchesFor, openAndFill, pendingPrompt, promptAction, savedElsewhere, saveLoginFromTab, senderOrigin, senderUrl } from "./autofill.ts";
+import { PROMPT_ALARM, captured, expirePrompts, isLockedPrompt, fillForSender, fillPasswordInTab, fillTab, isAppOrigin, matchesFor, openAndFill, pendingPrompt, promptAction, savedElsewhere, saveLoginFromTab, senderOrigin, senderUrl } from "./autofill.ts";
 import { CLIPBOARD_ALARM, clearClipboard, scheduleClear } from "./clipboard.ts";
 import { capturedForm, fillFormInTab, formCounts, formItems, formsInTab } from "./forms.ts";
+import { listenBasicAuth } from "./basicauth.ts";
+import { desktopConnect, desktopDisconnect, desktopPair, desktopUnlock, resumeDesktop } from "./desktop.ts";
 import { iconsFor } from "./icons.ts";
+import { generatedUsed, itemHandlers, offerGenerated } from "./items.ts";
 import { clearHidden, hiddenCount, hideHost, isMenuHidden, setMenuHidden } from "./menuhide.ts";
 import { otpItems, otpSave } from "./otpsetup.ts";
 import { forgetTab, handleBar } from "./prompts.ts";
@@ -20,27 +24,25 @@ import { sshKeyChoices, sshPublicKey } from "./sshfill.ts";
 import { approveCheck, approveStart, approveStop, denyDevice, pendingDevices, ssoCancel, ssoLinkPoll, ssoLinkSubmit, ssoStart, ssoTabRemoved, ssoTabUpdated } from "./sso.ts";
 import {
   S,
-  autoLockMinutes,
-  canViewPasswords,
-  markUsed,
-  reportUsage,
+  accounts,
   cancelMfa,
-  checkLockedSession,
   completeMfa,
+  currentAccount,
+  findItem,
   friendly,
-  lock,
-  lockToReconnect,
+  heldItems,
+  lockAll,
+  onUnlock,
   phase,
   publicState,
   ready,
-  retryOffline,
   saveSettings,
+  selectAccount,
   signIn,
-  signOut,
   startDuo,
-  sync,
   synced,
-  unlock,
+  unlockedAccounts,
+  type Account,
 } from "./session.ts";
 import { getLocale, t } from "@openpassword/core/i18n/index";
 import { loadMessages } from "../shared/i18n.ts";
@@ -54,15 +56,47 @@ const fromExtensionPage = (s: chrome.runtime.MessageSender) =>
 
 // ───────────────────────────── message API ─────────────────────────────
 
+/** the account a request names, else the current one */
+function the(accountId?: string): Account {
+  const acc = currentAccount(accountId);
+  if (!acc) throw new ExtError(accountId ? t("That account is no longer signed in.") : t("Sign in first."));
+  return acc;
+}
+
+/** The vaults of the unlocked accounts; one that two accounts share is listed once, for the account its items come from. */
+function popupVaults() {
+  const via = new Map(heldItems().map(({ acc, item }) => [item.vaultId, acc]));
+  const seen = new Set<string>();
+  return unlockedAccounts().flatMap((acc) =>
+    acc.vaults.flatMap((v) => {
+      if (seen.has(v.id) || (via.get(v.id) ?? acc) !== acc) return [];
+      seen.add(v.id);
+      return [{ id: v.id, name: v.name, type: v.type, permissions: vaultPermissions(v), accountId: acc.id, accountName: acc.label, serverUrl: acc.config.serverUrl }];
+    }),
+  );
+}
+
 const USAGE_FIELDS = new Set<ItemUsageField>(["username", "password", "otp", "card", "other"]);
 
 type Handler = (msg: Msg, sender: chrome.runtime.MessageSender) => Promise<unknown> | unknown;
 
 const popupOnly: Partial<Record<MsgType, Handler>> = {
-  state: () => {
-    void checkLockedSession(); // a locked single sign-on account finds out it was removed
+  ...itemHandlers,
+  state: (m) => {
+    for (const a of accounts) void a.checkLockedSession(); // a locked single sign-on account finds out it was removed
+    return publicState((m as Msg<"state">).accountId);
+  },
+  selectAccount: async (m) => {
+    await selectAccount((m as Msg<"selectAccount">).accountId);
+    return publicState((m as Msg<"selectAccount">).accountId);
+  },
+  desktopConnect: () => desktopConnect(),
+  desktopDisconnect: async () => {
+    await desktopDisconnect();
     return publicState();
   },
+  desktopUnlock: (m) => desktopUnlock(the((m as Msg<"desktopUnlock">).accountId)),
+  "ui:desktopPair": (m, s) => desktopPair(s, !!(m as Msg<"ui:desktopPair">).start),
   duoStart: async () => {
     await startDuo();
     return {};
@@ -85,45 +119,49 @@ const popupOnly: Partial<Record<MsgType, Handler>> = {
     cancelMfa();
     return {};
   },
-  unlock: (m) => unlock((m as Msg<"unlock">).password),
-  lock: async () => {
-    await lock();
+  unlock: (m) => the((m as Msg<"unlock">).accountId).unlock((m as Msg<"unlock">).password),
+  lock: async (m) => {
+    const { accountId } = m as Msg<"lock">;
+    await (accountId ? the(accountId).lock() : lockAll());
     return {};
   },
-  signOut: async () => {
-    await signOut();
+  signOut: async (m) => {
+    await the((m as Msg<"signOut">).accountId).signOut();
     return {};
   },
-  reconnect: async () => {
-    await lockToReconnect();
+  reconnect: async (m) => {
+    const { accountId } = m as Msg<"reconnect">;
+    const which = accountId ? [the(accountId)] : unlockedAccounts().filter((a) => a.reconnect);
+    await Promise.all(which.map((a) => a.lockToReconnect()));
     return {};
   },
   items: () => ({
     // no history, no passkey private keys, and no concealed values from vaults without View and copy passwords
-    items: Object.values(S.items).map((i) => popupItem(i, canViewPasswords(i.vaultId))),
-    vaults: S.vaults.map((v) => ({ id: v.id, name: v.name, type: v.type, permissions: vaultPermissions(v) })),
-    serverUrl: S.config.serverUrl,
+    items: heldItems().map(({ acc, item }) => popupItem(item, acc.canViewPasswords(item.vaultId))),
+    vaults: popupVaults(),
+    serverUrl: publicState().serverUrl,
   }),
   usage: (m) => {
-    const { itemId, action, field } = m as Msg<"usage">;
-    const item = S.items[itemId];
-    if (!item || (action !== "open" && action !== "copy" && action !== "reveal")) return {};
+    const { itemId, accountId, action, field } = m as Msg<"usage">;
+    const held = findItem(itemId, accountId);
+    if (!held || (action !== "open" && action !== "copy" && action !== "reveal")) return {};
     const kind = field && USAGE_FIELDS.has(field) ? field : undefined;
     // revealing or copying a concealed value needs View and copy passwords (the popup doesn't offer it otherwise)
-    if (action !== "open" && kind !== "username" && kind !== "other" && !canViewPasswords(item.vaultId)) return {};
-    reportUsage(item.id, action, kind);
+    if (action !== "open" && kind !== "username" && kind !== "other" && !held.acc.canViewPasswords(held.item.vaultId)) return {};
+    held.acc.reportUsage(itemId, action, kind);
     return {};
   },
-  sync: async () => {
-    await sync(false);
-    return publicState();
+  sync: async (m) => {
+    const { accountId } = m as Msg<"sync">;
+    await Promise.allSettled((accountId ? [the(accountId)] : accounts).map((a) => a.sync(false)));
+    return publicState(accountId);
   },
   fillTab: async (m) => {
-    const { tabId, itemId } = m as Msg<"fillTab">;
-    const cat = S.items[itemId]?.category;
+    const { tabId, itemId, accountId } = m as Msg<"fillTab">;
+    const cat = findItem(itemId, accountId)?.item.category;
     // cards and identities: the focused frame is the person's choice (see shared/frames.ts)
-    if (cat === "CREDIT_CARD" || cat === "IDENTITY") return { filled: await fillFormInTab(tabId, itemId, null) };
-    return { filled: await fillTab(tabId, itemId) };
+    if (cat === "CREDIT_CARD" || cat === "IDENTITY") return { filled: await fillFormInTab(tabId, itemId, null, { accountId }) };
+    return { filled: await fillTab(tabId, itemId, accountId) };
   },
   detectForms: (m) => formsInTab((m as Msg<"detectForms">).tabId),
   icons: async (m) => ({ icons: await iconsFor((m as Msg<"icons">).domains) }),
@@ -141,8 +179,8 @@ const popupOnly: Partial<Record<MsgType, Handler>> = {
   },
   "ui:confirmGet": (m, s) => uiConfirmGet(s, (m as Msg<"ui:confirmGet">).cid),
   "ui:confirm": async (m, s) => {
-    const { cid, ok } = m as Msg<"ui:confirm">;
-    await confirmDone(s, cid, !!ok);
+    const { cid, ok, choice } = m as Msg<"ui:confirm">;
+    await confirmDone(s, cid, !!ok, typeof choice === "string" ? choice : undefined);
     return {};
   },
   socialFor: async (m) => {
@@ -150,8 +188,8 @@ const popupOnly: Partial<Record<MsgType, Handler>> = {
     return { entries: phase() === "unlocked" && t?.url ? socialEntriesFor(t.url) : [] };
   },
   socialSignIn: async (m) => {
-    const { tabId, itemId, fieldId } = m as Msg<"socialSignIn">;
-    return { clicked: await socialSignInTab(tabId, itemId, fieldId) };
+    const { tabId, itemId, fieldId, accountId } = m as Msg<"socialSignIn">;
+    return { clicked: await socialSignInTab(tabId, itemId, fieldId, accountId) };
   },
   saveLoginFromTab: (m) => saveLoginFromTab((m as Msg<"saveLoginFromTab">).tabId),
   inlineMenuHidden: async (m) => {
@@ -174,7 +212,7 @@ const popupOnly: Partial<Record<MsgType, Handler>> = {
   },
   openAndFill: async (m) => {
     if (phase() !== "unlocked") throw new ExtError(t("OpenPassword is locked."), "locked");
-    await openAndFill((m as Msg<"openAndFill">).itemId);
+    await openAndFill((m as Msg<"openAndFill">).itemId, (m as Msg<"openAndFill">).accountId);
     return {};
   },
   fillPassword: async (m) => {
@@ -194,7 +232,12 @@ const popupOnly: Partial<Record<MsgType, Handler>> = {
 };
 
 const fromContent: Partial<Record<MsgType, Handler>> = {
-  generate: async (m) => ({ password: await generated(Number((m as Msg<"generate">).maxLength) || 0) }),
+  generate: async (m, s) => {
+    const { maxLength, minLength, passwordRules } = m as Msg<"generate">;
+    const url = senderUrl(s);
+    return offerGenerated(await generated(rulesForSite(url, { maxLength, minLength, passwordRules: String(passwordRules ?? "") })), url);
+  },
+  "cs:generatedUsed": (m) => generatedUsed(String((m as Msg<"cs:generatedUsed">).id)),
   "cs:state": async (_m, s) => {
     const hidden = await isMenuHidden(hideHost(s.tab?.url));
     const counts = formCounts();
@@ -213,6 +256,7 @@ const fromContent: Partial<Record<MsgType, Handler>> = {
       isAppOrigin: isAppOrigin(senderOrigin(s)),
       cards: S.settings.suggestCards ? counts.cards : 0,
       identities: S.settings.suggestIdentities ? counts.identities : 0,
+      lockedAccounts: accounts.filter((a) => a.phase() === "locked").length,
     };
   },
   "cs:messages": async () => ({ locale: getLocale(), messages: await loadMessages(getLocale()) }),
@@ -222,11 +266,11 @@ const fromContent: Partial<Record<MsgType, Handler>> = {
   },
   "cs:fill": (m, s) => {
     if (phase() !== "unlocked") throw new ExtError(t("OpenPassword is locked."), "locked");
-    return fillForSender(s, (m as Msg<"cs:fill">).itemId);
+    return fillForSender(s, (m as Msg<"cs:fill">).itemId, (m as Msg<"cs:fill">).accountId);
   },
   "cs:pasteCheck": (m, s) => ({ savedFor: savedElsewhere(senderUrl(s), String((m as Msg<"cs:pasteCheck">).password ?? "")) }),
   "cs:otpItems": (_m, s) => otpItems(s),
-  "cs:otpSave": (m, s) => otpSave(s, (m as Msg<"cs:otpSave">).itemId, (m as Msg<"cs:otpSave">).value),
+  "cs:otpSave": (m, s) => otpSave(s, (m as Msg<"cs:otpSave">).itemId, (m as Msg<"cs:otpSave">).value, (m as Msg<"cs:otpSave">).accountId),
   "cs:bar": async (m, s) => {
     if (phase() !== "unlocked") return { itemId: null, dismissed: false, announce: null };
     return handleBar((m as Msg<"cs:bar">) as never, s.tab?.id, senderUrl(s));
@@ -237,14 +281,14 @@ const fromContent: Partial<Record<MsgType, Handler>> = {
   },
   "cs:sshPublicKey": (m, s) => {
     if (phase() !== "unlocked") throw new ExtError(t("OpenPassword is locked."), "locked");
-    return sshPublicKey(s, (m as Msg<"cs:sshPublicKey">).itemId);
+    return sshPublicKey(s, (m as Msg<"cs:sshPublicKey">).itemId, (m as Msg<"cs:sshPublicKey">).accountId);
   },
   "cs:captured": async (m, s) => ({ prompt: await captured(s, m as Msg<"cs:captured">) }),
   "cs:formItems": async (m) => ({ items: await formItems((m as Msg<"cs:formItems">).kind) }),
   "cs:fillForm": async (m, s) => {
     if (s.tab?.id == null || s.frameId == null) throw new ExtError(t("OpenPassword can't fill this page."));
     // the sending frame is where the person picked the item: it decides which cross-origin frames may get it
-    return { filled: await fillFormInTab(s.tab.id, (m as Msg<"cs:fillForm">).itemId, s.frameId) };
+    return { filled: await fillFormInTab(s.tab.id, (m as Msg<"cs:fillForm">).itemId, s.frameId, { accountId: (m as Msg<"cs:fillForm">).accountId, confirm: true }) };
   },
   "cs:capturedForm": async (m, s) => {
     const { card, identity } = m as Msg<"cs:capturedForm">;
@@ -255,8 +299,13 @@ const fromContent: Partial<Record<MsgType, Handler>> = {
     if (s.tab?.id != null && s.frameId === 0 && senderUrl(s)) await siteShown(s.tab.id, senderUrl(s), !!(m as Msg<"cs:pendingPrompt">).loginUi);
     return { prompt: await pendingPrompt(s) };
   },
-  "cs:promptAction": (m, s) => {
+  "cs:promptAction": async (m, s) => {
     const { id, action, account } = m as Msg<"cs:promptAction">;
+    // typed while locked: the popup unlocks, and then the page gets the real prompt (autofill.ts)
+    if (action === "unlock" && (await isLockedPrompt(s.tab?.id, id))) {
+      await openPopup(s.tab?.windowId);
+      return {};
+    }
     return promptAction(s, id, action, { account });
   },
   "cs:socialIntent": async (m, s) => {
@@ -268,10 +317,11 @@ const fromContent: Partial<Record<MsgType, Handler>> = {
     return {};
   },
   "cs:socialUsed": async (m, s) => {
-    const item = S.items[(m as Msg<"cs:socialUsed">).itemId];
-    if (item && senderUrl(s) && socialEntriesFor(senderUrl(s)).some((e) => e.itemId === item.id)) {
-      await markUsed(item.id);
-      reportUsage(item.id, "fill", "other");
+    const { itemId, accountId } = m as Msg<"cs:socialUsed">;
+    const held = findItem(itemId, accountId);
+    if (held && senderUrl(s) && socialEntriesFor(senderUrl(s)).some((e) => e.itemId === itemId)) {
+      await held.acc.markUsed(itemId);
+      held.acc.reportUsage(itemId, "fill", "other");
     }
     return {};
   },
@@ -322,6 +372,9 @@ const NO_ITEMS = new Set<MsgType>([
   "saveSettings",
   "clipboardCopied",
   "generate",
+  "cs:generatedUsed",
+  "generatorHistory",
+  "siteRules",
   "cs:messages",
   "cs:openPopup",
   "pk:cancel",
@@ -336,9 +389,15 @@ const NO_ITEMS = new Set<MsgType>([
   "ui:get",
   "ui:size",
   "ui:confirmGet",
+  "ui:confirm",
+  "selectAccount",
+  "desktopConnect",
+  "desktopDisconnect",
+  "desktopUnlock",
+  "ui:desktopPair",
 ]);
 /** requests that mean someone is using OpenPassword (for auto-lock where there's no idle API) */
-const ACTIVITY = new Set<MsgType>(["state", "items", "fillTab", "fillPassword", "cs:fill", "cs:bar", "cs:otpSave", "cs:fillForm", "cs:promptAction", "pk:createConfirm", "pk:getConfirm", "socialSignIn", "saveLoginFromTab", "cs:socialUsed", "cs:sshPublicKey", "openAndFill"]);
+const ACTIVITY = new Set<MsgType>(["state", "items", "fillTab", "fillPassword", "cs:fill", "cs:bar", "cs:otpSave", "cs:fillForm", "cs:promptAction", "pk:createConfirm", "pk:getConfirm", "socialSignIn", "saveLoginFromTab", "cs:socialUsed", "cs:sshPublicKey", "openAndFill", "drafts", "saveItem", "itemAction"]);
 
 async function handle(msg: Msg, sender: chrome.runtime.MessageSender): Promise<unknown> {
   await ready;
@@ -400,6 +459,10 @@ chrome.runtime.onStartup.addListener(() => {
   void createMenus();
 });
 listenMenus(openPopup);
+listenBasicAuth();
+void ready.then(resumeDesktop);
+// the account the person just unlocked is the one the popup shows
+onUnlock((acc) => void selectAccount(acc.id));
 
 // ───────────── activity (auto-lock in browsers without the idle API: Safari) ─────────────
 
@@ -426,30 +489,40 @@ chrome.tabs.onRemoved.addListener((tabId) => void ready.then(() => (ssoTabRemove
 chrome.alarms.onAlarm.addListener(async (a) => {
   await ready;
   if (a.name === CLIPBOARD_ALARM) return clearClipboard();
-  if (a.name === SYNC_ALARM && phase() === "locked") return checkLockedSession();
-  if (phase() !== "unlocked") return;
+  if (a.name === PROMPT_ALARM) return expirePrompts();
   if (a.name === SYNC_ALARM) {
+    for (const acc of accounts) if (!acc.ring) void acc.checkLockedSession();
+    if (phase() !== "unlocked") return;
     await synced(); // a woken worker restores items from the record cache first
-    return sync(false);
+    await Promise.allSettled(unlockedAccounts().map((acc) => acc.sync(false)));
   }
   if (a.name === AUTOLOCK_ALARM) {
     // offline: try to reconnect every minute (a delta sync with a session; otherwise see whether the server answers)
-    if (S.offline) void retryOffline();
+    for (const acc of unlockedAccounts()) if (acc.offline) void acc.retryOffline();
     // belt and braces next to onStateChanged (a sleeping worker can miss it)
-    const m = autoLockMinutes();
-    if (!m) return;
-    if (await idleFor(m * 60)) await lock();
+    await lockIdle();
   }
 });
 
+/** Locks the accounts whose own time is up; the others stay unlocked. */
+async function lockIdle() {
+  for (const acc of unlockedAccounts()) {
+    const m = acc.autoLockMinutes();
+    if (m && (await idleFor(m * 60))) await acc.lock();
+  }
+}
+
 chrome.idle?.onStateChanged.addListener(async (state) => {
   await ready;
-  if (phase() === "unlocked" && state !== "active" && autoLockMinutes() > 0) await lock();
+  if (state === "active") return;
+  // the screen was locked: every account that locks by itself; idle: the ones that waited long enough
+  if (state === "locked") await Promise.all(unlockedAccounts().filter((a) => a.autoLockMinutes() > 0).map((a) => a.lock()));
+  else await lockIdle();
 });
 
 /** pages stop showing what they had open */
 async function lockNow() {
-  await lock();
+  await lockAll();
   for (const tab of await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] })) if (tab.id) chrome.tabs.sendMessage(tab.id, { type: "bg:locked" } satisfies TabMsg).catch(() => {});
 }
 

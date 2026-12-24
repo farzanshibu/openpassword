@@ -72,6 +72,7 @@ setup code into the sign-in page's email or Secret Key field does the same.
 | **Sign-in methods** | Quick Access lists an item's "Sign in with Google · me@gmail.com" methods with the provider's logo, and opens the linked provider login. The vault page sends them once the web app includes them (`docs/web-app-changes.md`). |
 | **SSH agent** | See "SSH agent" below. |
 | **Unlocking opw** (macOS, Linux) | Off by default. See "Unlocking opw" below. |
+| **Unlocking browsers** (macOS, Linux) | Off by default. See "Unlocking browsers" below. |
 | **Updates** | electron-updater with your own feed (generic provider), off by default; see "Updates". |
 | **Desktop Settings** | The app's own window (*OpenPassword → Desktop Settings…*, ⌘⌥, / Ctrl+Alt+,; also in the tray): start-up, Quick Access, SSH agent, updates. A local page — the server's web app can open it (bridge `openDesktopSettings`) but can't change what's in it. |
 | **SSO** | Single sign-on runs in a separate window without the bridge; when the identity provider sends you back to the server, that window closes and the app window continues. (Not tested against a real identity provider.) |
@@ -180,7 +181,8 @@ skipped — the vault already encrypts them) to anything that speaks the agent p
 **Approval.** Every signature needs the person's OK, naming the app asking and what for ("“ssh” (Terminal) wants to
 sign in to an SSH server as “git”", "… sign a Git commit or tag"): Touch ID on Macs that have it, otherwise a
 confirmation dialog. By default an approval is remembered **for that command in that app until OpenPassword locks**
-(*Ask for approval: Once per app until locked*), or asked *Every time*. The requesting process is found from the
+(*Ask for approval: Once per app until locked*), or for 1, 4 or 8 hours at most (it still ends at a lock), or asked
+*Every time*. The requesting process is found from the
 socket's peer (`lsof` on macOS, `ss -xp` on Linux, from the `iproute2` package; Windows can't tell and says "An app"). While the vault
 is locked, a request brings the app window forward and waits (up to a minute) for an unlock; otherwise no keys are
 listed. The agent is read-only (no adding/removing keys, no agent locking).
@@ -191,6 +193,24 @@ The configuration file, per-host setup, WSL and the rest: [docs/ssh.md](../../do
 for that one private key, signs with Node's crypto and drops it. This needs the web app to answer `ssh-keys` /
 `ssh-private-key` (see `docs/web-app-changes.md`); until then the agent reports that the server's web app doesn't
 offer SSH keys yet.
+
+### Servers and key files
+
+*Desktop Settings → SSH Servers* lists the `ssh://user@host:port` addresses in your items: the servers added to an SSH
+Key item, and websites and URL fields of others. **Open** starts one in Terminal, iTerm, the system's terminal
+(Linux), a console window (Windows, *untested*) or your own command. *Give each server its own key* (off by default)
+writes `~/.openpassword/ssh-config`; *SSH Keys on This Computer* checks `~/.ssh` for keys without a passphrase.
+Details and the rules for addresses: [docs/ssh.md](../../docs/ssh.md#servers).
+
+Code: `src/shared/ssh-hosts.ts` (validation, configuration, command lines), `src/shared/ssh-disk.ts` (reading key files),
+`src/main/ssh-hosts.ts` (files, terminal, import).
+
+## Expiry notifications
+
+*Desktop Settings → General → Notify me when items expire* (off by default): while unlocked, a notification once for each
+date an item alerts you about (the *Alert* of its date fields). *Without titles* says only how many. *With titles* asks the vault
+page for the titles and shows them, also on the lock screen if your system shows notifications there.
+`expiry-notices.json` keeps the ids and dates already announced; it's emptied on sign-out and when turned off.
 
 ## Unlocking opw
 
@@ -236,6 +256,49 @@ nothing. Locking ends the sessions `opw` holds; it can't take back a key a progr
 **Windows** isn't supported: Node.js can neither restrict a named pipe to your user nor tell who is on the other end,
 so the setting is disabled there.
 
+## Unlocking browsers
+
+*Desktop Settings → Browsers → Unlock browsers with OpenPassword* (macOS and Linux; **off by default**). The OpenPassword browser
+extension then asks this app for the account key instead of the account password: Touch ID on Macs that have it, else a
+dialog whose default is *Deny*. The app has to be signed in to the same account on the same server; if it's locked, its own
+Touch ID unlock has to be on for that account. When the app locks, signs out or quits, the browser locks.
+
+Setting it up: turn it on, add the extension's ID (Chromium-based browsers; the extension shows it), then *Connect…* in the
+extension's settings and compare the codes. Chrome, Chromium, Edge, Brave, Vivaldi, Arc, Opera, Firefox and Zen are found by
+themselves (Zen reads Firefox's folder); *Add Browser…* takes the profile folder of any other Chromium-based browser.
+
+**How it's connected.** The app writes a [native messaging host manifest](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
+into each browser's folder, naming only our extension ids, and a small relay script, `~/.openpassword/browser-relay`, that the browser
+starts. It joins the browser's pipes to the socket `~/.openpassword/browser.sock`: with the system's `nc` on macOS, with the
+app's own program (`--browser-relay`) on Linux. Both are rewritten at every start and removed when the setting is turned off.
+
+### Threat model
+
+As for opw, what is handed over is the **account key**, and the adversary is *another program of yours*. The relay, its file and
+the manifest can be replaced by such a program, so nothing depends on them:
+
+| Threat | What stops it, and what doesn't |
+|---|---|
+| Another user on the computer | File permissions: the socket is 0600 in a 0700 folder. |
+| A program that pretends to be the browser | A browser is connected once: its extension makes a signing key that can't be exported through the browser's APIs, and the app remembers the public half. Every request must be signed by it, for this connection only. |
+| Someone in between while connecting | Both sides show six digits made from the key and a random number from each side, committed to before the other's is known: one guess in a million. **Compare them.** |
+| Someone in between later, e.g. a replaced relay | The account key is encrypted (P-256 ECDH, AES-256-GCM) to a key made for that one request and signed by the connected extension. A relay sees ciphertext. |
+| The signing key copied from the browser's profile on disk | It isn't enough: the program asking must also be the one that was approved (on macOS the same signing team, else the same file), as the kernel reports the process that started the relay, and **every unlock is approved on screen**. |
+| A program asking behind your back | Nothing is released without Touch ID or a click on *Unlock*. One prompt at a time, none queued; after *Deny*, silence for 30 s (10 minutes after three in a row). While locked without Touch ID unlock, requests are refused without a prompt. |
+| Another extension in the same browser | The manifest's id list. An extension can carry any id someone gives it when loaded unpacked, so this is as strong as control over the browser's extensions. |
+| The app locking while the prompt is up | The approval is void, and the program asking is identified again after it. |
+| The session after a lock | The app tells the browser, which forgets its keys; a closed connection means the same. A browser that ignored it could keep what it has, as with a typed password. |
+| Malware that controls the browser, reads its memory, or clicks for you | Out of scope, as for typing the password there. |
+
+Stored: `browsers.json` in the app's data folder, with each connected browser's name, program, signing team and public key. No account
+key or other secret is written to disk.
+
+**Windows** isn't supported, for the same reason as opw: Node.js can neither restrict a named pipe to your user nor tell who
+is on the other end, so the program asking couldn't be named or checked. The setting is disabled there and says so.
+
+*Not tested*: Linux beyond unit tests (the relay mode itself was run on macOS), a packaged app, Firefox and its relatives, and browsers from Snap or
+Flatpak, whose sandbox usually blocks native messaging. A development checkout only writes manifests into folders you add.
+
 ## Updates
 
 *Desktop Settings → Updates*: turn on *Check for updates automatically* and set the **update address** — the https
@@ -279,11 +342,18 @@ Quick Access and first-run handlers only answer their own local page. Through it
   Copy/Type/Fill in Quick Access, lock/unlock, saving a new login;
 * turn Touch ID unlock on/off for the signed-in user, and receive the account key after a successful Touch ID prompt;
 * read/change desktop settings (shortcut, login item, start in tray, press Return) — **not** the server address,
-  the update feed, the SSH agent or unlocking opw, which only change in the app's own windows;
+  the update feed, the SSH agent, unlocking opw or unlocking browsers, which only change in the app's own windows;
 * check/open the Accessibility settings, open Quick Access and the Desktop Settings window;
 * answer `ssh-keys` (public keys and their vaults) and, after the person approved a signature in the app,
   `ssh-private-key` for that one key;
-* answer `cli-unlock-key` with the account key after the person approved an `opw signin` in the app.
+* answer `ssh-hosts` (server addresses, with item titles and public keys), `ssh-public-keys`, and `expiring` (ids and
+  dates; titles only when the person chose them for notifications);
+* receive a private key file's text (`save-ssh-key`), only after the person clicked *Import* for that key in Desktop
+  Settings;
+* be told which app Quick Access was opened over, and with *Suggest logins for the website in front* (macOS, off by
+  default) the address of the browser's page, to list matching items first. That address goes to the vault page only,
+  which doesn't send it to the server;
+* answer `cli-unlock-key` with the account key after the person approved an `opw signin` or unlocking a browser in the app.
 
 The page can't type into other apps, read the clipboard, open files or run programs: auto-type only happens on a
 Quick Access user action, in the main process.
@@ -306,7 +376,12 @@ Quick Access user action, in the main process.
 * `window-state.json` — window position.
 * `ssh-activity.json` — the SSH agent's activity log (key titles and public fingerprints, program names; no keys).
   Cleared from Desktop Settings and when Travel Mode turns on.
+* `expiry-notices.json` — ids and dates of items already announced (only with expiry notifications on).
+* `~/.openpassword/ssh-config` and `keys/*.pub` — server addresses, user names and public keys (only with *Give each
+  server its own key* on). It stays while locked, so ssh keeps working; it's emptied on sign-out and rewritten at once
+  when Travel Mode turns on.
 * Nothing for unlocking opw: its second secrets exist only in memory.
+* `browsers.json` — connected browsers (names, programs, public keys; no secret).
 * AutoFill (only if turned on): `~/Library/Group Containers/<group>/autofill-v1.json` — the encrypted index, K wrapped
   with the account key, the keyset's encrypted account key, KDF parameters, email and **Secret Key** (like the web
   app's offline copy: useless without the password), and `pending/*.json` (passkeys queued by the extension,
@@ -327,8 +402,8 @@ validation, load only from the ASAR, no extra `file://` privileges.
 **Test hooks** (`src/main/env.ts`) exist only when `app.isPackaged` is false **and** `OPENPASSWORD_DESKTOP_TEST=1`:
 `OPENPASSWORD_DESKTOP_TEST_BIOMETRICS=approve|deny` replaces the Touch ID prompt (on Linux also standing in a keychain),
 `OPENPASSWORD_DESKTOP_TEST_HELLO=<script>` runs `tests/fake-hello.mjs` in place of the Windows Hello helper, and `OPENPASSWORD_DESKTOP_TEST_SSH_APPROVAL`
-the SSH approval prompt and `OPENPASSWORD_DESKTOP_TEST_CLI_APPROVAL` the `opw signin` one; also a separate data folder,
-socket paths, `~/.openpassword` (`OPENPASSWORD_DESKTOP_TEST_HOME`) and AutoFill folder, fake idle time, in-memory SSH
+the SSH approval prompt and `OPENPASSWORD_DESKTOP_TEST_CLI_APPROVAL` the `opw signin` one and `OPENPASSWORD_DESKTOP_TEST_BROWSER_APPROVAL` the browser ones; also a separate data folder,
+socket paths, `~/.openpassword` (`OPENPASSWORD_DESKTOP_TEST_HOME`), `~/.ssh` (`OPENPASSWORD_DESKTOP_TEST_SSH_DIR`) and AutoFill folder, fake idle time, in-memory SSH
 keys, canned Quick Access results, and `globalThis.__openPasswordTest` for Playwright. A packaged app ignores them all (and the inspect fuse prevents
 attaching a debugger).
 
@@ -356,17 +431,21 @@ sign-out clearing the stored key, and the hardening rules.
 the clear, opens it with the extension's Swift code using the password (logins, one-time code), lets the Swift code
 create a passkey, and checks the app saves it to the vault on the server and puts it in the next index; then turns
 AutoFill off. `npm run test:native` checks the extension's crypto against `@openpassword/core` (2SKD unlock with a non-ASCII
-password, TOTP, passkey assertion and registration, the pending queue).
+password, TOTP, passkey assertion (also post-quantum: ML-DSA-65 and -87 on macOS 26 and later) and registration, the pending queue).
 
 `tests/ssh.e2e.ts`: turns the agent on in Desktop Settings, then with OpenSSH's own tools: `ssh-add -L` lists the
 keys, `ssh-keygen -Y sign` signatures (Ed25519, RSA, ECDSA) verify with `ssh-keygen -Y verify`, `git commit -S`
 with `gpg.format ssh` verifies with `git verify-commit`, an SSH login to a throwaway non-root `sshd` on a high port
 works, approvals are asked once per app and forgotten on lock, denied approvals fail, a locked vault lists no keys,
 the activity log, the configuration file (order, selection, refusal when others can write it), a per-host public key
-that `ssh` accepts, and turning it off removes the socket. `tests/cli-unlock.e2e.ts`: the real CLI against the app's
+that `ssh` accepts, servers opened in a terminal, the ssh-config file with a real login through it, adding the Include
+line (asked, backup, links refused), the check of `~/.ssh` and importing a key, approvals for a limited time, expiry
+notifications, Quick Access suggestions, and turning it off removes the socket. `tests/cli-unlock.e2e.ts`: the real CLI against the app's
 socket — off by default, approval without a password, the session ending on lock / setting off, refusals (locked, other
 account, a forked client), and the back-off after a denial. With a server built before the web app's `cli-unlock-key`
-and vault names, set `OPENPASSWORD_TEST_OLD_WEB=1`. `tests/updates.e2e.ts`: off by default, a local feed with a newer / older
+and vault names, set `OPENPASSWORD_TEST_OLD_WEB=1`. `tests/browser-bridge.e2e.ts`: the built extension in Playwright's
+Chromium, started through real native messaging: off by default, the code on both sides, unlocking, locking with the app, a stopped
+background, a browser restart, other programs, and removal. `tests/updates.e2e.ts`: off by default, a local feed with a newer / older
 version, invalid addresses refused, and the vault page can't change the feed or turn on the agent.
 `tests/quick-access-icons.e2e.ts`: real logos from `/api/icons` (needs a network connection), letter tiles for sites
 without one, sign-in methods, and the 403 fallback when the account turns icons off.

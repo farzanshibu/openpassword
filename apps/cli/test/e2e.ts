@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { randomBytes as nodeRandomBytes } from "node:crypto";
+import { generateKeyPairSync, randomBytes as nodeRandomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -19,6 +19,7 @@ import {
   ApiClient,
   KeyRing,
   applySync,
+  convertSshKey,
   createAccountMaterial,
   decryptJSON,
   encodeSetupCode,
@@ -439,6 +440,47 @@ await step("item share: link opens with the key in the fragment; --list; --revok
   await ok(cli, ["item", "share", "GitHub", "--revoke", "all"]);
   assert.equal((await json<unknown[]>(cli, ["item", "share", "GitHub", "--list"])).length, 0);
   assert.equal((await runCli(cli, ["item", "share", "GitHub", "--expires-in", "60d"])).code, 2, "longer than policy allows");
+  // revoked links stay in the history, without their secret
+  const again = await json<{ id: string; url: string }>(cli, ["item", "share", "GitHub"]);
+  const history = await json<{ id: string; status: string; views: number; url: string | null }[]>(cli, ["item", "share", "GitHub", "--history", "--reveal"]);
+  assert.deepEqual(history.map((h) => [h.id, h.status, h.views, h.url]), [[again.id, "active", 0, again.url], [shared.id, "deleted", 0, null], [share.id, "deleted", 1, null]]);
+  assert.match((await ok(cli, ["item", "share", "GitHub", "--history"])).stdout, /ID\s+STATUS[\s\S]+deleted/);
+  const gh = Object.values(await serverItems(alice)).find((i) => i.title === "GitHub")!;
+  assert.deepEqual(gh.shares!.map((x) => !!x.key), [true, false, false]);
+  await ok(cli, ["item", "share", "GitHub", "--revoke", "all"]);
+});
+
+await step("item get: locations and expiry alerts; item list --query: the apps' search filters; ssh-format", async () => {
+  const item = newItem("SSH_KEY", alice.personalVaultId, alice.userId);
+  item.title = "Office key";
+  const soon = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10);
+  const pkcs8 = generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }) as string;
+  item.sections[0].fields.find((f) => f.type === "sshKey")!.value = pkcs8;
+  item.sections[0].fields.push({ id: newId(), type: "date", label: "renew by", value: soon, alertDays: 60 });
+  item.locations = [{ id: newId(), name: "Office", lat: 48.8584, lng: 2.2945 }];
+  const ring = new KeyRing(alice.keys);
+  await applySync(ring, await alice.api.sync(), {}, true);
+  await alice.api.putItem(item.id, { vaultId: item.vaultId, ...(await encryptItem(ring.vaultKeys.get(alice.personalVaultId)!, item)), baseVersion: 0 });
+  const text = (await ok(cli, ["item", "get", "Office key"])).stdout;
+  assert.match(text, /Locations\n\s+Office\s+48\.8584, 2\.2945/);
+  assert.match(text, /renew by: expires/);
+  assert.match(text, /alert 60 days before/);
+  const j = await json<{ locations: { name: string; lat: number }[]; expiry: { field: string; status: string }; fields: { label: string; alertDays?: number }[] }>(cli, ["item", "get", "Office key"]);
+  assert.deepEqual([j.locations[0].name, j.locations[0].lat, j.expiry.field, j.expiry.status, j.fields.find((f) => f.label === "renew by")!.alertDays], ["Office", 48.8584, "renew by", "soon", 60]);
+
+  const titles = async (query: string) => (await json<{ title: string }[]>(cli, ["item", "list", "--query", query])).map((i) => i.title);
+  assert.deepEqual(await titles("=location"), ["Office key"]);
+  assert.deepEqual(await titles("=passkey"), ["Passkey site 2"]);
+  assert.ok((await titles("=vault:eng")).length > 0 && !(await titles("=vault:eng")).includes("Office key"));
+
+  const ref = "opw://Personal/Office key/private key";
+  assert.equal((await ok(cli, ["read", "-n", `${ref}?ssh-format=pkcs8`])).stdout, pkcs8);
+  const openssh = (await ok(cli, ["read", "-n", `${ref}?ssh-format=openssh`])).stdout;
+  assert.match(openssh, /^-----BEGIN OPENSSH PRIVATE KEY-----/);
+  assert.equal(await convertSshKey(openssh, "pkcs8"), pkcs8);
+  assert.equal((await runCli(cli, ["read", `${ref}?ssh-format=putty`])).code, 2);
+  assert.equal((await runCli(cli, ["read", "opw://Personal/GitHub/password?ssh-format=openssh"])).code, 4);
+  await ok(cli, ["item", "delete", "Office key"]);
 });
 
 // ───────────────────────────── documents ─────────────────────────────

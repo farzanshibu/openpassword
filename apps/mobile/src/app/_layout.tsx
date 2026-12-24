@@ -7,6 +7,8 @@ import { AppState, Appearance, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { init, markActive, useVault, type Phase } from "@/lib/vault";
 import { installAutofillHooks, pendingInbound } from "@/lib/autofill";
+import { installLinkHandling, runWaitingLink } from "@/lib/open-link";
+import { installSystemHooks } from "@/lib/system-hooks";
 import { Icon, I, ToastProvider } from "@/ui/kit";
 import { useStackOptions } from "@/ui/nav";
 import { ACCENT, useColors, useScheme } from "@/ui/theme";
@@ -16,6 +18,7 @@ import { t } from "@openpassword/core";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 installAutofillHooks();
+installSystemHooks();
 
 export default function RootLayout() {
   const phase = useVault((s) => s.phase);
@@ -28,7 +31,11 @@ export default function RootLayout() {
   const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
-    void init().finally(() => SplashScreen.hideAsync().catch(() => {}));
+    void installLinkHandling()
+      .catch(() => {})
+      .then(init)
+      .then(runWaitingLink)
+      .finally(() => SplashScreen.hideAsync().catch(() => {}));
   }, []);
 
   useEffect(() => {
@@ -51,6 +58,8 @@ export default function RootLayout() {
       router.replace("/");
       // a save request from the Android autofill service / a passkey or password saved by the iOS extension
       setTimeout(() => void pendingInbound(), 400);
+      // where a Spotlight result, Siri, a shortcut, a notification or a code link wanted to go
+      setTimeout(runWaitingLink, 450);
     }
   }, [phase, nav?.key]);
 
@@ -88,6 +97,8 @@ function Navigator({ phase }: { phase: Phase }) {
         <Stack.Screen name="new-item" options={{ presentation: "modal", title: t("New Item") }} />
         <Stack.Screen name="generator" options={{ presentation: "modal", title: t("Password Generator") }} />
         <Stack.Screen name="share" options={{ presentation: "modal", title: t("Share Item") }} />
+        <Stack.Screen name="add-code" options={{ presentation: "modal", title: t("Add One-Time Password") }} />
+        <Stack.Screen name="wifi-qr" options={{ presentation: "modal", title: t("Join Wi-Fi") }} />
         <Stack.Screen name="large-type" options={{ presentation: "fullScreenModal", headerShown: false }} />
         <Stack.Screen name="save" options={{ presentation: "modal", title: t("Save to OpenPassword") }} />
       </Stack.Protected>

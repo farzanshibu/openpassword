@@ -16,20 +16,25 @@ import {
   generatePassword,
   newId,
   newItem,
+  newLocation,
   newWebsite,
+  parseCoordinates,
   parseOtp,
   type AutofillBehavior,
   type CategoryId,
   type Field,
   type FieldType,
   type Item,
+  type ItemLocation,
   type Section as ItemSection,
   getLocale,
   msg,
   t,
 } from "@openpassword/core";
-import { openGenerator, takeDraft } from "@/lib/editor-bridge";
-import { attachmentStorage, createItem, discardAttachment, formatBytes, onStorageChange, personalVault, updateItem, uploadAttachment, UserError, useVault } from "@/lib/vault";
+import { openGenerator, scanCode, takeDraft } from "@/lib/editor-bridge";
+import { ALERT_CHOICES, alertDaysOf, alertLabel } from "@/lib/expiry";
+import { canLocate, currentPosition } from "@/lib/nearby";
+import { attachmentStorage, createItem, discardAttachment, formatBytes, onStorageChange, defaultVault, updateItem, uploadAttachment, UserError, useVault } from "@/lib/vault";
 import { formatSize } from "@/components/fields";
 import { Button, Icon, I, IconButton, mono, ProviderBadge, Screen, Section } from "@/ui/kit";
 import { useColors } from "@/ui/theme";
@@ -64,7 +69,7 @@ export default function Edit() {
     const fromSave = params.draft ? takeDraft() : null;
     if (fromSave) return fromSave;
     const cat = (params.category && params.category in CATEGORY_MAP ? params.category : "LOGIN") as CategoryId;
-    const it = newItem(cat, personalVault()?.id ?? writable[0]?.id ?? "");
+    const it = newItem(cat, defaultVault()?.id ?? writable[0]?.id ?? "");
     const pw = it.sections[0].fields.find((f) => f.purpose === "PASSWORD");
     if (pw) {
       pw.value = generatePassword(DEFAULT_GENERATOR);
@@ -274,6 +279,8 @@ export default function Edit() {
           </Pressable>
         </Section>
 
+        <Places places={draft.locations ?? []} onChange={(locations) => setDraft((d) => ({ ...d, locations: locations.length ? locations : undefined }))} />
+
         <Section title={t("Notes")}>
           <TextInput value={draft.notes} onChangeText={(notes) => setDraft((d) => ({ ...d, notes }))} placeholder={t("Add notes")} placeholderTextColor={c.tertiary} multiline style={{ color: c.text, fontSize: 16, padding: 14, minHeight: 90, textAlignVertical: "top" }} />
         </Section>
@@ -334,6 +341,13 @@ function FieldEditor({ field: f, section, onChange, onRemove }: { field: Field; 
     <TextInput placeholderTextColor={c.tertiary} autoCorrect={false} {...props} style={[{ color: c.text, fontSize: 16, paddingVertical: 4 }, props.style]} />
   );
   const isPasswordLike = f.type === "concealed";
+  const setCode = (otp: string) => {
+    if (!f.value) return onChange({ value: otp });
+    Alert.alert(t("Replace the one-time password?"), t("This field already has one."), [
+      { text: t("Cancel"), style: "cancel" },
+      { text: t("Replace"), style: "destructive", onPress: () => onChange({ value: otp }) },
+    ]);
+  };
   const removable = section.id !== "main" || !["USERNAME", "PASSWORD"].includes(f.purpose ?? "");
   let body: React.ReactNode;
   switch (f.type) {
@@ -421,6 +435,7 @@ function FieldEditor({ field: f, section, onChange, onRemove }: { field: Field; 
             keyboardType: f.type === "email" ? "email-address" : f.type === "url" ? "url" : f.type === "phone" ? "phone-pad" : f.type === "creditCardNumber" ? "number-pad" : "default",
             style: [{ flex: 1 }, isPasswordLike || f.type === "creditCardNumber" ? mono : null] as never,
           })}
+          {f.type === "otp" ? <IconButton icon={I.qr} label={t("Scan QR code")} size={18} onPress={() => scanCode(setCode)} /> : null}
           {isPasswordLike ? <IconButton icon={revealed ? I.eyeOff : I.eye} label={revealed ? t("Conceal") : t("Reveal")} size={18} onPress={() => setRevealed(!revealed)} /> : null}
           {isPasswordLike ? <IconButton icon={I.generator} label={t("Generate password")} size={18} onPress={() => openGenerator((v) => onChange({ value: v }))} /> : null}
         </View>
@@ -437,7 +452,72 @@ function FieldEditor({ field: f, section, onChange, onRemove }: { field: Field; 
         {removable ? <IconButton icon={I.close} label={t("Remove {label}", { label: builtIn(f.label) })} color={c.tertiary} size={14} onPress={onRemove} /> : null}
       </View>
       {body}
+      {(f.type === "date" || f.type === "monthYear") && (f.value || alertDaysOf(f)) ? <AlertDays field={f} onChange={(alertDays) => onChange({ alertDays })} /> : null}
     </View>
+  );
+}
+
+/** "Alert: 30 days before": tapping shows the choices */
+function AlertDays({ field, onChange }: { field: Field; onChange: (days: number) => void }) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  const days = alertDaysOf(field);
+  return (
+    <View>
+      <Text testID={`alert-days-${field.label}`} accessibilityRole="button" onPress={() => setOpen(!open)} style={{ color: c.accent, fontSize: 13, paddingVertical: 2 }}>
+        {t("Alert: {when}", { when: alertLabel(days) })}
+      </Text>
+      {open ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingVertical: 6 }}>
+          {ALERT_CHOICES.map((d) => (
+            <Chip key={d} label={alertLabel(d)} on={d === days} onPress={() => { onChange(d); setOpen(false); }} />
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Places the item belongs to: encrypted with it, like everything else in the item. */
+function Places({ places, onChange }: { places: ItemLocation[]; onChange: (p: ItemLocation[]) => void }) {
+  const c = useColors();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const add = (at: { lat: number; lng: number }) => onChange([...places, newLocation("", at)]);
+  function addText() {
+    const at = parseCoordinates(text);
+    if (!at) return Alert.alert(t("No coordinates found"), t("Paste coordinates like 48.8584, 2.2945 or a full map link. Short links don't contain the place."));
+    add(at);
+    setText("");
+  }
+  async function addHere() {
+    setBusy(true);
+    const at = await currentPosition();
+    setBusy(false);
+    if (at) add(at);
+  }
+  return (
+    <Section title={t("Locations")} footer={t("Encrypted with the item. OpenPassword looks up your position only when you ask for it here, or if you turn on Nearby.")}>
+      {places.map((p) => (
+        <View key={p.id} style={{ paddingHorizontal: 16, paddingVertical: 8, flexDirection: "row", alignItems: "center" }}>
+          <View style={{ flex: 1 }}>
+            <TextInput testID="edit-place" value={p.name} onChangeText={(name) => onChange(places.map((x) => (x.id === p.id ? { ...x, name } : x)))} placeholder={t("Name, like Home or Office")} placeholderTextColor={c.tertiary} style={{ color: c.text, fontSize: 16, paddingVertical: 4 }} />
+            <Text style={{ color: c.secondary, fontSize: 13 }}>{`${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`}</Text>
+          </View>
+          <IconButton icon={I.close} label={t("Remove place")} color={c.danger} size={16} onPress={() => onChange(places.filter((x) => x.id !== p.id))} />
+        </View>
+      ))}
+      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 8 }}>
+        <TextInput testID="edit-coordinates" value={text} onChangeText={setText} onSubmitEditing={addText} placeholder={t("Coordinates or a map link")} placeholderTextColor={c.tertiary} autoCapitalize="none" autoCorrect={false} returnKeyType="done" style={{ flex: 1, color: c.text, fontSize: 16, paddingVertical: 6 }} />
+        {text.trim() ? <IconButton icon={I.add} label={t("Add place")} size={18} onPress={addText} /> : null}
+      </View>
+      {canLocate() ? (
+        <Pressable testID="edit-place-here" accessibilityRole="button" accessibilityLabel={t("Use Current Position")} disabled={busy} onPress={() => void addHere()} style={{ flexDirection: "row", alignItems: "center", padding: 14, opacity: busy ? 0.5 : 1 }}>
+          <Icon name={I.place} color={c.accent} size={18} />
+          <Text style={{ color: c.accent, marginLeft: 8, fontSize: 16 }}>{busy ? t("Finding your position…") : t("Use Current Position")}</Text>
+        </Pressable>
+      ) : null}
+    </Section>
   );
 }
 

@@ -19,6 +19,10 @@ passkeys:
   and other apps with OpenPassword's own "Save password?" sheet and suggesting new passwords that follow the site's
   password rules (iOS 26.2+), QuickType identities.
 
+* **System integrations** — each opt-in where something leaves the encrypted store: Spotlight, nearby items, expiry
+  reminders, the Apple Watch / Wear OS app; Siri, Shortcuts and app shortcuts; one-time password links and QR codes. See
+  [System integrations](#system-integrations).
+
 Everything uses `packages/core` (`@openpassword/core`): SRP sign-in, 2SKD key derivation, keysets, sync, item encryption,
 offline copies, setup codes, passkeys, TOTP, generator, Watchtower, social sign-in methods.
 
@@ -31,11 +35,17 @@ metro.config.js               consumes packages/core from source; never resolves
 src/app/                      screens (Expo Router)
 src/lib/vault.ts              account / unlock / sync / offline copy / items (modelled on the extension's session.ts)
 src/lib/autofill*.ts          autofill index builder, inbound saves & passkeys
+src/lib/links.ts, open-link.ts  links that open a screen after the unlock (Spotlight, Siri, shortcuts, otpauth://…)
+src/lib/system-hooks.ts       keeps Spotlight, expiry notifications and the watch in step with the vault
 src/lib/storage.ts            what's stored where (see Security)
 src/lib/selftest.ts           on-device crypto self-test against tests/crypto-vectors.json
 modules/opw-autofill/        local Expo module: Android Kotlin (autofill service, passkey provider, Keystore index),
                               iOS Swift (index writer, identity store, biometric store), config plugin, INDEX_FORMAT.md
+modules/opw-system/          local Expo module: Spotlight, one-shot location, local notifications, watch link; its config
+                              plugin adds the App Intents, Android app shortcuts and one-time password links
 targets/autofill/             iOS Credential Provider extension (added by @bacons/apple-targets)
+targets/watch/                Apple Watch app (only with OPENPASSWORD_WATCH=1)
+wear/                         Wear OS app (only with OPENPASSWORD_WEAR=1)
 tests/                        unit tests, vector generator, test-account seeding, autofill/passkey test site
 ```
 
@@ -120,7 +130,7 @@ In the app: **Settings → Autofill & Passkeys → Use OpenPassword for Autofill
    `passwordrules` or Apple's password-manager-resources quirks (required / allowed classes, min / max length,
    max-consecutive); choosing "OpenPassword" opens a picker with length / word count and regenerate.
 5. **Until the app is opened** a saved password can already be filled — from the list ("Not yet saved") and the
-   QuickType bar. The next time OpenPassword is unlocked it adds confirmed new logins to the Personal vault without
+   QuickType bar. The next time OpenPassword is unlocked it adds confirmed new logins to the default vault without
    asking again, drops ones the vault already has, and opens the Save screen for anything that would change an
    existing login (or a generated password whose form never reported a submit). Logins saved in apps without a
    website get an `iosapp://<App ID>` link, which the index and QuickType use to suggest them in that app.
@@ -128,6 +138,57 @@ In the app: **Settings → Autofill & Passkeys → Use OpenPassword for Autofill
    version). The system decides which submitted forms it reports (those its AutoFill recognises as sign-in / sign-up
    forms) and, with several providers on, which one gets them; OpenPassword can't watch other apps' fields itself.
    An extension can't open its app or reach the server, so the vault gets the login when the app is next unlocked.
+
+## System integrations
+
+**Settings → Items & Reminders** has the switches; all are off until turned on.
+
+* **Spotlight (iOS)** — item titles, and usernames of logins; nothing else. They leave the encrypted store: iOS keeps them
+  in its index with the "complete" protection class (unreadable while the iPhone is locked). Deleted when the setting
+  is turned off, on sign-out or when the server ends the session, when the item goes, and for hidden vaults as soon as
+  Travel Mode starts. Tapping a result opens the item after the unlock (in the right account).
+* **Siri, Shortcuts (iOS) and app shortcuts (Android)** — search, new login, new secure note, password generator. They
+  open the app at that screen and it stays locked until you unlock it; nothing from the vault is returned to Siri or a
+  shortcut. "Search OpenPassword" asks what for; app shortcut phrases can't contain free text.
+* **Links** — `openpassword://search?q=`, `new?category=`, `generator`, `item?id=&account=` do the same. Any app can open
+  them, so they only show screens. While locked a link waits in memory for up to five minutes.
+* **One-time passwords** — `otpauth://`, `otpauth-apple://`, `apple-otpauth://` and `steam://<secret>` links, and QR codes
+  (New Item → Scan a One-Time Password, or the scan button of the field in the editor): choose a login or make a new one;
+  replacing an existing code asks first and keeps the old one in the item's history. iOS gives `otpauth://` links to the
+  app chosen in Settings → General → AutoFill & Passwords → Set Up Codes In, which is Passwords at first.
+* **Locations** — an item's places are in the item, encrypted. "Use Current Position" and Nearby ask for location access
+  while the app is in use, look up one position (Android: `LocationManager`, no Google Play services) and forget it.
+  Opening a place hands only its coordinates to the maps app.
+* **Expiry reminders** — `field.alertDays` on date and month/year fields (off, 7–90 days; without a choice core's
+  default, 30 days for fields named like an expiry). With notifications on, one arrives at 9:00 when the period starts
+  and one on the day (the next 50). They say "an item" unless names are allowed, and never contain a value.
+* **Default vault, recently opened items, items on the watch** — `opw/<account>/local.json`: ids only, deleted with the
+  account's data. Travel Mode removes the ids of hidden items; mark items for the watch again afterwards.
+* **Hide usernames and card numbers** (Settings → Security) — lists show dots, and the text while touched.
+
+### Apple Watch and Wear OS
+
+Items marked "Show on Apple Watch" are copied to the watch with their passwords and codes: reveal, large type, one-time
+codes worked out on the watch, items near you. How the copy is protected:
+
+* The watch app makes a key pair the first time it's opened and sends the phone the public half. The private half never
+  leaves the watch: Keychain, `WhenPasscodeSetThisDeviceOnly` (Wear OS: Android Keystore, unlocked device required). No
+  passcode, no key, no items.
+* The phone encrypts to that key — HPKE X25519 / ChaCha20-Poly1305 (`targets/watch/OpwWatchBox.swift`), on Wear OS RSA-OAEP
+  + AES-256-GCM (`wear/shared`) — so the system's transfer queues hold ciphertext, and the watch stores the same box.
+  Items are decrypted only while the watch app is on screen.
+* Concealed fields are left out for vaults without **View and copy passwords**.
+* Signing out, switching accounts, Travel Mode (for hidden vaults) and turning it off delete the copy, and the key when
+  nothing is left. The watch does it when the phone's request reaches it: on Wear OS in the background, on Apple Watch at
+  the latest when the app is opened, before it shows anything. A watch out of reach keeps its encrypted copy until then.
+
+Neither is in a default build:
+
+* `OPENPASSWORD_WATCH=1 npx expo prebuild --platform ios` adds the Apple Watch app `<bundle>.watch`. Xcode needs the
+  watchOS platform, the App ID needs a profile of its own, and `xcodebuild` must not get `-sdk` (it would build the watch
+  app for the phone): `-destination 'generic/platform=iOS'` is enough.
+* `OPENPASSWORD_WEAR=1 npx expo prebuild --platform android` adds the `:wear` module (`./gradlew :wear:assembleRelease`)
+  and Google's `play-services-wearable` to the phone's app. Both APKs need the same package name and signing key.
 
 ## Languages
 
@@ -138,7 +199,9 @@ English, es, fr, de, pt-BR, ja and zh-CN. The app follows the device language; *
 * `src/locales/<code>.json` — app screens; check with `node ../../scripts/i18n-check.mjs src src/locales`
 * `targets/autofill/<lang>.lproj/` — iOS AutoFill extension (`L("…")` in Swift)
 * `modules/opw-autofill/android/src/main/res/values*/opw_strings.xml` — Android autofill and passkey screens
-* `locales/<lang>.json` — iOS permission prompts (and the app target's copy of the shared Swift errors)
+* `locales/<lang>.json` — iOS permission prompts, App Intents (and the app target's copy of the shared Swift errors)
+* `modules/opw-system/plugin/ios/phrases.json` — what you say to Siri; `modules/opw-system/android/src/main/res/values*/` —
+  Android shortcuts and the notification channel; `targets/watch/<lang>.lproj/`, `wear/src/main/res/values*/` — watch apps
 
 ## Security
 
@@ -151,6 +214,10 @@ What's stored where (see `src/lib/storage.ts`, `modules/opw-autofill/INDEX_FORMA
 | Offline copy (`opw/<account>/offline.json`) | app sandbox | ciphertext only: encrypted keyset + KDF salt, wrapped vault keys, encrypted items (core `OfflineCopy`) |
 | Account list, settings | app sandbox | no secrets (server, email, names) |
 | Autofill index | Android files + Keystore; iOS App Group + Keychain | see INDEX_FORMAT.md: meta (Android, no prompt) / secrets need biometrics or device credential; iOS everything needs user presence |
+| Default vault, recent and watch items (`opw/<account>/local.json`) | app sandbox | item and vault ids only |
+| Spotlight entries (opt-in) | iOS search index | titles and usernames; "complete" protection class |
+| Scheduled expiry reminders (opt-in) | the system's notification store / app preferences | no values; titles only if allowed |
+| Items on the watch (opt-in) | the watch app's sandbox | encrypted to a key in the watch's keychain / Keystore |
 | Website logos | cache dir `opw-icons/` | fetched from your own server's `/api/icons`; deleted on sign-out |
 | Decrypted attachments (preview/share) | cache dir `opw-attachments/` | deleted when OpenPassword locks |
 
@@ -185,6 +252,10 @@ Which items match (Android `OpwMatch.kt`, iOS `OpwShared.swift`, JS `src/lib/aut
   (foreground) unlock screen verifies before filling, refusing otherwise; answers are cached encrypted for 24 h
   (`OpwDal.kt`). Native-app passkeys need the same proof for the relying party id.
 
+Passkeys are ES256 or, where the site prefers it and the device can, post-quantum ML-DSA (iOS 26+: -65 and -87 with
+CryptoKit; Android: Bouncy Castle). A passkey the device can't sign with isn't offered (INDEX_FORMAT.md, Passkey
+algorithms).
+
 Passkeys created by the Android provider or
 iOS extension are queued encrypted to the app and saved into the vault (same `passkey` field / `PasskeyData` as the
 web app and browser extension) the next time the app is unlocked; until then they're usable from a pending copy. The
@@ -208,7 +279,8 @@ the stored Secret Key is deleted too and the next sign-in is a full one (server 
 
 Travel Mode: turning it off needs the account password and a two-factor code (never biometrics alone). When it turns
 on — here or on another device — the hidden vaults' items leave memory and the offline copy at the next sync, and the
-autofill index, the iOS QuickType identities and the cached website logos are rewritten / deleted right away. Turning it
+autofill index, the iOS QuickType identities, Spotlight entries, scheduled reminders, the watch's items, the recent items and
+the cached website logos are rewritten / deleted right away. Turning it
 off (or getting access to a new vault) triggers a full sync, so the vaults' older items come back.
 
 Clipboard: secrets are marked sensitive (Android 13+) / local-only with an expiry (iOS), and cleared after the
@@ -240,10 +312,13 @@ configured time.
 ## Tests
 
 * `npm test` — `tests/crypto-vectors.test.ts` (2SKD, keyset, X-Wing, AES-GCM, SRP, TOTP RFC 6238 vectors),
-  `tests/autofill-index.test.ts` (index format; passkey parts sign like core) and `tests/psl.test.ts` (Public Suffix
+  `tests/autofill-index.test.ts` (index format; passkey parts sign like core), `tests/links.test.ts`, `tests/system.test.ts`
+  (what Spotlight, notifications and the watch get), `tests/qr.test.ts` and `tests/psl.test.ts` (Public Suffix
   List vectors: `github.io`, `*.ck` / `!www.ck`, `s3.dualstack.<region>.amazonaws.com`, punycode).
-* `sh tests/native/run-swift.sh` — the same PSL vectors and website matching against the extension's Swift code;
-  `(cd android && ./gradlew :opw-autofill:testDebugUnitTest)` — the Kotlin matcher (`OpwPslTest.kt`).
+* `sh tests/native/run-swift.sh` — the same PSL vectors and website matching against the extension's Swift code,
+  ML-DSA passkeys both ways against core (`tests/gen-mldsa-vectors.ts` writes the vectors) and the watch's encrypted store;
+  `(cd android && ./gradlew :opw-autofill:testDebugUnitTest)` — the Kotlin matcher (`OpwPslTest.kt`) and passkeys
+  (`OpwWebAuthnTest.kt`); with Wear OS also `:wear:testDebugUnitTest`.
 * `tests/fixtures/autofill-test-site.mjs` (with `ASSETLINKS_FILE=…`) + `tests/fixtures/android-dal-app` — a local
   site and a tiny Android app (`localhost.daltest`) for Digital Asset Links checks.
 * `tests/gen-vectors.ts` regenerates `tests/crypto-vectors.json` with Node's WebCrypto; the app's **Settings → About →

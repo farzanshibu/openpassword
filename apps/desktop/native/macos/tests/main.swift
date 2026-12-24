@@ -62,6 +62,14 @@ let code = TOTP.code(otp, at: Date(timeIntervalSince1970: expect.totpTime / 1000
 guard let pk = u.index.passkeys.first, let cdh = B64.decode(expect.clientDataHash) else { fail("no passkey") }
 let assertion = try Passkeys.assert(rpId: pk.rpId, jwk: pk.privateKeyJwk, signCount: pk.signCount, clientDataHash: cdh)
 
+// post-quantum passkeys: those CryptoKit knows sign, the others aren't offered
+let pq = try u.index.passkeys.filter { $0.privateKeyJwk.kty == "AKP" }.map { p -> [String: Any] in
+    let a = try Passkeys.assert(rpId: p.rpId, jwk: p.privateKeyJwk, signCount: p.signCount, clientDataHash: cdh)
+    return ["alg": p.privateKeyJwk.alg ?? "", "authenticatorData": B64.encode(a.authenticatorData), "signature": B64.encode(a.signature)]
+}
+var pqSupported = false
+if #available(macOS 26.0, *) { pqSupported = true }
+
 let reg = Passkeys.register(rpId: expect.rpId, rpName: nil, userHandle: Data("user-42".utf8), userName: "carol@example.com", userDisplayName: "Carol")
 try store.queue(passkey: reg.passkey, origin: "https://\(expect.rpId)", key: u.key)
 // a queued passkey is usable by the extension right away
@@ -74,6 +82,7 @@ let out: [String: Any] = [
     "matching": Matching.logins(u.index, for: ["login.acme.test"]).map(\.id),
     "totp": code,
     "assertion": ["authenticatorData": B64.encode(assertion.authenticatorData), "signature": B64.encode(assertion.signature), "credentialId": pk.credentialId],
+    "pq": pq, "pqSupported": pqSupported,
     "registration": ["credentialId": B64.url(reg.credentialId), "attestationObject": B64.encode(reg.attestationObject)],
 ]
 FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: out, options: [.sortedKeys]))

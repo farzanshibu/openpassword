@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="opw_expiry_channel">有効期限の通知</string>
+  <string name="opw_shortcut_search">検索</string>
+  <string name="opw_shortcut_login">新しいログイン</string>
+  <string name="opw_shortcut_note">新しいセキュアノート</string>
+  <string name="opw_shortcut_generator">パスワード生成</string>
+</resources>

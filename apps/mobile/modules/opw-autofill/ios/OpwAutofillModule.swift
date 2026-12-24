@@ -145,7 +145,8 @@ public class OpwAutofillModule: Module {
           ids.append(ASOneTimeCodeCredentialIdentity(serviceIdentifier: svc, label: e.username.isEmpty ? e.title : "\(e.title) (\(e.username))", recordIdentifier: "\(prefix)\(e.id)|otp"))
         }
       }
-      for p in e.passkeys {
+      // the system must not suggest a passkey this device can't sign with
+      for p in e.passkeys where OpwWebAuthn.canUse(alg: p.alg) {
         guard let cid = Data(base64url: p.credentialId), let uh = Data(base64url: p.userHandle) else { continue }
         ids.append(ASPasskeyCredentialIdentity(relyingPartyIdentifier: p.rpId, userName: p.userName, credentialID: cid, userHandle: uh, recordIdentifier: "\(prefix)\(e.id)|pk|\(p.credentialId)"))
       }

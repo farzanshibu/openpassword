@@ -26,6 +26,7 @@ import {
   type ItemUsageReport,
   type VaultPermissionName,
 } from "@openpassword/core";
+import { noteUse } from "./account-prefs";
 import { api } from "./client";
 import { FriendlyError, useVault } from "./vault";
 import { t } from "@openpassword/core";
@@ -186,6 +187,7 @@ const seenOpen = new Map<string, number>();
  * item usage. Sent in batches.
  */
 export function reportUsage(item: Pick<Item, "id" | "vaultId">, action: ItemUsageAction, field?: ItemUsageField) {
+  if (action !== "open") noteUse(item); // on this device only; looking at an item counts once it has stayed open (item-detail.tsx)
   const s = useVault.getState();
   if (!s.policies.itemUsageReporting || s.phase !== "unlocked") return;
   if (action === "open") {

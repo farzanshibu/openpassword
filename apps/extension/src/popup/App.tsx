@@ -1,9 +1,14 @@
-import { matchesQuery, type Item } from "@openpassword/core";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { send, type FormsFound, type PublicState, type SocialEntry, type VaultSummary } from "../shared/messages.ts";
+import { matchesQuery, vaultCan, type CategoryId, type Item } from "@openpassword/core";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ItemDraft } from "../shared/itemdraft.ts";
+import { send, type AccountSummary, type FormsFound, type ItemAction, type PublicState, type SocialEntry, type VaultSummary } from "../shared/messages.ts";
 import { SignIn, TwoFactor, Unlock } from "./auth.tsx";
+import { AccountMenu } from "./accounts.tsx";
 import { ApproveDevice, DeviceLink, usePendingDevices } from "./sso.tsx";
+import { CategoryPicker, DraftBar, ItemEditor, allTags, editDraft, newDraft } from "./editor.tsx";
 import { Generator } from "./generator.tsx";
+import { saveVaultOf } from "../shared/vaultrules.ts";
+import { LargeTypeHost, ShortcutsHelp } from "./overlays.tsx";
 import { Settings } from "./settings.tsx";
 import { Icon, Logo, OfflineBar, Spinner, Toaster, toast, useCopy } from "./ui.tsx";
 import { ItemDetail, ItemList, copyable, opensAndFills, scopeItems, useSuggestions, validScope, type ActiveTab, type Scope } from "./vault.tsx";
@@ -11,6 +16,10 @@ import { t } from "@openpassword/core/i18n/index";
 
 const params = new URLSearchParams(location.search);
 const standalone = params.has("standalone");
+/** the item whose editing goes on in this window, which stays open (the popup doesn't) */
+const editorWindow = params.get("editor");
+/** how many recently opened items show under the search field */
+const RECENTS = 5;
 
 /** The page the popup acts on (the active tab of the browser window behind the popup). */
 async function activeTab(): Promise<ActiveTab | null> {
@@ -33,7 +42,17 @@ type Tab = "items" | "generator" | "settings";
 export function App() {
   const [state, setState] = useState<PublicState | null>(null);
   const [mfa, setMfa] = useState(false);
-  const [data, setData] = useState<{ items: Item[]; vaults: VaultSummary[]; serverUrl: string } | null>(null);
+  const [loaded, setData] = useState<{ items: Item[]; vaults: VaultSummary[]; serverUrl: string } | null>(null);
+  /** show only this account's items (null: every unlocked account's) */
+  const [only, setOnly] = useState<string | null>(null);
+  const data = useMemo(() => {
+    if (!loaded || !only || !loaded.vaults.some((v) => v.accountId === only)) return loaded;
+    const vaults = loaded.vaults.filter((v) => v.accountId === only);
+    return { ...loaded, vaults, items: loaded.items.filter((i) => vaults.some((v) => v.id === i.vaultId)) };
+  }, [loaded, only]);
+  /** the sign-in form for another account, or a locked account to unlock while others are open */
+  const [adding, setAdding] = useState(false);
+  const [unlocking, setUnlocking] = useState<PublicState | null>(null);
   const [tab, setTab] = useState<ActiveTab | null>(null);
   const [view, setView] = useState<Tab>("items");
   const [itemId, setItemId] = useState<string | null>(null);
@@ -61,8 +80,22 @@ export function App() {
   /** a single sign-on or Duo tab is open: a page that stays open follows along */
   const [following, setFollowing] = useState(false);
   const [approving, setApproving] = useState<string | null>(params.get("approve"));
+  /** what's being edited (or "pick": choosing the category of a new item), and drafts left behind when the popup closed */
+  const [editing, setEditing] = useState<ItemDraft | "pick" | null>(null);
+  const [leftDrafts, setLeftDrafts] = useState<ItemDraft[]>([]);
+  const [help, setHelp] = useState(false);
+  /** ids of items opened last; the list only changes when the search field gets the focus, never under the pointer */
+  const recent = useRef<string[]>([]);
+  const [recents, setRecents] = useState<string[]>([]);
+  const actions = useRef<{ create: () => void; edit: () => void } | null>(null);
 
   const loadItems = useCallback(async () => setData(await send("items")), []);
+
+  const loadDrafts = useCallback(async () => {
+    const { drafts } = await send("drafts", { op: "list" }).catch(() => ({ drafts: [] as ItemDraft[] }));
+    setLeftDrafts(drafts);
+    return drafts;
+  }, []);
 
   const refresh = useCallback(async () => {
     const s = await send("state");
@@ -82,6 +115,32 @@ export function App() {
         .finally(() => setSyncing(false));
     } else setData(null);
   }, [loadItems]);
+
+  // locked (by the clock, or in another window): what's shown here goes too
+  useEffect(() => {
+    const on = (m: { target?: string; type?: string; accountId?: string; last?: boolean }) => {
+      if (m?.target !== "popup" || m.type !== "locked") return;
+      setEditing((e) => (m.last || (e && e !== "pick" && e.accountId === m.accountId) ? null : e));
+      setLeftDrafts([]);
+      setItemId(null);
+      void refresh().catch(() => {});
+    };
+    chrome.runtime.onMessage.addListener(on);
+    return () => chrome.runtime.onMessage.removeListener(on);
+  }, [refresh]);
+
+  const isUnlocked = state?.phase === "unlocked" && !!data;
+  useEffect(() => {
+    if (!isUnlocked) return;
+    void loadDrafts().then((drafts) => {
+      const mine = drafts.find((d) => d.item.id === editorWindow);
+      if (mine) setEditing(mine);
+    });
+    send("recentItems", {}).then(({ ids }) => {
+      recent.current = ids;
+      if (document.activeElement === searchRef.current) setRecents(ids);
+    }, () => {});
+  }, [isUnlocked, loadDrafts]);
 
   useEffect(() => {
     if (standalone) document.body.classList.add("standalone");
@@ -115,13 +174,17 @@ export function App() {
 
   const duoWaiting = !!state?.mfa?.duoWaiting;
   useEffect(() => {
-    if ((!following && !duoWaiting) || state?.phase === "unlocked") return;
+    if ((!following && !duoWaiting) || (state?.phase === "unlocked" && !adding && !unlocking)) return;
+    const open = (s: PublicState) => s.accounts.filter((a) => a.phase === "unlocked").length;
+    const before = state ? open(state) : 0;
     const timer = setInterval(async () => {
       const s = await send("state").catch(() => null);
       if (!s) return;
-      if (s.phase === "unlocked") {
+      if (s.phase === "unlocked" && open(s) > before) {
         setFollowing(false);
         setMfa(false);
+        setAdding(false);
+        setUnlocking(null);
         await refresh();
       } else {
         setState(s);
@@ -129,7 +192,7 @@ export function App() {
       }
     }, 1500);
     return () => clearInterval(timer);
-  }, [following, duoWaiting, state?.phase, refresh]);
+  }, [following, duoWaiting, state?.phase, adding, unlocking, refresh]);
 
   // card / address forms on the page: their items are suggested with a Fill button
   const unlocked = state?.phase === "unlocked";
@@ -139,7 +202,7 @@ export function App() {
     document.body.classList.toggle("wide", !!unlocked && !narrow);
     return () => document.body.classList.remove("wide");
   }, [unlocked, narrow]);
-  const pending = usePendingDevices(unlocked && !!state?.sso);
+  const pending = usePendingDevices(!!state?.accounts.some((a) => a.sso && a.phase === "unlocked"));
   useEffect(() => {
     if (!unlocked || !tab || !/^https?:/i.test(tab.url)) return;
     send("detectForms", { tabId: tab.id }).then(setForms, () => setForms(null));
@@ -189,8 +252,33 @@ export function App() {
       return setMfa(true);
     }
     setMfa(false);
-    if (standalone && (await send("state")).phase === "unlocked") return window.close();
+    setAdding(false);
+    setUnlocking(null);
+    if (standalone && !editorWindow && (await send("state")).phase === "unlocked") return window.close();
     await refresh();
+  };
+
+  /** the account an item is in */
+  const accountOf = (item: Item | undefined) => data?.vaults.find((v) => v.id === item?.vaultId)?.accountId;
+
+  /** the person chose the item: remembered for "Recently opened" */
+  const openItem = (id: string) => {
+    setItemId(id);
+    send("recentItems", { opened: id, accountId: accountOf(data?.items.find((i) => i.id === id)) }).then(({ ids }) => (recent.current = ids), () => {});
+  };
+
+  const itemAction = async (item: Item, action: ItemAction) => {
+    try {
+      await send("itemAction", { itemId: item.id, action, accountId: accountOf(item) });
+      await loadItems();
+      if (action === "restore") return openItem(item.id);
+      const undo = { label: t("Undo"), run: () => void itemAction(item, "restore") };
+      if (action === "archive" || action === "trash") setItemId(null);
+      if (action === "archive") toast(t("Archived “{title}”", { title: item.title }), undo);
+      if (action === "trash") toast(t("Moved “{title}” to Recently Deleted", { title: item.title }), vaultCan(data?.vaults.find((v) => v.id === item.vaultId), "delete_items") ? undo : undefined);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : t("Couldn't change that"));
+    }
   };
 
   const fill = async (id: string) => {
@@ -253,6 +341,20 @@ export function App() {
     return () => removeEventListener("keydown", on);
   }, [view, data, copy]);
 
+  /** ⌘N new item, ⌘E edit, ⌘G generator (Ctrl elsewhere) */
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || !actions.current) return;
+      const key = e.key.toLowerCase();
+      const run = key === "n" ? actions.current.create : key === "e" ? actions.current.edit : key === "g" ? () => setView("generator") : null;
+      if (!run) return;
+      e.preventDefault();
+      run();
+    };
+    addEventListener("keydown", on);
+    return () => removeEventListener("keydown", on);
+  }, []);
+
   if (!state)
     return (
       <div className="app" style={{ display: "grid", placeItems: "center" }}>
@@ -287,6 +389,42 @@ export function App() {
       </div>
     );
 
+  /** an account that's locked (or needs a new sign-in) was chosen */
+  const openAccount = async (a: AccountSummary) => {
+    setMenu(false);
+    const s = await send("selectAccount", { accountId: a.id });
+    if (s.phase === "unlocked") {
+      setUnlocking(null);
+      return refresh();
+    }
+    setUnlocking(s);
+  };
+  const addAccount = () => {
+    setMenu(false);
+    setAdding(true);
+  };
+  const back = () => {
+    setAdding(false);
+    setUnlocking(null);
+    void refresh();
+  };
+  if (adding)
+    return (
+      <div className="app">
+        <SignIn state={{ ...state, email: null, lockReason: null }} onDone={afterAuth} onSso={() => setFollowing(true)} onCancel={back} />
+      </div>
+    );
+  if (unlocking)
+    return (
+      <div className="app">
+        {unlocking.phase === "setup" ? (
+          <SignIn state={unlocking} onDone={afterAuth} onSso={() => setFollowing(true)} onCancel={back} />
+        ) : (
+          <Unlock key={unlocking.accountId} state={unlocking} onDone={afterAuth} onSso={() => setFollowing(true)} onPick={(a) => void openAccount(a)} onAdd={addAccount} onBack={state.phase === "unlocked" ? back : undefined} />
+        )}
+      </div>
+    );
+
   if (state.phase === "setup")
     return (
       <div className="app">
@@ -297,7 +435,7 @@ export function App() {
   if (state.phase === "locked")
     return (
       <div className="app">
-        <Unlock state={state} onDone={afterAuth} onSso={() => setFollowing(true)} />
+        <Unlock state={state} onDone={afterAuth} onSso={() => setFollowing(true)} onPick={(a) => void openAccount(a)} onAdd={addAccount} />
       </div>
     );
 
@@ -323,10 +461,13 @@ export function App() {
   const shownId = view === "items" ? (itemId && (narrow || !query.trim() || found.some((i) => i.id === itemId)) ? itemId : defaultId) : null;
   const item = shownId ? data?.items.find((i) => i.id === shownId) : undefined;
   const vaults = data?.vaults ?? [];
-  const scopeNow = validScope(scope, { hasSuggestions: suggestions.length > 0 || social.length > 0, hasFavorites: sorted.some((i) => i.favorite), vaults });
+  const scopeNow = validScope(scope, { hasSuggestions: suggestions.length > 0 || social.length > 0, hasFavorites: sorted.some((i) => i.favorite), vaults, tags: allTags(sorted) });
+  const scoped = scopeItems(scopeNow, suggestions, sorted);
+  const recentItems = scopeNow === "suggestions" || scopeNow === "all" ? recents.map((id) => sorted.find((i) => i.id === id)).filter((i): i is Item => !!i && (scopeNow === "all" || !suggestions.includes(i))).slice(0, RECENTS) : [];
   keys.current = {
     item,
-    list: query.trim() ? found : scopeItems(scopeNow, suggestions, sorted),
+    // in the order they're listed, each once
+    list: query.trim() ? found : scopeNow === "all" ? [...recentItems, ...scoped.filter((i) => !recentItems.includes(i))] : [...scoped, ...recentItems],
     fillsHere: !!item && suggestions.some((i) => i.id === item.id),
   };
   const lock = async () => {
@@ -370,14 +511,87 @@ export function App() {
     </>
   );
 
-  const addNew = () => (tab && /^https?:/i.test(tab.url) ? void saveLogin() : void chrome.tabs.create({ url: `${state.serverUrl}/app` }));
+  const website = !!tab && /^https?:/i.test(tab.url);
+  /** offline nothing can be saved: say so before anything is typed */
+  const isOffline = (accountId: string | undefined) => state.accounts.find((a) => a.id === accountId)?.offline ?? state.offline;
+  const canChange = (accountId: string | undefined) => {
+    const offline = isOffline(accountId);
+    if (offline) toast(`${t("You're offline.")} ${t("Changes can't be saved until OpenPassword reconnects.")}`);
+    return !offline;
+  };
+  const addNew = () => {
+    const to = saveVaultOf(vaults, state.settings.defaultVaultId);
+    if (to && !canChange(to.accountId)) return;
+    if (!to) return toast(t("You can't add items to any of your vaults. Ask someone who manages a vault to let you create items in it."));
+    setMenu(false);
+    setEditing("pick");
+  };
+  const startNew = (category: CategoryId) => setEditing(newDraft(category, vaults, state.settings.defaultVaultId, tab));
+  const edit = (it: Item | undefined) => {
+    if (it && vaultCan(vaults.find((v) => v.id === it.vaultId), "edit_items") && canChange(accountOf(it))) setEditing(leftDrafts.find((d) => d.item.id === it.id) ?? editDraft(it, accountOf(it)));
+  };
+  actions.current = editing ? null : { create: addNew, edit: () => edit(item) };
+  if (editing === "pick")
+    return (
+      <div className="app">
+        <CategoryPicker
+          items={sorted}
+          onPick={startNew}
+          onBack={() => setEditing(null)}
+          onSaveLogin={
+            website
+              ? () => {
+                  setEditing(null);
+                  void saveLogin();
+                }
+              : undefined
+          }
+        />
+        <Toaster />
+      </div>
+    );
+  if (editing)
+    return (
+      <div className="app">
+        <ItemEditor
+          key={editing.item.id}
+          draft={editing}
+          items={data?.items ?? []}
+          vaults={vaults}
+          tab={tab}
+          state={state}
+          offline={isOffline(editing.accountId)}
+          ownWindow={standalone}
+          onOwnWindow={async (id) => {
+            await chrome.windows.create({ url: chrome.runtime.getURL(`popup.html?standalone=1&editor=${encodeURIComponent(id)}${tab ? `&tab=${tab.id}` : ""}`), type: "popup", width: 480, height: 700, focused: true });
+            window.close();
+          }}
+          onSaved={async (id, title) => {
+            if (editorWindow) return window.close();
+            await loadItems();
+            void loadDrafts();
+            setEditing(null);
+            setQuery("");
+            setView("items");
+            openItem(id);
+            toast(t("Saved “{title}”", { title }));
+          }}
+          onClose={() => (editorWindow ? window.close() : (void loadDrafts(), setEditing(null)))}
+        />
+        <LargeTypeHost />
+        <Toaster />
+      </div>
+    );
   const detail = item && (
     <ItemDetail
       item={item}
       items={data?.items ?? []}
       vault={data?.vaults.find((v) => v.id === item.vaultId)}
       tab={tab}
-      serverUrl={state.serverUrl}
+      serverUrl={vaults.find((v) => v.id === item.vaultId)?.serverUrl ?? state.serverUrl}
+      breaches={state.settings.breachChecks && !state.offline}
+      onEdit={() => edit(item)}
+      onAction={(action) => canChange(accountOf(item)) && void itemAction(item, action)}
       onBack={narrow ? () => setItemId(null) : undefined}
       onFill={() => fill(item.id)}
       onOpenFill={() => void openAndFill(item.id)}
@@ -410,6 +624,9 @@ export function App() {
                   ref={searchRef}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
+                  onFocus={() => setRecents(recent.current)}
+                  // going from here to the list keeps the recent items: the row under the pointer mustn't move
+                  onBlur={(e) => e.relatedTarget && !(e.relatedTarget as HTMLElement).closest(".pane-list") && setRecents([])}
                   placeholder={t("Search OpenPassword")}
                   aria-label={t("Search")}
                   autoFocus
@@ -425,7 +642,7 @@ export function App() {
                 <button className="iconbtn" title={t("Password Generator")} aria-label={t("Password Generator")} onClick={() => setView("generator")}>
                   <Icon name="key" />
                 </button>
-                <button className="addbtn" title={tab && /^https?:/i.test(tab.url) ? t("Save login for this page") : t("New item")} aria-label={t("New item")} onClick={addNew}>
+                <button className="addbtn" id="new-item" title={t("New item")} aria-label={t("New item")} onClick={addNew}>
                   <Icon name="plus" size={16} />
                 </button>
               </>
@@ -435,6 +652,7 @@ export function App() {
             </button>
             {menu && (
               <div className="menu-pop" onMouseLeave={() => setMenu(false)}>
+                <AccountMenu state={state} only={only} onOnly={(id) => (setMenu(false), setItemId(null), setOnly(id))} onUnlock={(a) => void openAccount(a)} onAdd={addAccount} />
                 <button onClick={() => chrome.tabs.create({ url: `${state.serverUrl}/app` })}>
                   <Icon name="external" size={14} /> {t("Open OpenPassword")}
                 </button>
@@ -465,6 +683,9 @@ export function App() {
                 <button onClick={() => (setMenu(false), setView("settings"))}>
                   <Icon name="settings" size={14} /> {t("Settings")}
                 </button>
+                <button onClick={() => (setMenu(false), setHelp(true))}>
+                  <Icon name="keyboard" size={14} /> {t("Keyboard shortcuts")}
+                </button>
                 <button onClick={lock}>
                   <Icon name="lock" size={14} /> {t("Lock")}
                 </button>
@@ -472,6 +693,13 @@ export function App() {
             )}
           </div>
           {offlineBar}
+          {view === "items" && leftDrafts[0] && (
+            <DraftBar
+              draft={leftDrafts[0]}
+              onContinue={() => canChange(leftDrafts[0].accountId) && setEditing(leftDrafts[0])}
+              onDiscard={() => void send("drafts", { op: "clear", itemId: leftDrafts[0].item.id }).catch(() => {}).then(loadDrafts)}
+            />
+          )}
           {view === "items" && (
             <div className={narrow ? "split single" : "split"}>
               <aside className="pane-list">
@@ -483,9 +711,10 @@ export function App() {
                   forms={forms}
                   social={social}
                   selectedId={narrow ? null : item?.id}
+                  recents={recentItems}
                   scope={scope}
                   onScope={setScope}
-                  onOpen={setItemId}
+                  onOpen={openItem}
                   onSocial={(e) => void signInWith(e.itemId, e.fieldId)}
                 />
               </aside>
@@ -511,9 +740,14 @@ export function App() {
             <div className="view">
               <Settings
                 state={state}
+                vaults={vaults}
                 onState={setState}
+                onReload={refresh}
+                onUnlock={(a) => void openAccount(a)}
+                onAdd={addAccount}
+                onShortcuts={() => setHelp(true)}
                 onSignOut={async () => {
-                  await send("signOut");
+                  await send("signOut", { accountId: state.accountId ?? undefined });
                   await refresh();
                 }}
               />
@@ -537,6 +771,8 @@ export function App() {
           )}
         </>
       )}
+      <LargeTypeHost />
+      {help && <ShortcutsHelp onClose={() => setHelp(false)} />}
       <Toaster />
     </div>
   );

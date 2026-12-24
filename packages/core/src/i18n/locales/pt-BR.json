@@ -228,7 +228,7 @@
   "The one-time password \"{label}\" isn't a TOTP secret and was left out.": "A senha de uso único \"{label}\" não é um segredo TOTP e foi deixada de fora.",
   "The passkey for {rpId} couldn't be exported.": "Não foi possível exportar a chave de acesso de {rpId}.",
   "The passkey for {rpId} has WebAuthn extension data (hmac-secret, large blob…) that OpenPassword doesn't support; it was left out.": "A chave de acesso de {rpId} tem dados de extensão WebAuthn (hmac-secret, large blob…) que o OpenPassword não suporta; eles foram deixados de fora.",
-  "The passkey for {rpId} uses a key type OpenPassword doesn't support (only ES256 / P-256).": "A chave de acesso de {rpId} usa um tipo de chave que o OpenPassword não suporta (somente ES256 / P-256).",
+  "The passkey for {rpId} uses a key type OpenPassword doesn't support (only ES256 and ML-DSA).": "A chave de acesso de {rpId} usa um tipo de chave que o OpenPassword não suporta (somente ES256, ML-DSA).",
   "The public key of {name} changed, so nothing was shared with it.": "A chave pública de {name} mudou, por isso nada foi compartilhado.",
   "The server couldn't prove it knows your account. Don't continue signing in.": "O servidor não conseguiu provar que conhece sua conta. Não continue o login.",
   "The server refuses changes to existing items. Editing shows every field, so it includes View and copy passwords.": "O servidor recusa alterações em itens existentes. A edição mostra todos os campos, por isso inclui Ver e copiar senhas.",

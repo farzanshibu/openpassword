@@ -1,0 +1,12 @@
+"Set a passcode" = "Define un código";
+"OpenPassword keeps items on your watch only while it has a passcode. Set one in Settings → Passcode." = "OpenPassword guarda elementos en el reloj solo mientras tenga un código. Defínelo en Ajustes → Código.";
+"No items yet" = "Aún no hay elementos";
+"On your iPhone, open OpenPassword, turn on Settings → Apple Watch and choose “Show on Apple Watch” in an item." = "En el iPhone, abre OpenPassword, activa Ajustes → Apple Watch y elige «Mostrar en el Apple Watch» en un elemento.";
+"Nearby" = "Cerca";
+"Find Nearby Items" = "Buscar elementos cercanos";
+"Nothing nearby. Look again" = "No hay nada cerca. Volver a buscar";
+"Allow location access in the watch's Settings → Privacy." = "Permite el acceso a la ubicación en Ajustes → Privacidad del reloj.";
+"Conceal" = "Ocultar";
+"Reveal" = "Mostrar";
+"Large Type" = "Letra grande";
+"Invalid one-time password" = "Contraseña de un solo uso no válida";

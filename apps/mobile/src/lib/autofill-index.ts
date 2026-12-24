@@ -12,6 +12,7 @@ import {
   getPassword,
   getUsername,
   hostname,
+  isAkpJwk,
   itemState,
   normalizeUrl,
   signInMethods,
@@ -46,7 +47,8 @@ export interface IndexEntry {
   iosApps?: string[];
   hasPassword: boolean;
   hasOtp: boolean;
-  passkeys: { credentialId: string; rpId: string; userName: string; userHandle: string }[];
+  /** `alg` only for post-quantum ones ("ML-DSA-65"…): a device that can't sign with it doesn't offer the passkey */
+  passkeys: { credentialId: string; rpId: string; userName: string; userHandle: string; alg?: string }[];
   /** "Sign in with Google · me@gmail.com": shown as a reminder where the OS allows it */
   signIn?: { provider: string; name: string; account: string }[];
   updatedAt: number;
@@ -106,12 +108,15 @@ export interface IdentitySecret {
   username: string;
 }
 
+/** The private key: P-256 as JWK parts, or the 32-byte seed of an ML-DSA key (all base64url). */
+export type PasskeyKeyParts = { d: string; x: string; y: string } | { alg: string; seed: string };
+
 export interface EntrySecret {
   password?: string;
   otp?: string;
   card?: CardSecret;
   identity?: IdentitySecret;
-  passkeys?: { credentialId: string; rpId: string; userHandle: string; userName: string; d: string; x: string; y: string; signCount: number }[];
+  passkeys?: ({ credentialId: string; rpId: string; userHandle: string; userName: string; signCount: number } & PasskeyKeyParts)[];
 }
 
 export interface IndexSecrets {
@@ -127,13 +132,21 @@ const val = (it: Item, ...labels: string[]) => {
   return "";
 };
 
+/** null for a key no native reader could sign with (damaged, or of a kind that doesn't exist yet) */
+function keyParts(pk: PasskeyData): PasskeyKeyParts | null {
+  const jwk: unknown = pk.privateKeyJwk;
+  if (isAkpJwk(jwk)) return { alg: jwk.alg, seed: jwk.priv };
+  const { kty, d, x, y } = pk.privateKeyJwk;
+  return (kty ?? "EC") === "EC" && d && x && y ? { d, x, y } : null;
+}
+
 /** Builds the autofill index for a set of decrypted items (pure; unit-tested in tests/autofill-index.test.ts). */
 export function buildIndex(items: Item[], account: { id: string; name: string; email: string }, now = Date.now(), opts: IndexOptions = {}): { meta: IndexMeta; secrets: IndexSecrets } {
   const entries: IndexEntry[] = [];
   const secrets: Record<string, EntrySecret> = {};
   for (const it of items) {
     if (itemState(it) !== "active") continue;
-    const passkeyFields = allFields(it).filter((f): f is Field & { passkey: PasskeyData } => f.type === "passkey" && !!f.passkey);
+    const passkeyFields = allFields(it).filter((f): f is Field & { passkey: PasskeyData } => f.type === "passkey" && !!f.passkey && !!keyParts(f.passkey));
     if (it.category === "LOGIN" || it.category === "PASSWORD" || passkeyFields.length) {
       const urls: IndexUrl[] = [];
       const apps: string[] = [];
@@ -170,7 +183,7 @@ export function buildIndex(items: Item[], account: { id: string; name: string; e
         ...(iosApps.length ? { iosApps } : {}),
         hasPassword: !!password,
         hasOtp: !!otp,
-        passkeys: passkeyFields.map((f) => ({ credentialId: f.passkey.credentialId, rpId: f.passkey.rpId, userName: f.passkey.userName, userHandle: f.passkey.userHandle })),
+        passkeys: passkeyFields.map((f) => ({ credentialId: f.passkey.credentialId, rpId: f.passkey.rpId, userName: f.passkey.userName, userHandle: f.passkey.userHandle, ...(isAkpJwk(f.passkey.privateKeyJwk) ? { alg: f.passkey.privateKeyJwk.alg } : {}) })),
         ...(methods.length ? { signIn: methods } : {}),
         updatedAt: it.updatedAt,
       });
@@ -183,9 +196,7 @@ export function buildIndex(items: Item[], account: { id: string; name: string; e
           rpId: f.passkey.rpId,
           userHandle: f.passkey.userHandle,
           userName: f.passkey.userName,
-          d: f.passkey.privateKeyJwk.d ?? "",
-          x: f.passkey.privateKeyJwk.x ?? "",
-          y: f.passkey.privateKeyJwk.y ?? "",
+          ...keyParts(f.passkey)!,
           signCount: f.passkey.signCount ?? 0,
         }));
       secrets[it.id] = s;

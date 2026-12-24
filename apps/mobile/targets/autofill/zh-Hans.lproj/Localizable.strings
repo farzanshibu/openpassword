@@ -7,7 +7,8 @@
 "No one-time password." = "没有一次性密码。";
 "Not yet saved" = "尚未保存";
 "Turn on autofill in OpenPassword first." = "请先在 OpenPassword 中开启自动填充。";
-"This site doesn't accept the passkey type OpenPassword creates (ES256)." = "此网站不接受 OpenPassword 创建的通行密钥类型（ES256）。";
+"This site doesn't accept any passkey type OpenPassword can create on this device." = "此网站不接受 OpenPassword 在此设备上可创建的任何通行密钥类型。";
+"This device can't use this kind of passkey." = "此设备无法使用这种通行密钥。";
 "Save Passkey" = "保存通行密钥";
 "Verification Codes" = "验证码";
 "Insert from OpenPassword" = "从 OpenPassword 插入";

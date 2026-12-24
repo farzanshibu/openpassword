@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="set_lock_title">Configurez un verrouillage d’écran</string>
+  <string name="set_lock_text">OpenPassword ne garde des éléments sur votre montre que si elle a un verrouillage d’écran. Configurez-le dans Paramètres → Sécurité.</string>
+  <string name="empty_title">Aucun élément</string>
+  <string name="empty_text">Sur votre téléphone, ouvrez OpenPassword, activez Réglages → Montre et choisissez « Afficher sur la montre » dans un élément.</string>
+  <string name="nearby">À proximité</string>
+  <string name="nearby_find">Chercher à proximité</string>
+  <string name="nearby_none">Rien à proximité. Chercher à nouveau</string>
+  <string name="all_items">Tous les éléments</string>
+  <string name="reveal">Afficher ou masquer</string>
+  <string name="large_type">Grands caractères</string>
+  <string name="bad_code">Mot de passe à usage unique non valide</string>
+</resources>

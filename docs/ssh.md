@@ -6,6 +6,8 @@ The private keys stay in the vault: nothing is written to `~/.ssh`.
 - [Turn it on](#turn-it-on)
 - [Which keys, in what order](#which-keys-in-what-order)
 - [One key for one host](#one-key-for-one-host)
+- [Servers](#servers)
+- [Key files on this computer](#key-files-on-this-computer)
 - [Approvals and the activity log](#approvals-and-the-activity-log)
 - [Git commit signing](#git-commit-signing)
 - [Windows and WSL](#windows-and-wsl)
@@ -92,11 +94,58 @@ Host github-work
 
 `ssh_config` uses the first value it finds for each setting, so put these above `Host *`.
 
+## Servers
+
+Edit an SSH Key item and *add a server this key is for*: `git@github.com` becomes `ssh://git@github.com`, ports work too
+(`ssh://deploy@build.example:2222`). `ssh://` addresses in other items' websites and URL fields count as well.
+*Desktop Settings → SSH Servers* lists them all.
+
+**Open** starts the server in Terminal or iTerm (macOS), `x-terminal-emulator` or another installed terminal (Linux), or a console
+window (Windows, not tested). For another terminal choose *Another terminal* and enter its command, with `{ssh}` where
+ssh and its arguments go: `wezterm start -- {ssh}`. It's run directly, not by a shell, so `$HOME`, `;` or `|` mean nothing
+in it, and `{ssh}` can't be part of a quoted script.
+
+**Give each server its own key** (off by default) writes `~/.openpassword/ssh-config`, with a block for each server of
+an SSH key:
+
+```sshconfig
+Host github.com
+  User git
+  IdentityAgent ~/.openpassword/agent.sock
+  IdentityFile ~/.openpassword/keys/github-deploy-AbCdEf12.pub
+  IdentitiesOnly yes
+```
+
+so each server is offered only its own keys: no more `Too many authentication failures`. A server saved with different
+user names gets a `Match` block per name. To use the file, put `Include ~/.openpassword/ssh-config` at the top of
+`~/.ssh/config`; the app never changes that file by itself. *Add It for Me…* does it after asking, keeping a copy next to it
+(`config.before-openpassword-…`), and leaves it alone when it's a link (dotfiles) or belongs to someone else.
+
+Items in a shared vault can be edited by others, so:
+
+- only ordinary addresses are accepted: letters, digits, `.`, `-` and `_` in names (not starting with `-`), IP addresses, a
+  port. Anything else (options like `-oProxyCommand=…`, wildcards, `%` tokens, quotes, spaces, passwords, paths) is
+  ignored;
+- servers from shared vaults only go into the configuration file after you tick them, one by one. The tick is for
+  that address with that key: when either changes, it's asked again;
+- nothing connects by itself: *Open* takes your click, and signing in still needs the agent's approval.
+
+## Key files on this computer
+
+*Desktop Settings → SSH Keys on This Computer → Check Now* looks through `~/.ssh` for private keys and says which have no
+passphrase, are weak (DSA, RSA under 2048 bits) or short (RSA under 3072), can be read by others, or are in your vaults
+already. It reads only regular files of yours up to 64 KB, two folders deep, and doesn't follow links out of the folder. The
+result stays in that window.
+
+*Import into Vault* saves a key as an SSH Key item; only then does the vault page get its contents. The file stays where it
+is: once signing in works through the agent, delete it yourself. Keys with a passphrase can't be imported, because the
+agent couldn't use them.
+
 ## Approvals and the activity log
 
 Every signature needs your OK, naming the program asking and what for: Touch ID on Macs that have it, else a dialog.
-By default an approval lasts for that program in that app until OpenPassword locks (*Ask for approval: Every time*
-changes that). On Windows the program can't be identified, so every request asks.
+By default an approval lasts for that program in that app until OpenPassword locks. *Ask for approval* can limit that to 1, 4
+or 8 hours (a lock still ends it sooner), or ask *Every time*. On Windows the program can't be identified, so every request asks.
 
 The program name comes from the system (`lsof`, `ss`), and it's only as trustworthy as the programs running as you:
 malware running under your account can name itself `ssh`. The approval is the control — refuse requests you didn't

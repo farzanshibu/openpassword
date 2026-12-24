@@ -4,6 +4,8 @@ import {
   cardLast4,
   formatOtp,
   inspectSshKey,
+  isAkpJwk,
+  itemExpiry,
   itemSubtitle,
   parseOtp,
   totp,
@@ -27,8 +29,14 @@ import type { Data } from "./lookup.ts";
 export const CONCEALED_TYPES = new Set<Field["type"]>(["concealed", "otp", "sshKey", "creditCardNumber"]);
 export const isConcealed = (f: Field) => CONCEALED_TYPES.has(f.type);
 
+/** the kind of signature a passkey makes; ML-DSA is post-quantum */
+export function passkeyAlgorithm(p: PasskeyData): string {
+  const jwk: unknown = p.privateKeyJwk;
+  return isAkpJwk(jwk) ? jwk.alg : "ES256";
+}
+
 export function passkeySummary(p: PasskeyData) {
-  return { rpId: p.rpId, rpName: p.rpName, userName: p.userName, userDisplayName: p.userDisplayName, credentialId: p.credentialId, createdAt: isoTime(p.createdAt), lastUsedAt: isoTime(p.lastUsedAt ?? null) };
+  return { algorithm: passkeyAlgorithm(p), rpId: p.rpId, rpName: p.rpName, userName: p.userName, userDisplayName: p.userDisplayName, credentialId: p.credentialId, createdAt: isoTime(p.createdAt), lastUsedAt: isoTime(p.lastUsedAt ?? null) };
 }
 
 export const passkeysOf = (item: Item) => allFields(item).filter((f) => f.type === "passkey" && f.passkey).map((f) => f.passkey!);
@@ -62,6 +70,7 @@ export async function fieldJson(d: Data, item: Item, section: Section, f: Field,
     type: f.type,
   };
   if (f.purpose) base.purpose = f.purpose;
+  if (f.alertDays !== undefined) base.alertDays = f.alertDays;
   if (f.type === "passkey") {
     base.value = null;
     base.passkey = f.passkey ? passkeySummary(f.passkey) : null;
@@ -109,6 +118,7 @@ export async function itemJson(d: Data, item: Item, o: RenderOptions) {
   const vault = d.vaults.find((v) => v.id === item.vaultId);
   const fields = [];
   for (const s of item.sections) for (const f of s.fields) fields.push(await fieldJson(d, item, s, f, o));
+  const expiry = itemExpiry(item);
   return {
     id: item.id,
     title: item.title,
@@ -117,6 +127,9 @@ export async function itemJson(d: Data, item: Item, o: RenderOptions) {
     state: stateOf(item),
     favorite: item.favorite,
     tags: item.tags,
+    // the first date that has passed or that the item warns about by now
+    expiry: expiry ? { field: expiry.label, at: isoTime(expiry.at), status: expiry.status } : null,
+    locations: (item.locations ?? []).map((l) => ({ id: l.id, name: l.name, lat: l.lat, lng: l.lng })),
     version: item.version,
     createdAt: isoTime(item.createdAt),
     updatedAt: isoTime(item.updatedAt),
@@ -183,8 +196,11 @@ export async function fieldText(d: Data, f: Field, o: RenderOptions): Promise<st
     }
     case "passkey": {
       const p = f.passkey;
-      return p ? `${p.rpId} — ${p.userName || p.userDisplayName || "(no user name)"} ${dim(`created ${fmtTime(p.createdAt)}`)}` : "";
+      return p ? `${p.rpId} — ${p.userName || p.userDisplayName || "(no user name)"} ${dim(`${passkeyAlgorithm(p)}, created ${fmtTime(p.createdAt)}`)}` : "";
     }
+    case "date":
+    case "monthYear":
+      return f.value && f.alertDays !== undefined ? `${f.value} ${dim(f.alertDays > 0 ? `(alert ${f.alertDays} days before)` : "(no alert)")}` : f.value;
     default:
       return f.value;
   }
@@ -204,6 +220,8 @@ export async function itemText(d: Data, item: Item, o: RenderOptions): Promise<s
   if (item.trashedAt) head.push(["State", paint("yellow", `deleted ${fmtTime(item.trashedAt)}`)]);
   else if (item.archivedAt) head.push(["State", paint("yellow", "archived")]);
   if (item.favorite) head.push(["Favorite", "yes"]);
+  const expiry = itemExpiry(item);
+  if (expiry) head.push(["Expiry", paint("yellow", `${expiry.label}: ${expiry.status === "expired" ? "expired" : "expires"} ${new Date(expiry.at).toLocaleDateString("en-CA")}`)]);
   if (item.tags.length) head.push(["Tags", item.tags.join(", ")]);
   head.push(["Created", fmtTime(item.createdAt)], ["Updated", fmtTime(item.updatedAt)]);
   out.push(details(head));
@@ -232,9 +250,10 @@ export async function itemText(d: Data, item: Item, o: RenderOptions): Promise<s
   }
   if (methods.length) out.push("", bold("Sign in with"), ...methods.map((m) => `  ${signInText(d, m)}`));
   if (passkeys.length) out.push("", bold("Passkeys"), ...(await Promise.all(passkeys.map(async (f) => `  ${await fieldText(d, f, o)}`))));
+  if (item.locations?.length) out.push("", bold("Locations"), ...item.locations.map((l) => `  ${l.name ? `${l.name}  ` : ""}${l.lat}, ${l.lng}`));
   if (item.notes) out.push("", bold("Notes"), item.notes.replace(/^/gm, "  "));
   const shares = (item.shares ?? []).filter((s) => s.expiresAt > Date.now());
-  if (shares.length) out.push("", dim(`Shared: ${shares.length} active link${shares.length === 1 ? "" : "s"} ("opw item share ${item.id} --list")`));
+  if (shares.length) out.push("", dim(`Shared: ${shares.length} active link${shares.length === 1 ? "" : "s"} ("opw item share ${item.id} --history")`));
   if (concealed) out.push("", dim("Concealed values are hidden. Add --reveal to show them."));
   return out.join("\n");
 }

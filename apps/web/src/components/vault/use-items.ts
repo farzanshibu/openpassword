@@ -1,8 +1,10 @@
 "use client";
 import { useMemo } from "react";
-import { getUsername, groupItems, itemHasTag, matchesQuery, primaryUrl, sortItems, type Item } from "@openpassword/core";
+import { getUsername, groupItems, itemHasTag, matchesQuery, primaryUrl, sortItems, t, type Item, type ItemGroup } from "@openpassword/core";
 import { useVault } from "@/lib/vault";
 import { usePrefs } from "@/lib/prefs";
+import { useAccountPrefs } from "@/lib/account-prefs";
+import { sortByUse } from "@/lib/item-use";
 import { useRoute, type View } from "@/lib/router";
 import { useUI } from "./ui-store";
 import { useWatchtower } from "./use-watchtower";
@@ -43,6 +45,8 @@ export function useVisibleItems() {
   const query = useUI((s) => s.query);
   const sortKey = usePrefs((p) => p.sortKey);
   const sortDir = usePrefs((p) => p.sortDir);
+  const byUse = sortKey === "recent" || sortKey === "frequent" ? sortKey : null;
+  const uses = useAccountPrefs((p) => (byUse ? p.uses : null));
   const report = useWatchtower(route.view.kind === "watchtower");
   return useMemo(() => {
     const all = Object.values(items);
@@ -54,7 +58,13 @@ export function useVisibleItems() {
     } else list = filterByView(all, route.view, report?.alerts);
     const inView = list;
     if (route.category) list = list.filter((i) => i.category === route.category);
-    const sorted = sortItems(list, sortKey, sortDir);
-    return { items: sorted, groups: groupItems(sorted, sortKey), inView };
-  }, [items, route.view, route.category, query, sortKey, sortDir, report, vaults]);
+    if (byUse && uses) {
+      const { used, unused } = sortByUse(list, uses, byUse, sortDir);
+      const groups: ItemGroup<Item>[] = [{ label: t("Used on this device"), items: used }, { label: t("Not used yet"), items: unused }].filter((g) => g.items.length);
+      return { items: [...used, ...unused], groups, inView };
+    }
+    const key = sortKey === "recent" || sortKey === "frequent" ? "title" : sortKey;
+    const sorted = sortItems(list, key, sortDir);
+    return { items: sorted, groups: groupItems(sorted, key), inView };
+  }, [items, route.view, route.category, query, sortKey, sortDir, byUse, uses, report, vaults]);
 }

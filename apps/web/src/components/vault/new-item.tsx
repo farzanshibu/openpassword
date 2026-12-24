@@ -5,7 +5,8 @@ import { vaultCan, CATEGORY_MAP, PICKER_ORDER, newItem, type CategoryId, categor
 import { cx } from "@/components/ui";
 import { Modal, confirmDialog } from "@/components/ui/modal";
 import { CategoryIcon } from "@/components/icons/category-icon";
-import { personalVault, useVault } from "@/lib/vault";
+import { defaultVault } from "@/lib/account-prefs";
+import { useVault } from "@/lib/vault";
 import { getRoute } from "@/lib/router";
 import { variableField } from "./environment";
 import { ItemEditor } from "./item-editor";
@@ -92,7 +93,7 @@ export function NewItemModal() {
     if (!state.category || !me) return null;
     const route = getRoute();
     const routeVault = route.view.kind === "vault" ? route.view.id : undefined;
-    const vaultId = [state.vaultId, routeVault, personalVault()?.id].find((id) => id && vaults.some((v) => v.id === id && vaultCan(v, "create_items"))) ?? vaults[0]?.id;
+    const vaultId = [state.vaultId, routeVault, defaultVault()?.id].find((id) => id && vaults.some((v) => v.id === id && vaultCan(v, "create_items"))) ?? vaults[0]?.id;
     const item = newItem(state.category, vaultId!, me.id);
     if (route.view.kind === "tag") item.tags = [route.view.path];
     if (route.view.kind === "favorites") item.favorite = true;

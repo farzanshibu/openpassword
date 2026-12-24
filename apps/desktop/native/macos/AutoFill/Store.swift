@@ -64,6 +64,8 @@ struct AutofillIndex: Codable {
     var v: Int
     var logins: [Login]
     var passkeys: [Passkey]
+    /** ML-DSA passkeys, apart so that an extension from before them can still read the rest */
+    var pqPasskeys: [Passkey]?
 }
 
 /** What the extension queues for the app (encrypted with the autofill key, aad OPW-AUTOFILL-PENDING). */
@@ -144,6 +146,7 @@ final class AutofillStore {
     func unlock(_ f: AutofillFile, autofillKey k: Data) throws -> Unlocked {
         let key = SymmetricKey(data: k)
         var index = try JSONDecoder().decode(AutofillIndex.self, from: OpwCrypto.open(f.index, key: key, aad: AAD.index))
+        index.passkeys += (index.pqPasskeys ?? []).filter { Passkeys.canSign($0.privateKeyJwk) }
         // passkeys created here that the app hasn't saved yet are usable right away
         let known = Set(index.passkeys.map(\.credentialId))
         for p in pendingPasskeys(key: key) where !known.contains(p.credentialId) {

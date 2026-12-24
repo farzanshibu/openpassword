@@ -1,5 +1,5 @@
 import { rich } from "./i18n.ts";
-import { t } from "@openpassword/core/i18n/index";
+import { t, tn } from "@openpassword/core/i18n/index";
 import type { DesktopSettings } from "../shared/settings.ts";
 import type { SshActivity } from "../shared/ssh-activity.ts";
 import { hostConfigSnippet, isHostPattern } from "../shared/ssh-config.ts";
@@ -11,9 +11,19 @@ interface PrefsView {
   launchAtLoginSupported: boolean;
   shortcutRegistered: boolean;
   accessibility: { ready: boolean | null; message?: string; canOpenSettings?: boolean };
-  ssh: { enabled: boolean; running: boolean; socketPath: string; error: string | null; pageSupport: boolean | null; approval: "app" | "always"; config: SshKeyList["config"] };
+  ssh: { enabled: boolean; running: boolean; socketPath: string; error: string | null; pageSupport: boolean | null; approval: DesktopSettings["sshApproval"]; config: SshKeyList["config"] };
   update: { state: string; version?: string; percent?: number; message?: string; reason?: string };
+  sshHosts: { enabled: boolean; path: string; error: string | null; include: string; included: boolean };
   cli: { supported: boolean; enabled: boolean; running: boolean; socketPath: string; error: string | null };
+  browser: {
+    supported: boolean;
+    enabled: boolean;
+    running: boolean;
+    error: string | null;
+    extensionIds: string[];
+    places: { name: string; folder: string; added: boolean; ready: boolean; error: string | null }[];
+    browsers: { id: string; name: string; exe: string; at: number }[];
+  };
   vault: string;
   homeDir: string;
 }
@@ -23,7 +33,32 @@ interface SshKeyList {
   config: { path: string; state: "none" | "ok" | "error"; error: string | null; total: number; offered: number; unmatched: string[] };
 }
 
+interface HostView {
+  id: string;
+  title: string;
+  vault: string;
+  address: string;
+  hasKey: boolean;
+  shared: boolean;
+  inConfig: boolean;
+}
+
+interface DiskCheck {
+  folder: string;
+  exists: boolean;
+  locked: boolean;
+  truncated: boolean;
+  links: string[];
+  keys: { id: number; path: string; name: string; keyType: string; fingerprint: string | null; comment: string; encrypted: boolean; weak: "weak" | "short" | null; loose: boolean; inVault: boolean | null }[];
+}
+
 interface PrefsApi {
+  sshHosts(): Promise<HostView[]>;
+  openSshHost(id: string): Promise<void>;
+  allowSshHost(id: string, allow: boolean): Promise<void>;
+  addSshInclude(): Promise<boolean>;
+  checkDiskKeys(): Promise<DiskCheck>;
+  importDiskKey(id: number): Promise<void>;
   get(): Promise<PrefsView>;
   set(patch: Partial<DesktopSettings>): Promise<PrefsView>;
   sshKeys(): Promise<SshKeyList>;
@@ -36,6 +71,11 @@ interface PrefsApi {
   copy(text: string): Promise<void>;
   openAccessibilitySettings(): Promise<void>;
   changeServer(): Promise<void>;
+  addBrowser(): Promise<void>;
+  removeBrowser(folder: string): Promise<void>;
+  allowExtension(id: string): Promise<void>;
+  disallowExtension(id: string): Promise<void>;
+  forgetBrowser(id: string): Promise<void>;
   onChanged(fn: () => void): void;
 }
 declare global {
@@ -57,12 +97,12 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
-function toast(message: string) {
+function toast(message: string, ms = 2200) {
   const box = $("toast");
   box.textContent = message;
   box.hidden = false;
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (box.hidden = true), 2200);
+  toastTimer = setTimeout(() => (box.hidden = true), ms);
 }
 
 async function update(patch: Partial<DesktopSettings>) {
@@ -75,11 +115,11 @@ async function update(patch: Partial<DesktopSettings>) {
   }
 }
 
-for (const key of ["launchAtLogin", "startInTray", "fillPressEnter", "sshAgent", "cliUnlock", "autoUpdate"] as const) {
+for (const key of ["launchAtLogin", "startInTray", "fillPressEnter", "quickAccessWebsite", "sshAgent", "sshHostConfig", "cliUnlock", "browserUnlock", "autoUpdate"] as const) {
   $(key).addEventListener("click", () => view && void update({ [key]: !view.settings[key] }));
 }
-for (const b of document.querySelectorAll<HTMLButtonElement>("[data-approval]")) {
-  b.addEventListener("click", () => void update({ sshApproval: b.dataset.approval as "app" | "always" }));
+for (const key of ["expiryNotifications", "sshApproval", "sshTerminal"] as const) {
+  $<HTMLSelectElement>(key).addEventListener("change", (e) => void update({ [key]: (e.target as HTMLSelectElement).value }));
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
   b.addEventListener("click", () => void api.copy($(b.dataset.copy!).textContent ?? "").then(() => toast(t("Copied"))));
@@ -118,6 +158,43 @@ $<HTMLFormElement>("host-form").addEventListener("submit", async (e) => {
     err.hidden = false;
   }
 });
+$("browser-add").addEventListener("click", () => void api.addBrowser().then(load, (e) => toast(errorText(e))));
+$<HTMLFormElement>("browser-id-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("browser-id-error");
+  const box = $<HTMLInputElement>("browser-id");
+  err.hidden = true;
+  try {
+    await api.allowExtension(box.value);
+    box.value = "";
+    await load();
+  } catch (ex) {
+    err.textContent = errorText(ex);
+    err.hidden = false;
+  }
+});
+$<HTMLFormElement>("terminal-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("terminal-error");
+  err.hidden = true;
+  try {
+    view = await api.set({ sshTerminalCommand: $<HTMLInputElement>("terminal-command").value });
+    render();
+    toast(t("Terminal command saved"));
+  } catch (ex) {
+    err.textContent = errorText(ex);
+    err.hidden = false;
+  }
+});
+$("include-add").addEventListener("click", async () => {
+  try {
+    if (await api.addSshInclude()) toast(t("Added to ~/.ssh/config"));
+    await load();
+  } catch (e) {
+    toast(errorText(e), 7000);
+  }
+});
+$("disk-check").addEventListener("click", () => void checkDisk());
 $("access-open").addEventListener("click", () => void api.openAccessibilitySettings());
 $("change-server").addEventListener("click", () => void api.changeServer());
 $("check-now").addEventListener("click", async () => {
@@ -278,6 +355,150 @@ async function renderKeys() {
   );
 }
 
+/** one line of a list, with a button at its end */
+function entry(title: string, detail: string, cls: string, button: string, run: (() => Promise<void>) | null) {
+  const b = el("button", { className: "sm", type: "button", textContent: button });
+  b.setAttribute("aria-label", `${button}: ${title}`);
+  if (run) b.addEventListener("click", () => void run().then(load, (e) => toast(errorText(e))));
+  return el("div", { className: "key" }, el("div", { className: "key-head" }, el("div", { className: "t" }, title), ...(run ? [b] : [])), el("div", { className: cls }, detail));
+}
+
+function renderBrowsers(b: PrefsView["browser"]) {
+  setSwitch("browserUnlock", b.enabled && b.supported, !b.supported);
+  const status = $("browser-status");
+  status.className = b.error ? "d err" : "d";
+  status.textContent = b.supported ? (b.error ?? "") : t("Not available on Windows: OpenPassword can't check which program is asking there.");
+  $("browser-on").hidden = !(b.enabled && b.supported);
+  $("browser-ids").replaceChildren(...b.extensionIds.map((id) => entry(id, "", "d", t("Remove"), () => api.disallowExtension(id))));
+  const needsId = !b.extensionIds.length;
+  $("browser-places").replaceChildren(
+    ...(b.places.length
+      ? b.places.map((p) => entry(p.name, p.error ?? (p.ready ? tilde(p.folder) : needsId ? t("Add the extension's ID first.") : t("Not set up")), p.error ? "d err" : "d", t("Remove"), p.added ? () => api.removeBrowser(p.folder) : null))
+      : [el("p", { className: "d" }, t("None found. Add one with its profile folder."))]),
+  );
+  const when = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { dateStyle: "medium" });
+  $("browser-connected").replaceChildren(
+    ...(b.browsers.length ? b.browsers.map((x) => entry(x.name, `${tilde(x.exe)} · ${when.format(x.at)}`, "d", t("Disconnect"), () => api.forgetBrowser(x.id))) : [el("p", { className: "d" }, t("No browser yet."))]),
+  );
+}
+
+// ── SSH servers ──
+
+async function renderHosts() {
+  if (!view) return;
+  const box = $("hosts");
+  if (view.vault !== "unlocked") return box.replaceChildren(el("p", { className: "d" }, t("Unlock OpenPassword to see your servers.")));
+  const hosts = await api.sshHosts().catch(() => []);
+  const config = view.sshHosts.enabled;
+  if (!hosts.length) return box.replaceChildren(el("p", { className: "d" }, t("No servers yet. Edit an SSH key in OpenPassword and add the servers it's for.")));
+  box.replaceChildren(
+    ...hosts.map((h) => {
+      const open = el("button", { className: "sm", type: "button", textContent: t("Open") });
+      open.setAttribute("aria-label", t("Open {address}", { address: h.address }));
+      open.addEventListener("click", () => void api.openSshHost(h.id).then(() => toast(t("Opened in your terminal")), (e) => toast(errorText(e), 7000)));
+      const row = el("div", { className: "key" }, el("div", { className: "key-head" }, el("div", { className: "t" }, [h.title || t("Untitled"), h.vault].filter(Boolean).join(" · ")), open), el("div", { className: "mono" }, h.address));
+      // others can edit it: the person decides about this address with this key
+      if (config && h.hasKey && h.shared) {
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = h.inConfig;
+        box.addEventListener("change", () => void api.allowSshHost(h.id, box.checked).then(load, (e) => toast(errorText(e))));
+        row.append(el("label", { className: "check" }, box, t("Use in the ssh configuration. People you share this vault with can change its servers, so check the address first.")));
+      }
+      return row;
+    }),
+  );
+}
+
+function renderHostConfig() {
+  if (!view) return;
+  const s = view.settings;
+  const c = view.sshHosts;
+  setSwitch("sshHostConfig", s.sshHostConfig);
+  const status = $("host-config-status");
+  status.className = c.error ? "d err" : "d mono";
+  status.textContent = c.error ?? (c.enabled ? tilde(c.path) : "");
+  $("include-block").hidden = !c.enabled;
+  $("include-line").textContent = c.include;
+  $("include-add").hidden = c.included;
+  rich($("include-desc"), c.included ? t("{file} includes it:") : t("Add this line at the top of {file} to use it:"), { file: el("span", { className: "mono" }, "~/.ssh/config") });
+  const terminal = $<HTMLSelectElement>("sshTerminal");
+  terminal.value = s.sshTerminal;
+  for (const o of terminal.options) if (o.value === "iterm") o.hidden = !mac();
+  $("terminal-desc").textContent =
+    s.sshTerminal === "custom" ? t("The command and its arguments. {ssh} is replaced by ssh and the server.", { ssh: "{ssh}" }) : mac() ? t("Opens with the ssh configuration on this computer.") : "";
+  $("terminal-form").hidden = s.sshTerminal !== "custom";
+  const command = $<HTMLInputElement>("terminal-command");
+  if (document.activeElement !== command) command.value = s.sshTerminalCommand;
+}
+
+// ── keys on disk ──
+
+async function checkDisk() {
+  const button = $<HTMLButtonElement>("disk-check");
+  button.disabled = true;
+  try {
+    renderDisk(await api.checkDiskKeys());
+  } catch (e) {
+    toast(errorText(e), 7000);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function renderDisk(r: DiskCheck) {
+  $("disk-block").hidden = false;
+  const bare = r.keys.filter((k) => !k.encrypted).length;
+  $("disk-summary").textContent = [
+    !r.exists ? t("There's no {folder} folder.", { folder: r.folder }) : !r.keys.length ? t("No private keys in {folder}.", { folder: r.folder }) : tn("{count} private key, {bare} without a passphrase.", "{count} private keys, {bare} without a passphrase.", r.keys.length, { bare }),
+    r.links.length ? t("Links to other places weren't followed: {names}", { names: r.links.slice(0, 5).join(", ") }) : "",
+    r.truncated ? t("There are too many files to look at all of them.") : "",
+    r.locked && r.keys.length ? t("Unlock OpenPassword to see which keys are in your vaults.") : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  $("disk-keys").replaceChildren(
+    ...r.keys.map((k) => {
+      const chips = [
+        k.encrypted ? ["ok", t("Has a passphrase")] : ["err", t("No passphrase")],
+        ...(k.weak === "weak" ? [["err", t("Weak: replace it")]] : k.weak === "short" ? [["warn", t("Shorter than the 3072 bits advised")]] : []),
+        ...(k.loose ? [["err", t("Others on this computer can read it")]] : []),
+        ...(k.inVault ? [["ok", t("In your vault")]] : []),
+      ].map(([cls, text]) => el("span", { className: `chip ${cls}` }, text));
+      const head = el("div", { className: "key-head" }, el("div", { className: "t" }, k.name));
+      const notes: string[] = [];
+      if (k.inVault === false && !k.encrypted) {
+        const add = el("button", { className: "sm", type: "button", textContent: t("Import into Vault") });
+        add.setAttribute("aria-label", t("Import {name} into your vault", { name: k.name }));
+        add.addEventListener("click", async () => {
+          add.disabled = true;
+          try {
+            await api.importDiskKey(k.id);
+            await checkDisk();
+            toast(t("Imported “{name}”", { name: k.name }));
+          } catch (e) {
+            add.disabled = false;
+            toast(errorText(e), 7000);
+          }
+        });
+        head.append(add);
+      }
+      if (k.inVault && !k.encrypted) notes.push(t("Once signing in works through OpenPassword's agent, delete {path} yourself. Keep a backup until then.", { path: k.path }));
+      else if (k.encrypted && k.inVault === false) notes.push(t("OpenPassword's agent can't use keys with a passphrase. To move it into the vault, remove the passphrase from a copy first: ssh-keygen -p -f <copy>"));
+      if (k.loose) notes.push(t("To fix who can read it, run: chmod 600 on {path}", { path: k.path }));
+      return el(
+        "div",
+        { className: "key" },
+        head,
+        el("div", { className: "d" }, [k.keyType, k.comment].filter(Boolean).join(" · ")),
+        ...(k.fingerprint ? [el("div", { className: "mono" }, k.fingerprint)] : []),
+        el("div", { className: "chips" }, ...chips),
+        ...notes.map((n) => el("div", { className: "d" }, n)),
+      );
+    }),
+  );
+}
+
 function render() {
   if (!view) return;
   const s = view.settings;
@@ -288,6 +509,10 @@ function render() {
   $("tray-title").textContent = mac() ? t("Start in the menu bar") : t("Start in the system tray");
   setSwitch("startInTray", s.startInTray);
   setSwitch("fillPressEnter", s.fillPressEnter);
+  $<HTMLSelectElement>("expiryNotifications").value = s.expiryNotifications;
+  $<HTMLSelectElement>("sshApproval").value = s.sshApproval;
+  $("website-row").hidden = !mac();
+  setSwitch("quickAccessWebsite", s.quickAccessWebsite);
   renderShortcut();
   $("shortcut-desc").textContent = view.shortcutRegistered ? t("Search your vaults from any app.") : t("This shortcut is used by another app — choose another one.");
   $("shortcut-desc").className = view.shortcutRegistered ? "d" : "d err";
@@ -301,7 +526,6 @@ function render() {
   const sock = tilde(view.ssh.socketPath);
   $("ssh-status").textContent = view.ssh.error ? view.ssh.error : view.ssh.running ? t("Running at {path}", { path: sock }) : t("Starting…");
   $("ssh-status").className = view.ssh.error ? "d err" : view.ssh.running ? "d ok" : "d";
-  for (const b of document.querySelectorAll<HTMLButtonElement>("[data-approval]")) b.setAttribute("aria-checked", String(b.dataset.approval === s.sshApproval));
   if (view.platform === "win32") {
     $("ssh-config-desc").textContent = t("OpenSSH for Windows uses this agent automatically (stop the “OpenSSH Authentication Agent” service first).");
     $("ssh-config").textContent = view.ssh.socketPath;
@@ -312,6 +536,8 @@ function render() {
     $("ssh-env").textContent = `export SSH_AUTH_SOCK="${sock.replace(/^~/, "$HOME")}"`;
   }
   void renderKeys();
+  renderHostConfig();
+  void renderHosts();
   if (s.sshAgent) void renderActivity();
 
   setSwitch("cliUnlock", s.cliUnlock && view.cli.supported, !view.cli.supported);
@@ -320,6 +546,8 @@ function render() {
   cli.textContent = !view.cli.supported
     ? t("Not available on Windows: OpenPassword can't check which program is asking there.")
     : (view.cli.error ?? (view.cli.running ? t("Running at {path}", { path: tilde(view.cli.socketPath) }) : ""));
+
+  renderBrowsers(view.browser);
 
   setSwitch("autoUpdate", s.autoUpdate);
   const feed = $<HTMLInputElement>("feed");

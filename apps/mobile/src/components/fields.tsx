@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Linking, Pressable, Text, View } from "react-native";
 import { decodeJwt, estimateBits, formatCardNumber, formatOtp, isConcealedField, parseOtp, strengthFromBits, STRENGTH_COLORS, totp, type Field, type ItemUsageField, type Item, t, tn } from "@openpassword/core";
 import { copyText } from "@/lib/clipboard";
+import { alertDaysOf, alertLabel, dateOf } from "@/lib/expiry";
 import { downloadAttachment, reportUsage, useVault } from "@/lib/vault";
 import { Icon, I, IconButton, mono, useToast } from "@/ui/kit";
 import { useColors } from "@/ui/theme";
@@ -105,6 +106,7 @@ export function FieldRow({ field, item, secrets = true }: { field: Field; item: 
         {concealed && !revealed ? "••••••••••" : concealed ? <ColoredSecret text={shown} /> : shown}
       </Text>
       {!concealed || revealed ? <Jwt value={value} /> : null}
+      {field.type === "date" || field.type === "monthYear" ? <Reminder field={field} /> : null}
       {strength ? (
         <View style={{ flexDirection: "row", alignItems: "center", marginTop: 6 }}>
           <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: c.separator }}>
@@ -114,6 +116,23 @@ export function FieldRow({ field, item, secrets = true }: { field: Field; item: 
         </View>
       ) : null}
     </Block>
+  );
+}
+
+/** when Watchtower (and a notification, if they're on) warns about a date */
+function Reminder({ field }: { field: Field }) {
+  const c = useColors();
+  const [now] = useState(() => Date.now());
+  const days = alertDaysOf(field);
+  const at = days ? dateOf(field) : null;
+  if (at === null) return null;
+  const expired = at < now;
+  const soon = at - now < days * 86_400_000;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", marginTop: 4 }}>
+      <Icon name={I.bell} size={12} color={expired ? c.danger : soon ? c.warning : c.tertiary} style={{ marginRight: 5 }} />
+      <Text style={{ color: expired ? c.danger : soon ? c.warning : c.secondary, fontSize: 12 }}>{expired ? t("Expired") : t("Alert: {when}", { when: alertLabel(days) })}</Text>
+    </View>
   );
 }
 

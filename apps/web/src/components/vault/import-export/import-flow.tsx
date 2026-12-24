@@ -28,6 +28,7 @@ import { Badge } from "@/components/ui/badge";
 import { confirmDialog } from "@/components/ui/modal";
 import { CategoryGlyph, Monogram } from "@/components/icons/category-icon";
 import { VaultIcon } from "@/components/icons/vault-icon";
+import { defaultVault } from "@/lib/account-prefs";
 import { personalVault, useVault } from "@/lib/vault";
 import { editableVaults, vaultSink } from "./data";
 import { t } from "@openpassword/core";
@@ -254,7 +255,7 @@ function AddFile({ step, setStep }: { step: Extract<Step, { kind: "file" | "read
 function Preview({ step, setStep }: { step: Extract<Step, { kind: "preview" }>; setStep: (s: Step) => void }) {
   const { result, dupes, source, fileName } = step;
   const vaults = editableVaults();
-  const [into, setInto] = useState(() => personalVault()?.id ?? vaults[0]?.id ?? "");
+  const [into, setInto] = useState(() => [defaultVault()?.id, personalVault()?.id].find((id) => vaults.some((v) => v.id === id)) ?? vaults[0]?.id ?? "");
   // files with their own vaults (other than just a personal one) can recreate them
   const multi = result.vaults.length > 1 || (result.vaults.length === 1 && !result.vaults[0].personal);
   const [mode, setMode] = useState<"one" | "recreate">("one");

@@ -7,8 +7,9 @@ import type { CardData, IdentityData } from "../shared/formfields.ts";
 import type { FrameRef } from "../shared/frames.ts";
 import { displayHost, isLoginLike, itemMatch, matchingLogins, parseUrl, registrableDomain, summarize, websiteFor, type LoginSummary } from "../shared/match.ts";
 import { ExtError, type FillData, type PromptInfo, type TabMsg } from "../shared/messages.ts";
-import { openPending } from "./prompts.ts";
-import { S, addNeverSave, canEdit, createItem, markUsed, neverSaveHosts, onLock, onVaultsGone, phase, prefs, reportUsage, saveVault, serverOrigin, updateItem, type SaveKind } from "./session.ts";
+import { openPending, openedFor } from "./prompts.ts";
+import { S, accountById, accounts, findItem, heldItems, isServerOrigin, lastUsedAll, onLock, onUnlock, onVaultsGone, phase, saveTarget, unlockedAccounts, type Account, type Held, type SaveKind } from "./session.ts";
+import { ask } from "./uiframes.ts";
 import { t } from "@openpassword/core/i18n/index";
 
 /**
@@ -27,17 +28,21 @@ export function senderOrigin(sender: chrome.runtime.MessageSender): string {
   return parseUrl(senderUrl(sender))?.origin ?? "";
 }
 
-export function isAppOrigin(origin: string): boolean {
-  return !!origin && origin === serverOrigin();
+/** a page of the web app of any signed-in account's server */
+export const isAppOrigin = isServerOrigin;
+
+/** Logins for a page from every unlocked account, best first. */
+export function loginsFor(url: string): Held[] {
+  const held = new Map(heldItems().map((h) => [h.item, h]));
+  return matchingLogins(held.keys(), url, lastUsedAll()).map((i) => held.get(i)!);
 }
 
-export function loginsFor(url: string): Item[] {
-  return matchingLogins(Object.values(S.items), url, S.lastUsed);
-}
+/** The private preferences are read (usage ranking). */
+export const ranking = () => Promise.all(unlockedAccounts().map((a) => a.prefs()));
 
 export async function matchesFor(url: string): Promise<LoginSummary[]> {
-  await prefs(); // usage ranking
-  return loginsFor(url).map(summarize);
+  await ranking();
+  return loginsFor(url).map(({ acc, item }) => ({ ...summarize(item), accountId: acc.id }));
 }
 
 async function currentOtp(item: Item): Promise<string | null> {
@@ -46,19 +51,35 @@ async function currentOtp(item: Item): Promise<string | null> {
   return p ? (await totp(p)).code : null;
 }
 
-export async function fillDataFor(item: Item): Promise<FillData> {
-  await markUsed(item.id);
+export async function fillDataFor({ acc, item }: Held): Promise<FillData> {
+  await acc.markUsed(item.id);
   const data = { username: getUsername(item), password: getPassword(item), otp: await currentOtp(item) };
-  reportUsage(item.id, "fill", data.password ? "password" : data.username ? "username" : "other");
+  acc.reportUsage(item.id, "fill", data.password ? "password" : data.username ? "username" : "other");
   return data;
 }
 
-/** Credentials for a content script: only for items that match the frame's own URL. */
-export async function fillForSender(sender: chrome.runtime.MessageSender, itemId: string): Promise<FillData> {
-  const item = S.items[itemId];
-  if (!item) throw new ExtError(t("That item no longer exists."));
-  if (!itemMatch(item, senderUrl(sender))) throw new ExtError(t("This login isn't saved for this website."), "mismatch");
-  return fillDataFor(item);
+/** The person said no in the confirmation window (or closed it). */
+export const declined = () => new ExtError(t("Nothing was filled."), "declined");
+
+/**
+ * Credentials for a content script: only for items that match the frame's own URL. With "Ask before filling logins"
+ * on, the person confirms in OpenPassword's own window first ("Open and fill" was already chosen in the popup).
+ */
+export async function fillForSender(sender: chrome.runtime.MessageSender, itemId: string, accountId?: string): Promise<FillData> {
+  const held = findItem(itemId, accountId);
+  if (!held) throw new ExtError(t("That item no longer exists."));
+  const { acc, item } = held;
+  const url = senderUrl(sender);
+  if (!itemMatch(item, url)) throw new ExtError(t("This login isn't saved for this website."), "mismatch");
+  if (S.settings.askLogins && sender.tab?.id != null && !(await openedFor(sender.tab.id, itemId, url))) {
+    const view = { kind: "login" as const, title: item.title, subtitle: getUsername(item), host: displayHost(sender.tab.url ?? url), origins: [senderOrigin(sender)], why: "setting" as const };
+    if (!(await ask(sender.tab.id, view, [acc.id])).ok) throw declined();
+    // it may have been locked, changed or deleted while the question was up
+    const now = findItem(itemId, acc.id);
+    if (!now || !itemMatch(now.item, url)) throw declined();
+    return fillDataFor(now);
+  }
+  return fillDataFor(held);
 }
 
 export interface FrameInfo extends FrameRef {
@@ -99,26 +120,28 @@ export async function sendToFrame<T = { filled?: number }>(tabId: number, f: Fra
 
 const filledIn = async (tabId: number, f: FrameInfo, msg: TabMsg) => (await sendToFrame(tabId, f, msg))?.filled ?? 0;
 
-/** Fill from the popup: only frames whose own URL matches the item's websites. */
-export async function fillTab(tabId: number, itemId: string): Promise<number> {
-  const item = S.items[itemId];
-  if (!item) throw new ExtError(t("That item no longer exists."));
+/** Fill from the popup (its own confirmation): only frames whose own URL matches the item's websites. */
+export async function fillTab(tabId: number, itemId: string, accountId?: string): Promise<number> {
+  const held = findItem(itemId, accountId);
+  if (!held) throw new ExtError(t("That item no longer exists."));
+  const { item } = held;
   const targets = (await tabFrames(tabId)).filter((f) => itemMatch(item, f.url));
   if (!targets.length) throw new ExtError(t("This login isn't saved for this website. Add the website to the item in OpenPassword to fill it here."), "mismatch");
-  const data = await fillDataFor(item);
+  const data = await fillDataFor(held);
   let filled = 0;
   for (const f of targets) filled += await filledIn(tabId, f, { type: "bg:fill", data, origin: f.origin, signIn: S.settings.autoSignIn });
   return filled;
 }
 
 /** Opens a login's website in a new tab; the content script there asks for the login once it sees the form. */
-export async function openAndFill(itemId: string): Promise<void> {
-  const item = S.items[itemId];
+export async function openAndFill(itemId: string, accountId?: string): Promise<void> {
+  const held = findItem(itemId, accountId);
+  const item = held?.item;
   const site = item && isLoginLike(item) ? item.websites.find((w) => w.url && w.autofill !== "never") : undefined;
   const url = site ? parseUrl(normalizeUrl(site.url)) : null;
   if (!url || !/^https?:$/.test(url.protocol)) throw new ExtError(t("This login has no website to open."));
   const tab = await chrome.tabs.create({ url: url.href });
-  if (tab.id != null) await openPending(tab.id, itemId, url.href);
+  if (tab.id != null) await openPending(tab.id, itemId, held!.acc.id, url.href);
 }
 
 /**
@@ -129,7 +152,7 @@ export function savedElsewhere(url: string, password: string): string | null {
   const here = parseUrl(url);
   if (phase() !== "unlocked" || !S.settings.pasteWarning || !here || password.length < 4) return null;
   let found: string | null = null;
-  for (const item of Object.values(S.items)) {
+  for (const { item } of heldItems()) {
     if (item.trashedAt || getPassword(item) !== password) continue;
     for (const w of item.websites) {
       const site = parseUrl(normalizeUrl(w.url));
@@ -167,6 +190,22 @@ export interface PendingPrompt extends Omit<PromptInfo, "offline" | "type"> {
   card?: CardData;
   identity?: IdentityData;
   createdAt: number;
+  accountId: string;
+}
+
+/** The prompt's account, and its name when there are several to tell apart. */
+export const promptAccount = (acc: Account) => ({ accountId: acc.id, ...(accounts.length > 1 ? { accountName: acc.label } : {}) });
+
+/** A login submitted while every account was locked: kept as long as a prompt, in memory only, until one is unlocked. */
+interface LockedCapture {
+  id: string;
+  tabId: number;
+  origin: string;
+  url: string;
+  username: string;
+  password: string;
+  oldPassword?: string;
+  createdAt: number;
 }
 
 const PROMPT_TTL = 3 * 60_000;
@@ -174,10 +213,12 @@ const PROMPT_TTL = 3 * 60_000;
 const prompts = new Map<number, PendingPrompt[]>();
 /** usernames typed on a first step ("enter your email") so the password step can pair with them */
 const stepUsernames = new Map<number, { origin: string; username: string; at: number }>();
+const lockedCaptures = new Map<number, LockedCapture>();
 let restored: Promise<void> | null = null;
 
 export function restorePrompts() {
-  restored ??= chrome.storage.session.get("prompts").then((r) => {
+  restored ??= chrome.storage.session.get(["prompts", "lockedCaptures"]).then((r) => {
+    for (const c of (r.lockedCaptures as LockedCapture[] | undefined) ?? []) if (Date.now() - c.createdAt < PROMPT_TTL) lockedCaptures.set(c.tabId, c);
     for (const p of (r.prompts as PendingPrompt[] | undefined) ?? []) {
       if (Date.now() - p.createdAt >= PROMPT_TTL) continue;
       const q = { ...p, type: p.type ?? "login" };
@@ -187,8 +228,28 @@ export function restorePrompts() {
   return restored;
 }
 
+export const PROMPT_ALARM = "prompts";
+
 async function persistPrompts() {
-  await chrome.storage.session.set({ prompts: [...prompts.values()].flat() });
+  const all = [...prompts.values()].flat();
+  const held = [...lockedCaptures.values()];
+  await chrome.storage.session.set({ prompts: all, lockedCaptures: held });
+  // what was typed goes when its time is up, also when nobody asks for it again
+  const next = Math.min(...[...all, ...held].map((p) => p.createdAt + PROMPT_TTL));
+  if (Number.isFinite(next)) await chrome.alarms.create(PROMPT_ALARM, { when: next });
+  else await chrome.alarms.clear(PROMPT_ALARM);
+}
+
+/** (alarm) Forgets prompts whose time is up. */
+export async function expirePrompts() {
+  await restorePrompts();
+  for (const tabId of [...prompts.keys()]) {
+    const left = livePrompts(tabId);
+    if (left.length) prompts.set(tabId, left);
+    else prompts.delete(tabId);
+  }
+  for (const [tabId, c] of lockedCaptures) if (Date.now() - c.createdAt >= PROMPT_TTL) lockedCaptures.delete(tabId);
+  await persistPrompts();
 }
 
 const livePrompts = (tabId: number) => (prompts.get(tabId) ?? []).filter((p) => Date.now() - p.createdAt < PROMPT_TTL);
@@ -204,17 +265,23 @@ export async function queuePrompt(p: PendingPrompt, fromFrameId: number | undefi
   return publicPrompt(first ?? p);
 }
 
-onLock(() => {
-  prompts.clear();
-  stepUsernames.clear();
+onLock(async (acc, last) => {
+  if (last) stepUsernames.clear();
+  await restorePrompts();
+  for (const [tabId, list] of prompts) {
+    const keep = last ? [] : list.filter((p) => p.accountId !== acc.id);
+    if (keep.length) prompts.set(tabId, keep);
+    else prompts.delete(tabId);
+  }
+  await persistPrompts();
 });
 
 // vaults hidden by Travel Mode (or no longer shared): prompts about their items go (they name the item)
-onVaultsGone(async () => {
+onVaultsGone(async (acc) => {
   await restorePrompts();
   let changed = false;
   for (const [tabId, list] of prompts) {
-    const keep = list.filter((p) => !p.itemId || !!S.items[p.itemId]);
+    const keep = list.filter((p) => p.accountId !== acc.id || !p.itemId || !!acc.items[p.itemId]);
     if (keep.length !== list.length) {
       changed = true;
       if (keep.length) prompts.set(tabId, keep);
@@ -226,7 +293,8 @@ onVaultsGone(async () => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   stepUsernames.delete(tabId);
-  if (prompts.delete(tabId)) void persistPrompts();
+  const typed = lockedCaptures.delete(tabId);
+  if (prompts.delete(tabId) || typed) void persistPrompts();
 });
 
 export const publicPrompt = (p: PendingPrompt): PromptInfo => ({
@@ -240,8 +308,12 @@ export const publicPrompt = (p: PendingPrompt): PromptInfo => ({
   provider: p.provider,
   account: p.account,
   accounts: p.accounts,
-  offline: S.offline,
+  offline: !!accountById(p.accountId)?.offline,
+  accountId: p.accountId,
+  accountName: p.accountName,
 });
+
+const publicCapture = (c: LockedCapture): PromptInfo => ({ id: c.id, type: "login", kind: "save", host: displayHost(c.url), username: c.username, itemTitle: null, offline: false, locked: true });
 
 export async function captured(
   sender: chrome.runtime.MessageSender,
@@ -252,9 +324,7 @@ export async function captured(
   const url = senderUrl(sender);
   const origin = senderOrigin(sender);
   if (tabId == null || !/^https?:/.test(url) || isAppOrigin(origin)) return null;
-  if (!S.settings.offerToSave || phase() !== "unlocked") return null;
-  const host = displayHost(url);
-  if ((await neverSaveHosts()).includes(host)) return null;
+  if (!S.settings.offerToSave || phase() === "setup") return null;
   let username = c.username.trim();
   if (c.usernameOnly || !c.password) {
     if (username) stepUsernames.set(tabId, { origin, username, at: Date.now() });
@@ -262,57 +332,108 @@ export async function captured(
   }
   const step = stepUsernames.get(tabId);
   if (!username && step && step.origin === origin && Date.now() - step.at < 10 * 60_000) username = step.username;
+  const typed = { tabId, origin, url, username, password: c.password, oldPassword: c.oldPassword };
 
-  const logins = loginsFor(url);
-  const sameUser = logins.filter((i) => getUsername(i).toLowerCase() === username.toLowerCase());
-  let kind: "save" | "update" = "save";
-  let target: Item | null = null;
-  if (c.oldPassword) {
-    // change-password form: update the login whose password was the old one (if I may edit it)
-    target = (sameUser.length ? sameUser : logins).find((i) => getPassword(i) === c.oldPassword && canEdit(i)) ?? null;
-    if (target) kind = "update";
+  if (phase() === "locked") {
+    // nothing can be looked up now: whether it's new, changed or never to be saved is decided after unlocking
+    const prev = lockedCaptures.get(tabId);
+    const same = prev && prev.username === username && prev.password === c.password && prev.origin === origin;
+    const held: LockedCapture = same ? { ...prev, createdAt: Date.now() } : { ...typed, id: newId(), createdAt: Date.now() };
+    lockedCaptures.set(tabId, held);
+    await persistPrompts();
+    if (sender.frameId) showInTop(tabId, publicCapture(held));
+    return publicCapture(held);
   }
-  if (!target && sameUser.length) {
-    if (sameUser.some((i) => getPassword(i) === c.password)) return null; // already saved
-    // logins in vaults without Edit items aren't offered for updating (saving a new one still is)
-    target = sameUser.find(canEdit) ?? null;
-    if (target) kind = "update";
-  }
-  if (!target && !username && logins.some((i) => getPassword(i) === c.password)) return null;
-  if (target && getPassword(target) === c.password) return null;
-  if (!target && !saveVault()) return null; // no vault I can create items in (e.g. a guest with a view-only vault)
-
+  const p = await loginPrompt(typed);
+  if (!p) return null;
   const prev = promptOf(tabId, "login");
-  if (prev && prev.kind === kind && prev.username === username && prev.password === c.password && prev.origin === origin) return publicPrompt(livePrompts(tabId)[0] ?? prev);
-  const p: PendingPrompt = {
+  if (prev && prev.kind === p.kind && prev.username === p.username && prev.password === p.password && prev.origin === origin) return publicPrompt(livePrompts(tabId)[0] ?? prev);
+  return queuePrompt(p, sender.frameId);
+}
+
+/** What to offer for a submitted login: a new one, a changed password, or nothing. */
+async function loginPrompt({ tabId, origin, url, username, password, oldPassword }: Omit<LockedCapture, "id" | "createdAt">): Promise<PendingPrompt | null> {
+  const host = displayHost(url);
+  const logins = loginsFor(url);
+  const sameUser = logins.filter(({ item }) => getUsername(item).toLowerCase() === username.toLowerCase());
+  const editable = ({ acc, item }: Held) => acc.canEdit(item);
+  let target: Held | null = null;
+  // change-password form: update the login whose password was the old one (if I may edit it)
+  if (oldPassword) target = (sameUser.length ? sameUser : logins).find((h) => getPassword(h.item) === oldPassword && editable(h)) ?? null;
+  if (!target && sameUser.length) {
+    if (sameUser.some((h) => getPassword(h.item) === password)) return null; // already saved
+    // logins in vaults without Edit items aren't offered for updating (saving a new one still is)
+    target = sameUser.find(editable) ?? null;
+  }
+  if (!target && !username && logins.some((h) => getPassword(h.item) === password)) return null;
+  if (target && getPassword(target.item) === password) return null;
+  // no vault I can create items in (e.g. a guest with a view-only vault): nothing to offer
+  const acc = target?.acc ?? saveTarget()?.acc;
+  if (!acc || (await acc.neverSaveHosts()).includes(host)) return null;
+  return {
     id: newId(),
     type: "login",
-    kind,
+    kind: target ? "update" : "save",
     host,
-    username: username || (target ? getUsername(target) : ""),
-    itemTitle: target?.title ?? null,
+    username: username || (target ? getUsername(target.item) : ""),
+    itemTitle: target?.item.title ?? null,
     tabId,
     origin,
     url,
-    password: c.password,
-    itemId: target?.id ?? null,
+    password,
+    itemId: target?.item.id ?? null,
     createdAt: Date.now(),
+    ...promptAccount(acc),
   };
-  return queuePrompt(p, sender.frameId);
+}
+
+const showInTop = (tabId: number, prompt: PromptInfo) => void chrome.tabs.sendMessage(tabId, { type: "bg:showPrompt", prompt } satisfies TabMsg, { frameId: 0 }).catch(() => {});
+
+/** Unlocked: what was typed while locked gets its real prompt, or goes when there's nothing to save. */
+onUnlock(async () => {
+  await restorePrompts();
+  if (!lockedCaptures.size) return;
+  const all = [...lockedCaptures.values()];
+  lockedCaptures.clear();
+  await persistPrompts();
+  for (const c of all) {
+    const p = Date.now() - c.createdAt < PROMPT_TTL && S.settings.offerToSave ? await loginPrompt(c).catch(() => null) : null;
+    const tab = await chrome.tabs.get(c.tabId).catch(() => null);
+    if (!tab || !p) {
+      chrome.tabs.sendMessage(c.tabId, { type: "bg:hidePrompt", id: c.id } satisfies TabMsg, { frameId: 0 }).catch(() => {});
+      continue;
+    }
+    const prompt = await queuePrompt(p, undefined);
+    if (samePlace(tab.url ?? "", c.url)) showInTop(c.tabId, prompt);
+  }
+});
+
+/** Is this the page's prompt for something typed while locked (the person chose Unlock)? */
+export async function isLockedPrompt(tabId: number | undefined, id: string): Promise<boolean> {
+  await restorePrompts();
+  return tabId != null && lockedCaptures.get(tabId)?.id === id;
+}
+
+/** same scheme and registrable domain (login.example.co.uk → www.example.co.uk is fine, other.co.uk isn't) */
+function samePlace(a: string, b: string): boolean {
+  const here = parseUrl(a);
+  const there = parseUrl(b);
+  return !!here && !!there && here.protocol === there.protocol && registrableDomain(here.hostname) === registrableDomain(there.hostname);
 }
 
 export async function pendingPrompt(sender: chrome.runtime.MessageSender): Promise<PromptInfo | null> {
   await restorePrompts();
   const tabId = sender.tab?.id;
   if (tabId == null || sender.frameId) return null;
+  // only on the same site the credentials were typed into (e.g. after the post-login redirect)
+  const here = senderUrl(sender);
+  if (phase() === "locked") {
+    const c = lockedCaptures.get(tabId);
+    return c && Date.now() - c.createdAt < PROMPT_TTL && samePlace(here, c.url) ? publicCapture(c) : null;
+  }
   const p = livePrompts(tabId)[0];
   if (!p || phase() !== "unlocked") return null;
-  // only on the same site the credentials were typed into (e.g. after the post-login redirect):
-  // same scheme and registrable domain (login.example.co.uk → www.example.co.uk is fine, other.co.uk isn't)
-  const here = parseUrl(senderUrl(sender));
-  const there = parseUrl(p.url);
-  if (!here || !there || here.protocol !== there.protocol || registrableDomain(here.hostname) !== registrableDomain(there.hostname)) return null;
-  return publicPrompt(p);
+  return samePlace(here, p.url) ? publicPrompt(p) : null;
 }
 
 function setField(item: Item, purpose: "USERNAME" | "PASSWORD", value: string) {
@@ -328,18 +449,24 @@ function setField(item: Item, purpose: "USERNAME" | "PASSWORD", value: string) {
 }
 
 /** saves the other kinds of prompt: cards and identities (forms.ts), sign-in methods (social.ts) */
-type Saver = (p: PendingPrompt, opts: { account?: string }) => Promise<{ title?: string }>;
+type Saver = (p: PendingPrompt, acc: Account, opts: { account?: string }) => Promise<{ title?: string }>;
 const savers: Partial<Record<SaveKind, Saver>> = {};
 export const onSavePrompt = (kinds: SaveKind[], fn: Saver) => kinds.forEach((k) => (savers[k] = fn));
 
 export async function promptAction(
   sender: chrome.runtime.MessageSender,
   id: string,
-  action: "save" | "update" | "dismiss" | "never",
+  action: "save" | "update" | "dismiss" | "never" | "unlock",
   opts: { account?: string } = {},
 ): Promise<{ title?: string; next?: PromptInfo | null }> {
   await restorePrompts();
   const tabId = sender.tab?.id;
+  if (tabId != null && lockedCaptures.get(tabId)?.id === id) {
+    if (action !== "dismiss") throw new ExtError(t("Unlock OpenPassword first."), "locked");
+    lockedCaptures.delete(tabId);
+    await persistPrompts();
+    return { next: null };
+  }
   const p = tabId != null ? livePrompts(tabId).find((x) => x.id === id) : undefined;
   if (!p) throw new ExtError(t("This prompt has expired."));
   const done = async () => {
@@ -350,34 +477,35 @@ export async function promptAction(
     return next ? publicPrompt(next) : null;
   };
   if (action === "dismiss") return { next: await done() };
+  const acc = accountById(p.accountId);
+  if (!acc?.ring) throw new ExtError(t("Unlock OpenPassword first."), "locked");
   if (action === "never") {
-    await addNeverSave(p.host, p.type);
+    await acc.addNeverSave(p.host, p.type);
     return { next: await done() };
   }
-  if (phase() !== "unlocked") throw new ExtError(t("Unlock OpenPassword first."), "locked");
   if (p.type !== "login") {
     const save = savers[p.type];
     if (!save) throw new ExtError(t("This prompt has expired."));
-    const r = await save(p, opts);
+    const r = await save(p, acc, opts);
     return { ...r, next: await done() };
   }
-  if (p.kind === "update" && p.itemId && S.items[p.itemId]) {
-    const saved = await updateItem(p.itemId, (cur) => {
+  if (p.kind === "update" && p.itemId && acc.items[p.itemId]) {
+    const saved = await acc.updateItem(p.itemId, (cur) => {
       const next = structuredClone(cur);
       setField(next, "PASSWORD", p.password);
       if (p.username && !getUsername(next)) setField(next, "USERNAME", p.username);
-      return withHistory(cur, next, S.config.userId ?? undefined);
+      return withHistory(cur, next, acc.config.userId ?? undefined);
     });
     return { title: saved.title, next: await done() };
   }
-  const vault = saveVault();
+  const vault = acc.saveVault();
   if (!vault) throw noSaveVault();
-  const item = newItem("LOGIN", vault.id, S.config.userId ?? undefined);
+  const item = newItem("LOGIN", vault.id, acc.config.userId ?? undefined);
   item.title = p.host;
   setField(item, "USERNAME", p.username);
   setField(item, "PASSWORD", p.password);
   item.websites = [websiteFor(p.origin)];
-  const saved = await createItem(item);
+  const saved = await acc.createItem(item);
   return { title: saved.title, next: await done() };
 }
 
@@ -403,25 +531,26 @@ export async function saveLoginFromTab(tabId: number): Promise<{ title: string; 
   const frame = got?.frame ?? frames.find((f) => f.frameId === 0) ?? frames[0];
   const username = got?.username ?? "";
   const password = got?.password ?? "";
-  const sameUser = username ? loginsFor(frame.url).filter((i) => getUsername(i).toLowerCase() === username.toLowerCase()) : [];
+  const sameUser = username ? loginsFor(frame.url).filter((h) => getUsername(h.item).toLowerCase() === username.toLowerCase()) : [];
   // already saved as typed (anywhere I can see it), or a login I may edit; otherwise a new login
-  const same = sameUser.find((i) => !password || getPassword(i) === password) ?? sameUser.find(canEdit);
+  const same = sameUser.find((h) => !password || getPassword(h.item) === password) ?? sameUser.find((h) => h.acc.canEdit(h.item));
   if (same) {
-    if (!password || getPassword(same) === password) return { title: same.title, itemId: same.id, updated: false };
-    const saved = await updateItem(same.id, (cur) => {
+    const { acc, item } = same;
+    if (!password || getPassword(item) === password) return { title: item.title, itemId: item.id, updated: false };
+    const saved = await acc.updateItem(item.id, (cur) => {
       const next = structuredClone(cur);
       setField(next, "PASSWORD", password);
-      return withHistory(cur, next, S.config.userId ?? undefined);
+      return withHistory(cur, next, acc.config.userId ?? undefined);
     });
     return { title: saved.title, itemId: saved.id, updated: true };
   }
-  const vault = saveVault();
-  if (!vault) throw noSaveVault();
-  const item = newItem("LOGIN", vault.id, S.config.userId ?? undefined);
+  const to = saveTarget();
+  if (!to) throw noSaveVault();
+  const item = newItem("LOGIN", to.vault.id, to.acc.config.userId ?? undefined);
   item.title = displayHost(frame.url);
   setField(item, "USERNAME", username);
   setField(item, "PASSWORD", password);
   item.websites = [websiteFor(new URL(frame.url).origin)];
-  const saved = await createItem(item);
+  const saved = await to.acc.createItem(item);
   return { title: saved.title, itemId: saved.id, updated: false };
 }

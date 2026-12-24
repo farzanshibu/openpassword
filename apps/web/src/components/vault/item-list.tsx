@@ -8,6 +8,7 @@ import {
   Copy,
   ExternalLink,
   FolderInput,
+  History,
   LayoutGrid,
   ListFilter,
   Pencil,
@@ -23,7 +24,7 @@ import {
   Variable,
   X,
 } from "lucide-react";
-import { CATEGORIES, CATEGORY_MAP, getOtpField, getPassword, getUsername, itemSubtitle, parseOtp, primaryUrl, totp, normalizeUrl, type Item, type SortKey, tn, categoryPlural, categoryName } from "@openpassword/core";
+import { CATEGORIES, CATEGORY_MAP, getOtpField, getPassword, getUsername, itemSubtitle, parseOtp, primaryUrl, totp, normalizeUrl, type Item, tn, categoryPlural, categoryName } from "@openpassword/core";
 import { Button, IconButton, cx } from "@/components/ui";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Menu, openContextMenu, type MenuEntry } from "@/components/ui/menu";
@@ -32,7 +33,7 @@ import { toast, toastError } from "@/components/ui/toast";
 import { CategoryIcon } from "@/components/icons/category-icon";
 import { VaultIcon } from "@/components/icons/vault-icon";
 import { navigate, useRoute } from "@/lib/router";
-import { setPrefs, usePrefs } from "@/lib/prefs";
+import { setPrefs, usePrefs, type ListSort } from "@/lib/prefs";
 import { copyText } from "@/lib/clipboard";
 import { archiveItems, deleteItemsPermanently, emptyTrash, moveItems, needsServer, restoreItems, saveItem, setFavorite, trashItems, useNeedsServer, useVault } from "@/lib/vault";
 import { duplicateItem, vaultCan } from "@openpassword/core";
@@ -130,6 +131,7 @@ export function itemMenu(item: Item, ids: string[] = [item.id]): MenuEntry[] {
   entries.push({ label: item.favorite ? t("Remove from Favorites") : t("Add to Favorites"), icon: <Star size={14} />, disabled: !editable, onSelect: () => setFavorite(ids, !item.favorite).catch(toastError) });
   if (!multi) {
     if (canShareLinks(item.vaultId)) entries.push({ label: t("Share…"), icon: <Share2 size={14} />, onSelect: () => ui.set({ shareItemId: item.id }) });
+    if (item.shares?.length) entries.push({ label: t("Sharing History…"), icon: <History size={14} />, onSelect: () => ui.set({ shareHistoryId: item.id }) });
     entries.push({ label: t("Copy Private Link"), icon: <Link2 size={14} />, onSelect: () => copyText(itemLink(item), t("Link copied")) });
   }
   entries.push({
@@ -245,12 +247,20 @@ function Row({ item, selected, primary, tabbable, onClick }: { item: Item; selec
   );
 }
 
-const SORTS: { key: SortKey; label: string }[] = [
+const SORTS: { key: ListSort; label: string }[] = [
   { key: "title", label: msg("Title") },
   { key: "createdAt", label: msg("Date Created") },
   { key: "updatedAt", label: msg("Date Modified") },
   { key: "category", label: msg("Category") },
+  // what was used on this device
+  { key: "recent", label: msg("Recently Used") },
+  { key: "frequent", label: msg("Frequently Used") },
 ];
+const SORT_ORDERS = {
+  text: [msg("Ascending (A–Z)"), msg("Descending (Z–A)")],
+  date: [msg("Newest First"), msg("Oldest First")],
+  frequent: [msg("Most Used First"), msg("Least Used First")],
+};
 
 function headerTitle(view: ReturnType<typeof useRoute>["view"], query: string): string | null {
   if (query) return t("Search Results");
@@ -365,8 +375,11 @@ export function ItemList() {
             { heading: t("Sort by") },
             ...SORTS.map((s) => ({ label: t(s.label), checked: prefs.sortKey === s.key, onSelect: () => setPrefs({ sortKey: s.key, sortDir: s.key === "title" || s.key === "category" ? "asc" : "desc" }) })),
             "separator",
-            { label: prefs.sortKey === "title" || prefs.sortKey === "category" ? t("Ascending (A–Z)") : t("Newest First"), checked: prefs.sortDir === (prefs.sortKey === "title" || prefs.sortKey === "category" ? "asc" : "desc"), onSelect: () => setPrefs({ sortDir: prefs.sortKey === "title" || prefs.sortKey === "category" ? "asc" : "desc" }) },
-            { label: prefs.sortKey === "title" || prefs.sortKey === "category" ? t("Descending (Z–A)") : t("Oldest First"), checked: prefs.sortDir === (prefs.sortKey === "title" || prefs.sortKey === "category" ? "desc" : "asc"), onSelect: () => setPrefs({ sortDir: prefs.sortKey === "title" || prefs.sortKey === "category" ? "desc" : "asc" }) },
+            ...(["first", "second"] as const).map((which, n) => {
+              const text = prefs.sortKey === "title" || prefs.sortKey === "category";
+              const sortDir = text === (which === "first") ? ("asc" as const) : ("desc" as const);
+              return { label: t(SORT_ORDERS[text ? "text" : prefs.sortKey === "frequent" ? "frequent" : "date"][n]), checked: prefs.sortDir === sortDir, onSelect: () => setPrefs({ sortDir }) };
+            }),
           ]}
         />
       </div>

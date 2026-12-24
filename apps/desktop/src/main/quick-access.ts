@@ -13,7 +13,7 @@ import {
   type UnlockResult,
 } from "../shared/protocol.ts";
 import { appWindow, showAppWindow } from "./app-window.ts";
-import { accessibilityStatus, autoType, captureTarget, openAccessibilitySettings } from "./autotype.ts";
+import { accessibilityStatus, autoType, captureTarget, frontApp, openAccessibilitySettings, type FrontApp } from "./autotype.ts";
 import { biometricUnlockKind } from "./biometric.ts";
 import { copySecret } from "./clipboard.ts";
 import { iconsFor } from "./icons.ts";
@@ -33,6 +33,11 @@ import { t } from "@openpassword/core/i18n/index";
  */
 let qa: BrowserWindow | null = null;
 let target: AutoTypeTarget = {};
+/** the app Quick Access was opened over (its items come first until something is typed) */
+let front: { name?: string; url?: string } = {};
+/** Development/test only: stands in for it. */
+let testFront: typeof front | null = null;
+export const setTestFront = (f: typeof front | null) => void (isTestMode() && (testFront = f));
 let registered: string | null = null;
 /** while a Touch ID prompt is up, Quick Access loses focus but shouldn't disappear */
 let holdOpen = 0;
@@ -91,7 +96,17 @@ export function initQuickAccess() {
 
 export async function showQuickAccess() {
   const w = quickAccessWindow() ?? (qa = create());
-  if (!w.isVisible()) target = await captureTarget();
+  if (!w.isVisible()) {
+    const [into, app] = await Promise.all([captureTarget(), testFront ? ({} as FrontApp) : frontApp(settings().quickAccessWebsite)]);
+    target = into;
+    const now = (front = testFront ?? (app.name ? { name: app.name } : {}));
+    // the page's address comes later (macOS may be asking for permission): list again when it's there
+    void app.url?.then((url) => {
+      if (!url || front !== now) return;
+      front = { ...now, url };
+      if (w.isVisible()) w.webContents.send(CH.qaStateChanged);
+    });
+  }
   const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   const [width, height] = w.getSize();
   w.setPosition(Math.round(d.x + (d.width - width) / 2), Math.round(d.y + d.height * 0.2));
@@ -102,6 +117,7 @@ export async function showQuickAccess() {
 
 export function hideQuickAccess() {
   quickAccessWindow()?.hide();
+  front = {};
 }
 
 export function toggleQuickAccess() {
@@ -137,6 +153,7 @@ function sanitizeItems(raw: unknown): QuickAccessItem[] {
     .filter((i): i is QuickAccessItem => !!i && typeof i === "object" && typeof (i as QuickAccessItem).id === "string")
     .map((i) => ({
       ...i,
+      reason: i.reason === "front" || i.reason === "recent" ? i.reason : undefined,
       signIn: Array.isArray(i.signIn)
         ? i.signIn
             .filter((m) => m && typeof m.provider === "string" && typeof m.name === "string")
@@ -160,7 +177,8 @@ async function search(query: unknown): Promise<QuickAccessSearch> {
   if (st.phase !== "unlocked") return { state: "unavailable", message: t("OpenPassword is starting…") };
   if (stubbed) return { state: "unlocked", items: sanitizeItems(stubbed.filter((i) => `${i.title} ${i.subtitle}`.toLowerCase().includes(String(query ?? "").trim().toLowerCase()))), offline: st.offline };
   try {
-    const items = await askPage<unknown>({ type: "search", query: (str(query, 200) ?? "").trim() });
+    const q = (str(query, 200) ?? "").trim();
+    const items = await askPage<unknown>({ type: "search", query: q, ...(!q && (front.name || front.url) ? { front } : {}) });
     return { state: "unlocked", items: sanitizeItems(items), offline: st.offline };
   } catch (e) {
     return { state: "unavailable", message: e instanceof Error ? e.message : t("OpenPassword didn't answer") };

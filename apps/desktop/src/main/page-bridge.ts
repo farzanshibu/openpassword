@@ -61,6 +61,7 @@ function sanitizeState(raw: unknown): DesktopVaultState | null {
     clipboardClearSeconds: num(r.clipboardClearSeconds, 3600),
     offline: r.offline === true,
     travelMode: r.travelMode === true,
+    sshHosts: str(r.sshHosts) ?? undefined,
   };
 }
 

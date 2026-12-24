@@ -5,7 +5,7 @@ import { toast } from "@/components/ui/toast";
 import { useVault } from "@/lib/vault";
 import { t } from "@openpassword/core";
 
-export type SettingsTab = "account" | "security" | "recovery" | "appearance" | "watchtower" | "devices" | "import" | "export" | "shortcuts";
+export type SettingsTab = "account" | "general" | "security" | "recovery" | "appearance" | "watchtower" | "devices" | "import" | "export" | "shortcuts";
 
 interface UIState {
   query: string;
@@ -18,6 +18,8 @@ interface UIState {
   settings: SettingsTab | null;
   generatorOpen: boolean;
   shareItemId: string | null;
+  /** the item whose links are listed */
+  shareHistoryId: string | null;
   historyItemId: string | null;
   moveIds: string[] | null;
   vaultDialog: { mode: "create" } | { mode: "edit"; id: string } | null;
@@ -38,6 +40,7 @@ export const useUI = create<UIState>(() => ({
   settings: null,
   generatorOpen: false,
   shareItemId: null,
+  shareHistoryId: null,
   historyItemId: null,
   moveIds: null,
   vaultDialog: null,

@@ -5,6 +5,7 @@ import { AgentConfigError, configTemplate, readAgentConfig, selectKeys } from ".
 import { blobFromPublicKeyLine, fingerprint, parsePrivateKey, publicKeyLine } from "../shared/ssh-keys.ts";
 import { publicKeyFileName } from "../shared/ssh-config.ts";
 import { showAppWindow } from "./app-window.ts";
+import type { SshApprovalMode } from "../shared/settings.ts";
 import { isTestMode, testNumber } from "./env.ts";
 import { openPasswordDir } from "./home-dir.ts";
 import { askPage, pageEvents, vaultState } from "./page-bridge.ts";
@@ -197,7 +198,7 @@ export interface SshStatus {
   error: string | null;
   /** null: unknown yet; false: this server's web app can't serve SSH keys yet */
   pageSupport: boolean | null;
-  approval: "app" | "always";
+  approval: SshApprovalMode;
   platform: NodeJS.Platform;
   config: AgentConfigStatus;
 }

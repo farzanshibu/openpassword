@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
 import { Pressable, Text, View } from "react-native";
 import { CATEGORY_MAP, PICKER_ORDER, t } from "@openpassword/core";
+import { scanCode } from "@/lib/editor-bridge";
 import { creatableVaults, useVault } from "@/lib/vault";
 import { CategoryIcon, Empty, I, Row, Screen, Section } from "@/ui/kit";
 import { useColors } from "@/ui/theme";
@@ -30,6 +31,9 @@ export default function NewItem() {
           </Pressable>
         ))}
       </View>
+      <Section>
+        <Row testID="new-scan-code" icon={I.qr} title={t("Scan a One-Time Password")} subtitle={t("The QR code a site shows for two-factor authentication")} onPress={() => { router.back(); scanCode(null); }} />
+      </Section>
       <Section title={t("More Categories")}>
         {rest.map((id) => (
           <Row key={id} testID={`new-${id}`} title={t(CATEGORY_MAP[id].name)} left={<View style={{ marginRight: 12 }}><CategoryIcon category={id} size={28} /></View>} onPress={() => open(id)} />

@@ -9,6 +9,7 @@ import {
   getPassword,
   getUsername,
   importAesKey,
+  isAkpJwk,
   newId,
   newItem,
   newWebsite,
@@ -22,7 +23,8 @@ import {
 } from "@openpassword/core";
 import { api } from "@/lib/client";
 import { desktopBridge, type AutofillHeader } from "@/lib/desktop";
-import { activeKnown, personalVault, saveItem, unlockMaterial, useVault } from "@/lib/vault";
+import { defaultVault } from "@/lib/account-prefs";
+import { activeKnown, saveItem, unlockMaterial, useVault } from "@/lib/vault";
 import { can, reportUsage } from "@/lib/vault-model";
 import { t } from "@openpassword/core";
 
@@ -49,18 +51,23 @@ export interface AutofillIndex {
     /** the vault doesn't allow "View and copy passwords": AutoFill may fill it but must never show it */
     fillOnly?: boolean;
   }[];
-  passkeys: {
-    itemId: string;
-    vaultId: string;
-    title: string;
-    rpId: string;
-    credentialId: string;
-    userHandle: string;
-    userName: string;
-    userDisplayName: string;
-    privateKeyJwk: { kty: string; crv: string; x: string; y: string; d: string };
-    signCount: number;
-  }[];
+  passkeys: IndexPasskey[];
+  /** ML-DSA passkeys, apart: an extension from before them would fail to read `passkeys` with one in it */
+  pqPasskeys: IndexPasskey[];
+}
+
+interface IndexPasskey {
+  itemId: string;
+  vaultId: string;
+  title: string;
+  rpId: string;
+  credentialId: string;
+  userHandle: string;
+  userName: string;
+  userDisplayName: string;
+  /** P-256, or an ML-DSA seed (core/mldsa.ts), which the extension can use on macOS 26 and later */
+  privateKeyJwk: { kty: "EC"; crv: "P-256"; x: string; y: string; d: string } | { kty: "AKP"; alg: string; pub: string; priv: string };
+  signCount: number;
 }
 
 /** K for the unlocked account (null: AutoFill isn't on, or locked). */
@@ -69,6 +76,13 @@ let writeTimer: ReturnType<typeof setTimeout> | null = null;
 
 const bridge = () => desktopBridge()?.autofill ?? null;
 
+function indexKey(p: PasskeyData): IndexPasskey["privateKeyJwk"] | null {
+  const jwk: unknown = p.privateKeyJwk;
+  if (isAkpJwk(jwk)) return { kty: "AKP", alg: jwk.alg, pub: jwk.pub, priv: jwk.priv };
+  const { x, y, d } = p.privateKeyJwk ?? {};
+  return x && y && d ? { kty: "EC", crv: "P-256", x, y, d } : null;
+}
+
 /**
  * What AutoFill may offer, by the same rules as Quick Access (docs/vault-permissions.md): only vaults I can open
  * and, with Travel Mode on, only vaults marked safe for travel. Filling is allowed without "View and copy
@@ -76,7 +90,8 @@ const bridge = () => desktopBridge()?.autofill ?? null;
  */
 export function buildIndex(items: Item[], vaults: Pick<Vault, "id" | "travelSafe" | "permissions" | "permission">[], travelMode: boolean): AutofillIndex {
   const logins: AutofillIndex["logins"] = [];
-  const passkeys: AutofillIndex["passkeys"] = [];
+  const passkeys: IndexPasskey[] = [];
+  const pqPasskeys: IndexPasskey[] = [];
   const byId = new Map(vaults.map((v) => [v.id, v]));
   for (const it of items) {
     const v = byId.get(it.vaultId);
@@ -91,9 +106,9 @@ export function buildIndex(items: Item[], vaults: Pick<Vault, "id" | "travelSafe
     }
     for (const f of allFields(it)) {
       const p = f.type === "passkey" ? f.passkey : undefined;
-      const jwk = p?.privateKeyJwk;
-      if (!p || !jwk?.d || !jwk.x || !jwk.y) continue;
-      passkeys.push({
+      const key = p && indexKey(p);
+      if (!p || !key) continue;
+      (key.kty === "AKP" ? pqPasskeys : passkeys).push({
         itemId: it.id,
         vaultId: it.vaultId,
         title: it.title,
@@ -102,12 +117,12 @@ export function buildIndex(items: Item[], vaults: Pick<Vault, "id" | "travelSafe
         userHandle: p.userHandle,
         userName: p.userName,
         userDisplayName: p.userDisplayName,
-        privateKeyJwk: { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y, d: jwk.d },
+        privateKeyJwk: key,
         signCount: p.signCount ?? 0,
       });
     }
   }
-  return { v: 1, logins, passkeys };
+  return { v: 1, logins, passkeys, pqPasskeys };
 }
 
 /** Key-derivation parameters and the encrypted account key, for the extension's password unlock. */
@@ -219,7 +234,7 @@ const USAGE_FIELDS = new Set(["username", "password", "otp", "other"]);
 
 function validPasskey(p: PasskeyData | undefined): p is PasskeyData {
   const j = p?.privateKeyJwk;
-  return !!p && typeof p.rpId === "string" && !!p.rpId && typeof p.credentialId === "string" && typeof p.userHandle === "string" && !!j?.d && !!j.x && !!j.y && j.crv === "P-256";
+  return !!p && typeof p.rpId === "string" && !!p.rpId && typeof p.credentialId === "string" && typeof p.userHandle === "string" && (isAkpJwk(j) || (!!j?.d && !!j.x && !!j.y && j.crv === "P-256"));
 }
 
 /** Saves what the extension queued (new passkeys) into the vault, then removes it from the queue. */
@@ -299,9 +314,9 @@ async function savePasskey(entry: PendingPasskey) {
     await saveItem({ ...next, updatedAt: Date.now() });
     return;
   }
-  // a new login: the Personal vault when I can add to it, else the first vault with "Create items"
-  const personal = personalVault();
-  const vault = personal && visible(personal.id) && can(personal.id, "create_items") ? personal : vaults.find((v) => visible(v.id) && can(v.id, "create_items"));
+  // a new login: the default vault when I can add to it, else the first vault with "Create items"
+  const usual = defaultVault();
+  const vault = usual && visible(usual.id) && can(usual.id, "create_items") ? usual : vaults.find((v) => visible(v.id) && can(v.id, "create_items"));
   if (!vault) throw new Error(t("None of your vaults lets you add items; the passkey stays queued."));
   const item = newItem("LOGIN", vault.id, useVault.getState().me?.id);
   item.title = pk.rpName && pk.rpName !== pk.rpId ? pk.rpName : pk.rpId;

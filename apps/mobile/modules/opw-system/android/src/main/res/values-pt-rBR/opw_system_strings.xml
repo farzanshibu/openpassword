@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="opw_expiry_channel">Lembretes de validade</string>
+  <string name="opw_shortcut_search">Buscar</string>
+  <string name="opw_shortcut_login">Novo login</string>
+  <string name="opw_shortcut_note">Nova nota segura</string>
+  <string name="opw_shortcut_generator">Gerador de senhas</string>
+</resources>

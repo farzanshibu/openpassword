@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["OpwSystemModule"],
+    "appDelegateSubscribers": ["OpwSystemDelegate"]
+  },
+  "android": {
+    "modules": ["com.openpassword.system.OpwSystemModule"]
+  }
+}

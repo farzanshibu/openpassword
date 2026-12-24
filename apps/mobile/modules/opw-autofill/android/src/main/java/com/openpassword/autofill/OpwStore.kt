@@ -305,6 +305,7 @@ object OpwStore {
 
   fun b64(b: ByteArray): String = Base64.encodeToString(b, Base64.NO_WRAP)
   fun unb64(s: String): ByteArray = Base64.decode(s, Base64.DEFAULT)
-  fun b64url(b: ByteArray): String = Base64.encodeToString(b, Base64.NO_WRAP or Base64.URL_SAFE or Base64.NO_PADDING)
-  fun unb64url(s: String): ByteArray = Base64.decode(s, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+  // java.util's, not android.util's, so that the passkey code runs in unit tests
+  fun b64url(b: ByteArray): String = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(b)
+  fun unb64url(s: String): ByteArray = java.util.Base64.getUrlDecoder().decode(s.trimEnd('='))
 }

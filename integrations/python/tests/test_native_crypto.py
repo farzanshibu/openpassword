@@ -222,6 +222,16 @@ class Primitives(unittest.TestCase):
                 v["info"],
             )
 
+    def test_ssh_formats(self) -> None:
+        from openpassword import _ssh
+
+        for v in self.f["sshFormats"]:
+            for fmt in _ssh.SSH_KEY_FORMATS:
+                if v[fmt] is None:
+                    self.assertRaises(ValueError, _ssh.convert_ssh_key, v["text"], fmt)
+                else:
+                    self.assertEqual(_ssh.convert_ssh_key(v["text"], fmt), v[fmt])
+
     def test_base64(self) -> None:
         from openpassword._encoding import b64url, from_b64, from_base32
 

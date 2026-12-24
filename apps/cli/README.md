@@ -388,14 +388,14 @@ a group that has no keys yet are done in the web app.
 
 | Command | |
 | --- | --- |
-| `opw item list` | `--vault`, `--categories login,password`, `--tags Work` (nested tags included), `--favorite`, `--include-archive`, `--include-deleted`, `--search` |
+| `opw item list` | `--vault`, `--categories login,password`, `--tags Work` (nested tags included), `--favorite`, `--include-archive`, `--include-deleted`, `--search <text>`, `--query <search>` (the apps' search, with filters such as `=passkey`, `=otp`, `=location`, `=tag:Work`, `=vault:Personal`) |
 | `opw item get <item>` | `--reveal` shows concealed values; `--fields username,password` / `label=…,type=…,id=…,Section.label`; `--otp` prints the current code |
 | `opw item create [assignments…]` | `--category`, `--title`, `--vault`, `--url` (repeatable), `--tags`, `--[no-]favorite`, `--notes`, `--generate-password[=recipe]`, `--sign-in-with provider[:account]` and `--sign-in-with-item <item>` (repeatable), `--template file\|-`, `--ssh-generate-key`, `--dry-run` |
 | `opw item edit <item> [assignments…]` | Same flags, plus `--remove-sign-in-with provider[:account]`; the previous version goes into the item's history |
 | `opw item delete <item>` | To Recently Deleted; `--archive`; `--permanent` (with its files) |
 | `opw item restore <item>` | Un-archive / un-delete |
 | `opw item move <item> --destination-vault <vault> [--copy]` | Attachments are re-encrypted for the destination vault; moving keeps the item id |
-| `opw item share <item>` | Share link: `--expires-in 1d`, `--view-once`, `--emails a@x,b@y`; `--list [--reveal]`, `--revoke <id\|all>` |
+| `opw item share <item>` | Share link: `--expires-in 1d`, `--view-once`, `--emails a@x,b@y`; `--list [--reveal]`, `--history` (the last 20, also expired, used and revoked), `--revoke <id\|all>` |
 | `opw item change-password <item>` | Changes the password on the login's website in a browser and saves the new one (pending until the site confirms): `--url`, `--model gemini\|anthropic\|openai:<model>`, `--model-url`, `--cdp-endpoint`, `--browser`, `--recipe`, `--yes`; `--use-pending` / `--discard-pending` settle an unconfirmed change. See [docs/password-changer.md](../../docs/password-changer.md) |
 | `opw item template list` | The 22 categories and their fields |
 | `opw item template get <category> [-o file]` | A JSON template to fill in for `item create --template` |
@@ -484,7 +484,7 @@ Named variables for programs, kept encrypted in a vault: **[docs/environments.md
 ## Secret references
 
 ```
-opw://<vault>/<item>/[<section>/]<field>[?attribute=<attribute>]
+opw://<vault>/<item>/[<section>/]<field>[?attribute=<attribute> or ?ssh-format=<format>]
 ```
 
 - **vault, item** — name (case-insensitive) or id. Use ids when names are ambiguous.
@@ -492,6 +492,8 @@ opw://<vault>/<item>/[<section>/]<field>[?attribute=<attribute>]
   Also: `username`, `password` (the sign-in fields), `notesPlain`, `title`, `website` / `url`.
 - **attribute** — `value` (default), `otp` / `totp` (the current code), `type`, `id`, `label`,
   `public-key` / `fingerprint` (SSH keys).
+- **ssh-format** — SSH private keys only: `openssh` or `pkcs8`, whatever format the key was saved in. Keys with a
+  passphrase can't be converted.
 - Percent-encode `/`, `?` and `%` inside names (`%2F`). In `inject` and `run`, `$VAR` and `${VAR}` come from the
   environment: `{{ opw://$APP_ENV/database/password }}`.
 
@@ -500,6 +502,7 @@ opw://<vault>/<item>/[<section>/]<field>[?attribute=<attribute>]
 ```sh
 opw read opw://Personal/GitHub/password
 opw read "opw://Personal/GitHub/one-time password?attribute=otp"
+opw read "opw://Work/Deploy key/private key?ssh-format=openssh" -o id_deploy
 opw read opw://Engineering/Prod DB/Server/port
 opw read opw://Personal/tls/certificate -o cert.pem      # a file field
 echo 'password: {{ opw://Personal/db/password }}' | opw inject

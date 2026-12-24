@@ -148,13 +148,13 @@ function main() {
     return filled.length;
   }
 
-  async function fillItem(itemId: string, anchor: HTMLInputElement | null) {
+  async function fillItem({ id: itemId, accountId }: { id: string; accountId?: string }, anchor: HTMLInputElement | null) {
     try {
-      const data = await send("cs:fill", { itemId });
+      const data = await send("cs:fill", { itemId, accountId });
       const filled = doFill(data, anchor);
       if (anchor && filled && state?.autoSignIn) await signInAfterFill(anchor);
       // a sign-in in two steps: only the username had a field, so offer the password on the next page
-      if (anchor && classify(anchor) !== "otp") void send("cs:bar", data.password && !findTarget(anchor).password ? { op: "finish-set", itemId } : { op: "finish-clear" }).catch(() => {});
+      if (anchor && classify(anchor) !== "otp") void send("cs:bar", data.password && !findTarget(anchor).password ? { op: "finish-set", itemId, accountId } : { op: "finish-clear" }).catch(() => {});
     } catch (e) {
       ui.toast(e instanceof Error ? e.message : t("Couldn't fill"));
     }
@@ -208,11 +208,11 @@ function main() {
     }
   }
 
-  async function fillFormItem(itemId: string) {
+  async function fillFormItem({ id: itemId, accountId }: { id: string; accountId?: string }) {
     suppressMenuUntil = Date.now() + 400;
     ui.closeMenu();
     try {
-      const r = await send("cs:fillForm", { itemId });
+      const r = await send("cs:fillForm", { itemId, accountId });
       if (!r.filled) ui.toast(t("No fields to fill here"));
     } catch (e) {
       ui.toast(e instanceof Error ? e.message : t("Couldn't fill"));
@@ -235,7 +235,7 @@ function main() {
       return;
     }
     const { items } = await send("cs:formItems", { kind });
-    const rows: MenuRow[] = items.map((it) => ({ kind, title: it.title, subtitle: it.subtitle, itemId: it.id, onChoose: () => void fillFormItem(it.id) }));
+    const rows: MenuRow[] = items.map((it) => ({ kind, title: it.title, subtitle: it.subtitle, itemId: it.id, accountId: it.accountId, onChoose: () => void fillFormItem(it) }));
     if (auto && (!rows.length || focused !== field || Date.now() < suppressMenuUntil)) return;
     ui.openMenu(field, rows, { host: h, emptyText: kind === "card" ? t("No credit cards saved in OpenPassword") : t("No identities saved in OpenPassword") });
   }
@@ -251,16 +251,16 @@ function main() {
       return ui.openMenu(field, [{ kind: "unlock", title: st.phase === "setup" ? t("Sign in to OpenPassword") : t("Unlock OpenPassword"), subtitle: t("to add an SSH public key on {host}", { host: h }), onChoose: openPopup }], { host: h });
     }
     const { keys } = await send("cs:sshKeys");
-    const rows: MenuRow[] = keys.map((k) => ({ kind: "sshKey", title: k.title, subtitle: `${t("Public key")} · ${k.keyType} · ${k.fingerprint.slice(0, 19)}…`, onChoose: () => void fillSshKey(k.itemId, field) }));
+    const rows: MenuRow[] = keys.map((k) => ({ kind: "sshKey", title: k.title, subtitle: `${t("Public key")} · ${k.keyType} · ${k.fingerprint.slice(0, 19)}…`, accountId: k.accountId, onChoose: () => void fillSshKey(k, field) }));
     if (auto && (!rows.length || focused !== field || Date.now() < suppressMenuUntil)) return;
     ui.openMenu(field, rows, { host: h, emptyText: t("No SSH keys saved in OpenPassword") });
   }
 
-  async function fillSshKey(itemId: string, field: HTMLElement) {
+  async function fillSshKey({ itemId, accountId }: { itemId: string; accountId?: string }, field: HTMLElement) {
     suppressMenuUntil = Date.now() + 1500;
     ui.closeMenu();
     try {
-      const { publicKey } = await send("cs:sshPublicKey", { itemId });
+      const { publicKey } = await send("cs:sshPublicKey", { itemId, accountId });
       if (!(field instanceof HTMLTextAreaElement) || !field.isConnected || !sshKeyPage(location.href)) return;
       whileFilling(() => setValue(field, publicKey));
       ui.flash(field);
@@ -290,14 +290,22 @@ function main() {
         rows.push({ kind: "passkey", title: c.userName || c.userDisplayName || t("Passkey"), subtitle: `${t("Passkey")} · ${c.itemTitle}`, onChoose: () => void passkeys.chooseConditional(c.credentialId) });
     }
     if (kind === "new-password" || (kind === "password" && isNewPasswordField(field))) {
-      const { password } = await send("generate", { maxLength: field.maxLength });
-      rows.push({ kind: "generate", title: t("Use suggested password"), subtitle: st.hideGenerated ? "••••••••••••" : password, onChoose: () => fillPassword(password, field) });
+      const { password, id } = await send("generate", { maxLength: field.maxLength, minLength: field.minLength, passwordRules: field.getAttribute("passwordrules") ?? "" });
+      const use = () => {
+        fillPassword(password, field);
+        void send("cs:generatedUsed", { id }).catch(() => {});
+      };
+      rows.push({ kind: "generate", title: t("Use suggested password"), subtitle: st.hideGenerated ? "••••••••••••" : password, onChoose: use });
     }
     const { items, social } = await send("cs:matches");
     const list = kind === "otp" ? items.filter((i) => i.hasOtp) : items.filter((i) => i.hasPassword || i.username);
     for (const it of list)
-      rows.push({ kind: "login", title: it.title, subtitle: kind === "otp" ? t("Fill one-time code") : it.username || t("No username"), iconDomain: it.iconDomain, onChoose: () => void fillItem(it.id, field) });
+      rows.push({ kind: "login", title: it.title, subtitle: kind === "otp" ? t("Fill one-time code") : it.username || t("No username"), iconDomain: it.iconDomain, accountId: it.accountId, onChoose: () => void fillItem(it, field) });
     if (kind !== "otp") for (const e of social ?? []) rows.push(socialRow(e));
+    // another account is locked: what's looked for may be in there (always shown when a passkey of its is asked for)
+    const passkeyLocked = !!passkeys?.conditional?.locked && kind === "username";
+    if (st.lockedAccounts && (passkeyLocked || !auto))
+      rows.push({ kind: "unlock", title: t("Unlock another account"), subtitle: passkeyLocked ? t("to sign in to {host} with a passkey", { host: h }) : t("to fill logins on {host}", { host: h }), onChoose: openPopup });
     if (auto && (!rows.length || focused !== field || Date.now() < suppressMenuUntil)) return;
     ui.openMenu(field, rows, { host: h, emptyText: kind === "otp" ? t("No one-time codes saved for {host}", { host: h }) : t("No logins saved for {host}", { host: h }) });
   }
@@ -307,10 +315,11 @@ function main() {
     title: t("Sign in with {provider}", { provider: e.providerName }),
     letter: e.providerName,
     subtitle: e.account ? `${e.account} · ${e.itemTitle}` : e.itemTitle,
+    accountId: e.accountId,
     iconDomain: providerIconDomain(socialProvider(e.provider)),
     color: socialProvider(e.provider).color,
     onChoose: () => {
-      void send("cs:socialUsed", { itemId: e.itemId }).catch(() => {});
+      void send("cs:socialUsed", { itemId: e.itemId, accountId: e.accountId }).catch(() => {});
       socialSignIn(e.provider, e.account);
     },
   });
@@ -609,13 +618,13 @@ function main() {
       if (!(formKind === "card" ? found.card : found.identity) && !focusedFormField(formKind)) return ui.toast(formKind === "card" ? t("No card fields on this page") : t("No address fields on this page"));
       const { items } = await send("cs:formItems", { kind: formKind });
       if (!items[0]) return ui.toast(formKind === "card" ? t("No credit cards saved in OpenPassword") : t("No identities saved in OpenPassword"));
-      return fillFormItem(items[0].id);
+      return fillFormItem(items[0]);
     }
     const { items } = await send("cs:matches");
     const anchor = focusedField();
     const pick = classify(anchor) === "otp" ? items.find((i) => i.hasOtp) : items[0];
     if (!pick) return ui.toast(t("No logins saved for {host}", { host: host() }));
-    await fillItem(pick.id, anchor);
+    await fillItem(pick, anchor);
   }
 
   chrome.runtime.onMessage.addListener((msg: TabMsg, _sender, sendResponse) => {
@@ -656,6 +665,9 @@ function main() {
       case "bg:showPrompt":
         void showPrompt(msg.prompt);
         sendResponse({});
+        return false;
+      case "bg:hidePrompt":
+        ui.hidePrompt(msg.id);
         return false;
       case "bg:locked":
         ui.closeMenu();
@@ -724,11 +736,11 @@ function main() {
   }
 
   /** Sign in from the bar: fill, then submit. A first step (username only) remembers the login for the next page. */
-  async function signInWith(itemId: string, anchor: HTMLInputElement, submit = true) {
+  async function signInWith({ id: itemId, accountId }: { id: string; accountId?: string }, anchor: HTMLInputElement, submit = true) {
     try {
-      const data = await send("cs:fill", { itemId });
+      const data = await send("cs:fill", { itemId, accountId });
       doFill(data, anchor);
-      await send("cs:bar", data.password && !findTarget(anchor).password ? { op: "finish-set", itemId } : { op: "finish-clear" }).catch(() => {});
+      await send("cs:bar", data.password && !findTarget(anchor).password ? { op: "finish-set", itemId, accountId } : { op: "finish-clear" }).catch(() => {});
       if (submit) await submitFrom(anchor);
     } catch (e) {
       ui.toast(e instanceof Error ? e.message : t("Couldn't fill"));
@@ -736,10 +748,10 @@ function main() {
   }
 
   /** "Open and fill": the popup opened this page for a login, so fill it as soon as its form is there */
-  async function fillOpened(itemId: string) {
+  async function fillOpened(login: { id: string; accountId?: string }) {
     for (let i = 0; i < 20 && alive(); i++) {
       const anchor = loginAnchor();
-      if (anchor) return signInWith(itemId, anchor, !!state?.autoSignIn);
+      if (anchor) return signInWith(login, anchor, !!state?.autoSignIn);
       await sleep(600);
     }
   }
@@ -752,7 +764,7 @@ function main() {
       return;
     }
     if ((await send("cs:bar", { op: "dismissed" }).catch(() => null))?.dismissed) return;
-    const { items } = await send("cs:matches").catch(() => ({ items: [] as { id: string; title: string; username: string }[] }));
+    const { items } = await send("cs:matches").catch(() => ({ items: [] as { id: string; accountId?: string; title: string; username: string }[] }));
     const [first, ...rest] = items;
     if (!first) return;
     const bar = ui.signInBar({
@@ -760,7 +772,7 @@ function main() {
       username: first.username,
       bottom: state?.barPosition === "bottom",
       others: rest.slice(0, 8).map((i) => ({ id: i.id, title: i.title, username: i.username })),
-      onSignIn: (id) => void signInWith(id ?? first.id, loginAnchor() ?? anchor),
+      onSignIn: (id) => void signInWith(items.find((i) => i.id === id) ?? first, loginAnchor() ?? anchor),
       onClose: () => void send("cs:bar", { op: "dismiss" }).catch(() => {}),
     });
     const watch = setInterval(() => {
@@ -771,7 +783,7 @@ function main() {
   }
 
   /** the second step of a sign-in started on an earlier page (or earlier on this one): offer to finish it */
-  function watchFinish(itemId: string) {
+  function watchFinish({ id: itemId, accountId }: { id: string; accountId?: string }) {
     const deadline = Date.now() + 120_000;
     let pill: { close: () => void } | null = null;
     let pending = 0;
@@ -784,7 +796,7 @@ function main() {
     };
     const finish = async (pw: HTMLInputElement) => {
       try {
-        doFill(await send("cs:fill", { itemId }), pw);
+        doFill(await send("cs:fill", { itemId, accountId }), pw);
         await send("cs:bar", { op: "finish-clear" }).catch(() => {});
         await submitFrom(pw);
       } catch (e) {
@@ -833,10 +845,11 @@ function main() {
         onClose: () => {},
         onSave: async (itemId) => {
           try {
-            const saved = await send("cs:otpSave", { itemId, value });
+            const { accountId } = items.find((i) => i.id === itemId) ?? {};
+            const saved = await send("cs:otpSave", { itemId, accountId, value });
             ui.toast(t("One-time password saved to {title}", { title: saved.title }));
             // the site wants the first code to confirm: fill it
-            const data = await send("cs:fill", { itemId });
+            const data = await send("cs:fill", { itemId, accountId });
             const boxes = otpFields().filter((f) => isVisible(f));
             if (data.otp && boxes.length) whileFilling(() => fillOtp(boxes, data.otp as string).forEach((f) => ui.flash(f)));
           } catch (e) {
@@ -880,11 +893,11 @@ function main() {
   async function startSignInUi(st: ContentState, savePromptShown: boolean) {
     if (st.phase !== "unlocked") return;
     const finish = await send("cs:bar", { op: "finish-get" }).catch(() => null);
-    if (finish?.itemId && finish.open) return fillOpened(finish.itemId);
+    if (finish?.itemId && finish.open) return fillOpened({ id: finish.itemId, accountId: finish.accountId });
     if (st.hidden) return;
     if (st.offerToSave) watchOtpSetup();
     if (savePromptShown) return;
-    if (finish?.itemId && st.signInBar) return watchFinish(finish.itemId);
+    if (finish?.itemId && st.signInBar) return watchFinish({ id: finish.itemId, accountId: finish.accountId });
     if (st.signInBar) void showSignInBar();
     void showAnnouncement();
   }

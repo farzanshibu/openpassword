@@ -1,6 +1,9 @@
-import { send, type PublicState, type Settings as SettingsT } from "../shared/messages.ts";
+import { vaultCan } from "@openpassword/core";
+import { send, type AccountSummary, type PublicState, type Settings as SettingsT, type VaultSummary } from "../shared/messages.ts";
 import { platform } from "../shared/platform.ts";
 import { useEffect, useState } from "react";
+import { vaultLabel } from "./editor.tsx";
+import { AccountSettings, AskSettings, DesktopSetting } from "./accounts.tsx";
 import { Icon, Switch, whenText } from "./ui.tsx";
 import { LOCALES, t, tn, type LocaleSetting } from "@openpassword/core/i18n/index";
 import { dateLocale, initI18n } from "../shared/i18n.ts";
@@ -8,7 +11,7 @@ import { dateLocale, initI18n } from "../shared/i18n.ts";
 const LOCK_OPTIONS = [1, 2, 5, 10, 15, 30, 60, 240, 480, 0];
 const lockLabel = (m: number) => (m === 0 ? t("Never") : m < 60 ? tn("{count} minute", "{count} minutes", m) : tn("{count} hour", "{count} hours", m / 60));
 
-export function Settings({ state, onState, onSignOut }: { state: PublicState; onState: (s: PublicState) => void; onSignOut: () => void }) {
+export function Settings({ state, vaults, onState, onSignOut, onShortcuts, onUnlock, onAdd, onReload }: { onUnlock: (a: AccountSummary) => void; onAdd: () => void; onReload: () => Promise<void>; state: PublicState; vaults: VaultSummary[]; onState: (s: PublicState) => void; onSignOut: () => void; onShortcuts: () => void }) {
   const save = async (patch: Partial<SettingsT>) => {
     const next = await send("saveSettings", { settings: patch });
     if (patch.language) await initI18n(patch.language);
@@ -18,7 +21,9 @@ export function Settings({ state, onState, onSignOut }: { state: PublicState; on
   /** sites OpenPassword is hidden on (only their number is known: they're stored as hashes) */
   const [hidden, setHidden] = useState(0);
   useEffect(() => void send("hiddenSites", {}).then((r) => setHidden(r.count), () => {}), []);
-  const policy = state.policyAutoLockMinutes;
+  // with several accounts, each one's policy only caps its own (shown in the list below)
+  const policy = state.accounts.length > 1 ? null : state.policyAutoLockMinutes;
+  const mayAdd = vaults.filter((v) => vaultCan(v, "create_items"));
   const shortcut = /Mac/i.test(navigator.platform) ? "⌘⇧X" : "Ctrl+Shift+X";
   return (
     <div className="settings">
@@ -37,6 +42,7 @@ export function Settings({ state, onState, onSignOut }: { state: PublicState; on
             ))}
           </select>
         </div>
+        <DesktopSetting state={state} onState={onReload} />
         <div className="opt">
           <div>
             <div className="lab">{t("Warn about pasted passwords")}</div>
@@ -51,7 +57,35 @@ export function Settings({ state, onState, onSignOut }: { state: PublicState; on
           </div>
           <Switch label={t("Hide suggested passwords")} checked={s.hideGenerated} onChange={(v) => save({ hideGenerated: v })} />
         </div>
+        <div className="opt">
+          <div>
+            <div className="lab">{t("Check for data breaches")}</div>
+            <div className="desc">{t("When you open an item, look up its password at Have I Been Pwned and its websites in the list from your server. Only the first 5 characters of the password's hash are sent, never the password.")}</div>
+          </div>
+          <Switch label={t("Check for data breaches")} checked={s.breachChecks} onChange={(v) => save({ breachChecks: v })} />
+        </div>
       </div>
+      {mayAdd.length > 1 && (
+        <>
+          <div className="section-label">{t("Saving")}</div>
+          <div className="group">
+            <div className="opt">
+              <div>
+                <div className="lab">{t("Default vault for new items")}</div>
+                <div className="desc">{t("Also for what you save from websites")}</div>
+              </div>
+              <select className="select" id="default-vault" value={mayAdd.some((v) => v.id === s.defaultVaultId) ? s.defaultVaultId : ""} onChange={(e) => save({ defaultVaultId: e.target.value })} aria-label={t("Default vault for new items")}>
+                <option value="">{t("Automatic ({vault})", { vault: vaultLabel(mayAdd[0], vaults) })}</option>
+                {mayAdd.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {vaultLabel(v, vaults)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </>
+      )}
       <div className="section-label">{t("Autofill")}</div>
       <div className="group">
         <div className="opt">
@@ -75,6 +109,7 @@ export function Settings({ state, onState, onSignOut }: { state: PublicState; on
           </div>
           <Switch label={t("Suggest addresses")} checked={s.suggestIdentities} onChange={(v) => save({ suggestIdentities: v })} />
         </div>
+        <AskSettings s={s} save={save} />
         <div className="opt">
           <div>
             <div className="lab">{t("Save and use passkeys")}</div>
@@ -152,6 +187,17 @@ export function Settings({ state, onState, onSignOut }: { state: PublicState; on
           )}
         </div>
       </div>
+      <div className="group">
+        <div className="opt">
+          <div>
+            <div className="lab">{t("Shortcuts in this window")}</div>
+            <div className="desc">{t("New item, edit, generator and more")}</div>
+          </div>
+          <button className="linkbtn" onClick={onShortcuts}>
+            {t("Show")}
+          </button>
+        </div>
+      </div>
       <div className="section-label">{t("Language")}</div>
       <div className="group">
         <div className="opt">
@@ -168,6 +214,7 @@ export function Settings({ state, onState, onSignOut }: { state: PublicState; on
           </select>
         </div>
       </div>
+      <AccountSettings state={state} save={save} onState={onReload} onUnlock={onUnlock} onAdd={onAdd} />
       <div className="section-label">{t("Account")}</div>
       <div className="group">
         <div className="opt">
