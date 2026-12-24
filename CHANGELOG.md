@@ -10,6 +10,8 @@ binaries, desktop installers and extension zips with that section as release not
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
 ### Added
 
 - Steam Guard codes, everywhere one-time passwords work (all apps, CLI, Go and Python SDKs): `steam://` secrets,
