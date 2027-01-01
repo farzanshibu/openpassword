@@ -15,7 +15,7 @@
   },
   "devDependencies": {
     "@types/node": "^22",
-    "typescript": "^5"
+    "typescript": "^7"
   },
   "dependencies": {
     "@noble/post-quantum": "0.8.0"
