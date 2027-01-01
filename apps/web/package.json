@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@openpassword/core": "*",
-    "@ui-sdk/core": "0.1.0-beta.25",
+    "@ui-sdk/core": "0.1.0-beta.26",
     "@ui-sdk/react": "0.1.0-beta.25",
     "@zxcvbn-ts/core": "^4.3.0",
     "@zxcvbn-ts/language-common": "^4.2.0",
